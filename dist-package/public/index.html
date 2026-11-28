@@ -730,167 +730,168 @@
             </div>
           </div>
 
-          <!-- Row 1: carNo, bash, plet, N_pshknin, Search Button -->
-          <div class="form-row">
-            <div class="form-group">
-              <label>ژمارەی ئوتومبێل</label>
+          <!-- Row 1: carNo, bash, plet, N_pshknin, Search Button, carGroup -->
+          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
+            <div class="form-group" style="flex: 1 1 110px; min-width: 100px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی ئوتومبێل</label>
               <input type="text" id="cd-carNo" maxlength="8" required
-                placeholder="e.g. 77481AB"
+                placeholder="77481AB"
                 inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
-                style="text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem;"
+                style="text-transform: uppercase; letter-spacing: 1.5px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
                 oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
             </div>
-            <div class="form-group" style="position: relative;">
-              <label>بەش</label>
+            <div class="form-group" style="flex: 1 1 120px; min-width: 100px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">بەش</label>
               <div class="custom-combobox-wrap" id="cd-bash-combobox-wrap">
-                <input type="text" id="cd-bash" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-bash-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-bash" dir="rtl" required placeholder="بەش..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-bash-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-bash-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="position: relative;">
-              <label>پارێزگا</label>
+            <div class="form-group" style="flex: 1 1 120px; min-width: 100px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">پارێزگا</label>
               <div class="custom-combobox-wrap" id="cd-plet-combobox-wrap">
-                <input type="text" id="cd-plet" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-plet-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-plet" dir="rtl" required placeholder="پارێزگا..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-plet-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-plet-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="position: relative;">
-              <label>پشکنینی</label>
+            <div class="form-group" style="flex: 1 1 110px; min-width: 95px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">پشکنینی</label>
               <div class="custom-combobox-wrap" id="cd-N_pshknin-combobox-wrap">
-                <input type="text" id="cd-N_pshknin" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-N_pshknin-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-N_pshknin" dir="rtl" required placeholder="پشکنین..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-N_pshknin-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-N_pshknin-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="display: flex; flex-direction: column; justify-content: flex-end;">
-              <label style="visibility: hidden;">گەڕان</label>
-              <button type="button" id="btn-search-car" class="btn" style="background: var(--accent-blue); color: white; width: 100%; padding: 0.5rem; font-size: 0.95rem; font-weight: bold; border-radius: 6px; height: 38px;">
-                <i data-lucide="search" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle;"></i>
+            <div class="form-group" style="flex: 0 0 85px; margin-bottom: 0;">
+              <button type="button" id="btn-search-car" class="btn" style="background: var(--accent-blue); color: white; width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; font-weight: bold; border-radius: 6px; height: 32px;">
+                <i data-lucide="search" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i>
                 گەڕان
               </button>
+            </div>
+            <div class="form-group" style="flex: 1 1 140px; min-width: 120px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">گرووپی ئۆتۆمبێل</label>
+              <div class="custom-combobox-wrap" id="cd-carGroup-combobox-wrap">
+                <input type="text" id="cd-carGroup" dir="rtl" maxlength="40" placeholder="گرووپی ئۆتۆمبێل..." autocomplete="off" class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-carGroup-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
+                <div id="cd-carGroup-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
           </div>
 
           <!-- Status badge for car search & matching -->
-          <div id="cd-search-status-badge" style="display: none; margin: 0.25rem 0 0.75rem; padding: 0.5rem 0.8rem; border-radius: 6px; font-size: 0.85rem; font-weight: 600; align-items: center; justify-content: space-between;"></div>
+          <div id="cd-search-status-badge" style="display: none; margin: 0.2rem 0; padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; align-items: center; justify-content: space-between;"></div>
 
-          <!-- Row 2: driverName, mobile, address -->
-          <div class="form-row">
-            <div class="form-group" style="grid-column: span 2;">
-              <label>ناوی شۆفێر</label>
-              <input type="text" id="cd-driverName" dir="rtl" required placeholder="ناوی شۆفێر" class="kurdish-input" style="font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+          <!-- Row 2: carType (100 char), model (4 digits), driverName, mobile (11 char), address -->
+          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
+            <div class="form-group" style="flex: 2 1 200px; min-width: 160px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">جۆری ئۆتۆمبێل (تا ١٠٠ پیت)</label>
+              <input type="text" id="cd-carType" dir="rtl" maxlength="100" placeholder="جۆری ئۆتۆمبێل (میکانیکی / جۆری تایبەت)..." class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
             </div>
-            <div class="form-group" style="grid-column: span 1;">
-              <label>ژمارەی مۆبایل</label>
+            <div class="form-group" style="flex: 0 0 75px; min-width: 70px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">مۆدێل</label>
+              <input type="text" id="cd-model" maxlength="4" inputmode="numeric" placeholder="2024"
+                style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: center; padding: 0.35rem 0.3rem; height: 32px;"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
+            </div>
+            <div class="form-group" style="flex: 2 1 160px; min-width: 140px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ناوی شۆفێر</label>
+              <input type="text" id="cd-driverName" dir="rtl" required placeholder="ناوی شۆفێر..." class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+            </div>
+            <div class="form-group" style="flex: 1 1 120px; min-width: 110px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی مۆبایل</label>
               <input type="text" id="cd-mobile" maxlength="11" required
                 placeholder="07501234567" inputmode="numeric"
-                style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem;"
-                oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 11)">
             </div>
-            <div class="form-group" style="position: relative; grid-column: span 2;">
-              <label>ناونیشان</label>
+            <div class="form-group" style="flex: 1.5 1 140px; min-width: 120px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ناونیشان</label>
               <div class="custom-combobox-wrap" id="cd-address-combobox-wrap">
-                <input type="text" id="cd-address" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-address-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-address" dir="rtl" required placeholder="ناونیشان..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-address-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-address-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
           </div>
 
-          <!-- Row 3: chassis, color, gearType, fuelType, pistons -->
-          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
-            <!-- Top line (2 items) -->
-            <div class="form-group" style="flex: 1 1 48%;">
-              <label>ژمارەی شاصی</label>
-              <input type="text" id="cd-chassis" required
-                placeholder="نموونە: WBA..."
+          <!-- Row 3: chassis (17 char, English auto), color, gearType, fuelType, pistons (max 2), inspectionPrice, inspectionResult -->
+          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
+            <div class="form-group" style="flex: 1.5 1 175px; min-width: 160px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی شاسی / قەمەرە (١٧ پیت)</label>
+              <input type="text" id="cd-chassis" required maxlength="17"
+                placeholder="WBA1234567890ABCD"
                 inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
-                style="text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem;"
-                oninput="this.value = this.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()">
+                style="text-transform: uppercase; letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
+                oninput="if(window.__forceEnglishChassis) window.__forceEnglishChassis(this)">
             </div>
-            <div class="form-group" style="flex: 1 1 48%; position: relative;">
-              <label>ڕەنگ</label>
+            <div class="form-group" style="flex: 1 1 105px; min-width: 90px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ڕەنگ</label>
               <div class="custom-combobox-wrap" id="cd-color-combobox-wrap">
-                <input type="text" id="cd-color" dir="rtl" required placeholder="بنووسە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-color-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-color" dir="rtl" required placeholder="ڕەنگ..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-color-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-color-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <!-- Line break -->
-            <div style="flex-basis: 100%; height: 0; margin: 0; padding: 0;"></div>
-            <!-- Bottom line (3 items) -->
-            <div class="form-group" style="flex: 1 1 31%; position: relative;">
-              <label>جۆری گێڕ</label>
+            <div class="form-group" style="flex: 1 1 100px; min-width: 90px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">گێڕ</label>
               <div class="custom-combobox-wrap" id="cd-gearType-combobox-wrap">
-                <input type="text" id="cd-gearType" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-gearType-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-gearType" dir="rtl" required placeholder="گێڕ..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-gearType-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-gearType-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="flex: 1 1 31%; position: relative;">
-              <label>سوتەمەنی</label>
+            <div class="form-group" style="flex: 1 1 100px; min-width: 90px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">سوتەمەنی</label>
               <div class="custom-combobox-wrap" id="cd-fuelType-combobox-wrap">
-                <input type="text" id="cd-fuelType" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-fuelType-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-fuelType" dir="rtl" required placeholder="سوتەمەنی..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-fuelType-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-fuelType-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="flex: 1 1 31%;">
-              <label>بستۆن</label>
-              <input type="text" id="cd-pistons" required placeholder="4" inputmode="numeric" maxlength="2" style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem;" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+            <div class="form-group" style="flex: 0 0 65px; min-width: 60px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">بستۆن</label>
+              <input type="text" id="cd-pistons" required placeholder="4" inputmode="numeric" maxlength="2" style="font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: center; padding: 0.35rem 0.3rem; height: 32px;" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2)">
             </div>
-          </div>
-
-          <!-- Row 4: inspector, inspectionPrice, inspectionResult -->
-          <div class="form-row">
-            <div class="form-group" style="grid-column: span 2;">
-              <label>ناوی پشکنەر</label>
-              <input type="text" id="cd-inspector" disabled dir="rtl" class="kurdish-input" value="پشکنەری سەرەکی" style="opacity: 0.7; cursor: not-allowed; background: rgba(0,0,0,0.2); padding: 0.5rem; font-size: 0.9rem;">
-            </div>
-            <div class="form-group" style="grid-column: span 1; position: relative;">
-              <label>نرخی پشکنین</label>
+            <div class="form-group" style="flex: 1 1 95px; min-width: 85px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">نرخ</label>
               <div class="custom-combobox-wrap" id="cd-inspectionPrice-combobox-wrap">
-                <input type="text" id="cd-inspectionPrice" dir="rtl" required placeholder="بنووسە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-inspectionPrice-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-inspectionPrice" dir="rtl" required placeholder="نرخ..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-inspectionPrice-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-inspectionPrice-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group" style="grid-column: span 2; position: relative;">
-              <label>ئەنجامی پشکنین</label>
+            <div class="form-group" style="flex: 1 1 105px; min-width: 95px; position: relative; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ئەنجامی پشکنین</label>
               <div class="custom-combobox-wrap" id="cd-inspectionResult-combobox-wrap">
-                <input type="text" id="cd-inspectionResult" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <button type="button" class="combobox-arrow-btn" id="cd-inspectionResult-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <input type="text" id="cd-inspectionResult" dir="rtl" required placeholder="ئەنجام..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px;">
+                <button type="button" class="combobox-arrow-btn" id="cd-inspectionResult-arrow-btn" tabindex="-1" style="padding: 0 0.4rem; height: 32px;">▼</button>
                 <div id="cd-inspectionResult-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
           </div>
 
-          <!-- Row 5: barcode, notes -->
-          <div class="form-row">
-            <div class="form-group" style="grid-column: span 2;">
-              <label>بارکۆد (خۆکار لەسەر شاسی دروست دەبێت)</label>
+          <!-- Row 4: barcode, notes, inspection date, expiry date -->
+          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
+            <div class="form-group" style="flex: 1 1 125px; min-width: 110px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">بارکۆد (خۆکار لەسەر شاسی)</label>
               <input type="text" id="cd-barcode" required readonly tabindex="-1"
                 placeholder="١٠ ژمارەی خۆکار"
                 inputmode="numeric" lang="en"
-                style="letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem; background: rgba(0, 0, 0, 0.25); cursor: not-allowed; opacity: 0.85;">
+                style="letter-spacing: 1.5px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.85rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px; background: rgba(0, 0, 0, 0.25); cursor: not-allowed; opacity: 0.85;">
             </div>
-            <div class="form-group" style="grid-column: span 3;">
-              <label>تێبینی</label>
-              <textarea id="cd-notes" dir="rtl" placeholder="تێبینییەکانت لێرە بنووسە..." class="kurdish-input" style="font-size: 0.9rem; font-weight: 500; min-height: 40px; resize: vertical; padding: 0.5rem; border-radius: 6px;"></textarea>
+            <div class="form-group" style="flex: 2 1 200px; min-width: 160px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">تێبینی</label>
+              <input type="text" id="cd-notes" dir="rtl" placeholder="تێبینییەکانت بنووسە..." class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px; border-radius: 6px;">
             </div>
-          </div>
-
-          <!-- Row 6: Dates -->
-          <div class="form-row">
-            <div class="form-group" style="grid-column: span 2;">
-              <label>بەرواری پشکنین</label>
-              <input type="date" id="cd-date_" readonly tabindex="-1" style="font-size: 0.9rem; font-weight: 500; opacity: 0.75; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.5rem;">
+            <div class="form-group" style="flex: 1 1 115px; min-width: 100px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">بەرواری پشکنین</label>
+              <input type="date" id="cd-date_" readonly tabindex="-1" style="font-size: 0.85rem; font-weight: 500; opacity: 0.75; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.35rem 0.4rem; height: 32px;">
             </div>
-            <div class="form-group" style="grid-column: span 3;">
-              <label>بەسەرچوون</label>
-              <input type="text" id="cd-expiryDate" required readonly tabindex="-1" style="font-size: 0.9rem; font-weight: 500; opacity: 0.75; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.5rem;">
+            <div class="form-group" style="flex: 1 1 115px; min-width: 100px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">بەسەرچوون</label>
+              <input type="text" id="cd-expiryDate" required readonly tabindex="-1" style="font-size: 0.85rem; font-weight: 500; opacity: 0.75; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.35rem 0.4rem; height: 32px;">
             </div>
           </div>
 
@@ -1192,8 +1193,8 @@
     </div>
   </main>
 
-  <script src="certificate-assets.js?v=1.8.1"></script>
-  <script src="config.js?v=1.8.1"></script>
-  <script src="app.js?v=1.8.1-build1060"></script>
+  <script src="certificate-assets.js?v=1.8.5"></script>
+  <script src="config.js?v=1.8.5"></script>
+  <script src="app.js?v=1.8.5-build1100"></script>
 </body>
 </html>

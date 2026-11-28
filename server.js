@@ -336,6 +336,14 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.CAR_ ADD [expire_date] [date] NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'lab_name')
               ALTER TABLE dbo.CAR_ ADD [lab_name] [nvarchar](100) NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'car_type')
+              ALTER TABLE dbo.CAR_ ADD [car_type] [nvarchar](100) NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Car_group')
+              ALTER TABLE dbo.CAR_ ADD [Car_group] [nvarchar](40) NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Model')
+              ALTER TABLE dbo.CAR_ ADD [Model] [nvarchar](4) NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qamara')
+              ALTER TABLE dbo.CAR_ ADD [qamara] [nvarchar](17) NULL;
       END
 
       IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
@@ -1393,7 +1401,8 @@ const server = http.createServer((req, res) => {
         const { 
           carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
           driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-          inspector_name, price, result, expire_date, lab_name
+          inspector_name, price, result, expire_date, lab_name,
+          car_type, Car_group, car_group, Model, model, qamara
         } = data;
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
@@ -1484,6 +1493,10 @@ const server = http.createServer((req, res) => {
             updateReq.input('result', sql.NVarChar(50), result ? String(result).trim().slice(0, 50) : null);
             updateReq.input('expire_date', sql.Date, expire_date ? expire_date : null);
             updateReq.input('lab_name', sql.NVarChar(100), lab_name ? String(lab_name).trim().slice(0, 100) : null);
+            updateReq.input('car_type', sql.NVarChar(100), car_type ? String(car_type).trim().slice(0, 100) : null);
+            updateReq.input('Car_group', sql.NVarChar(40), (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null);
+            updateReq.input('Model', sql.NVarChar(4), (Model || model) ? String(Model || model).trim().slice(0, 4) : null);
+            updateReq.input('qamara', sql.NVarChar(17), (qamara || chassis) ? String(qamara || chassis).trim().slice(0, 17) : null);
 
             await updateReq.query(`
               UPDATE dbo.CAR_
@@ -1509,7 +1522,11 @@ const server = http.createServer((req, res) => {
                 price = CASE WHEN @price IS NOT NULL THEN @price ELSE price END,
                 result = CASE WHEN @result IS NOT NULL THEN @result ELSE result END,
                 expire_date = CASE WHEN @expire_date IS NOT NULL THEN @expire_date ELSE expire_date END,
-                lab_name = CASE WHEN @lab_name IS NOT NULL THEN @lab_name ELSE lab_name END
+                lab_name = CASE WHEN @lab_name IS NOT NULL THEN @lab_name ELSE lab_name END,
+                car_type = CASE WHEN @car_type IS NOT NULL THEN @car_type ELSE car_type END,
+                Car_group = CASE WHEN @Car_group IS NOT NULL THEN @Car_group ELSE Car_group END,
+                Model = CASE WHEN @Model IS NOT NULL THEN @Model ELSE Model END,
+                qamara = CASE WHEN @qamara IS NOT NULL THEN @qamara ELSE qamara END
               WHERE id = @targetId;
             `);
 
@@ -1547,17 +1564,23 @@ const server = http.createServer((req, res) => {
           request.input('result', sql.NVarChar(50), result ? String(result).trim().slice(0, 50) : null);
           request.input('expire_date', sql.Date, expire_date ? expire_date : null);
           request.input('lab_name', sql.NVarChar(100), lab_name ? String(lab_name).trim().slice(0, 100) : null);
+          request.input('car_type', sql.NVarChar(100), car_type ? String(car_type).trim().slice(0, 100) : null);
+          request.input('Car_group', sql.NVarChar(40), (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null);
+          request.input('Model', sql.NVarChar(4), (Model || model) ? String(Model || model).trim().slice(0, 4) : null);
+          request.input('qamara', sql.NVarChar(17), (qamara || chassis) ? String(qamara || chassis).trim().slice(0, 17) : null);
 
           await request.query(`
             INSERT INTO dbo.CAR_ (
               carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
               driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-              inspector_name, price, result, expire_date, lab_name
+              inspector_name, price, result, expire_date, lab_name,
+              car_type, Car_group, Model, qamara
             )
             VALUES (
               @carNo, @bash, @plet, @pic, @date_into, @Nnote, @uuser, @bar_, @N_pshknin,
               @driver_name, @mobile, @address, @chassis, @color, @gear, @fuel, @pistons,
-              @inspector_name, @price, @result, @expire_date, @lab_name
+              @inspector_name, @price, @result, @expire_date, @lab_name,
+              @car_type, @Car_group, @Model, @qamara
             )
           `);
         } else {
@@ -1625,7 +1648,8 @@ const server = http.createServer((req, res) => {
         const {
           id, carNo, bash, plet, N_pshknin, date_into,
           driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-          inspector_name, price, result, expire_date, lab_name, bar_, Nnote, uuser
+          inspector_name, price, result, expire_date, lab_name, bar_, Nnote, uuser,
+          car_type, Car_group, car_group, Model, model, qamara
         } = data;
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
@@ -1646,6 +1670,10 @@ const server = http.createServer((req, res) => {
         const cleanBarcode = bar_ ? String(bar_).trim().slice(0, 255) : null;
         const cleanNnote = Nnote ? String(Nnote).trim().slice(0, 100) : null;
         const cleanLabName = lab_name ? String(lab_name).trim().slice(0, 100) : null;
+        const cleanCarType = car_type ? String(car_type).trim().slice(0, 100) : null;
+        const cleanCarGroup = (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null;
+        const cleanModel = (Model || model) ? String(Model || model).trim().slice(0, 4) : null;
+        const cleanQamara = (qamara || chassis) ? String(qamara || chassis).trim().slice(0, 17) : null;
         const targetRecordId = (id && parseInt(id) > 0) ? parseInt(id) : null;
 
         if (!cleanCarNo && !targetRecordId) {
@@ -1675,6 +1703,10 @@ const server = http.createServer((req, res) => {
           request.input('Nnote', sql.NChar(100), cleanNnote);
           request.input('expire_date', sql.Date, expire_date ? expire_date : null);
           request.input('lab_name', sql.NVarChar(100), cleanLabName);
+          request.input('car_type', sql.NVarChar(100), cleanCarType);
+          request.input('Car_group', sql.NVarChar(40), cleanCarGroup);
+          request.input('Model', sql.NVarChar(4), cleanModel);
+          request.input('qamara', sql.NVarChar(17), cleanQamara);
 
           const updateQuery = `
             DECLARE @targetId INT = @id;
@@ -1717,6 +1749,10 @@ const server = http.createServer((req, res) => {
                 Nnote = ISNULL(@Nnote, Nnote),
                 expire_date = ISNULL(@expire_date, expire_date),
                 lab_name = ISNULL(@lab_name, lab_name),
+                car_type = ISNULL(@car_type, car_type),
+                Car_group = ISNULL(@Car_group, Car_group),
+                Model = ISNULL(@Model, Model),
+                qamara = ISNULL(@qamara, qamara),
                 bash = CASE WHEN (@bash IS NOT NULL AND @bash <> '') THEN @bash ELSE bash END,
                 plet = CASE WHEN (@plet IS NOT NULL AND @plet <> '') THEN @plet ELSE plet END,
                 N_pshknin = CASE WHEN (@N_pshknin IS NOT NULL AND @N_pshknin <> '') THEN @N_pshknin ELSE N_pshknin END
@@ -1857,7 +1893,8 @@ const server = http.createServer((req, res) => {
         BEGIN
           SELECT TOP 1 id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
                  driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-                 inspector_name, price, result, expire_date, lab_name
+                 inspector_name, price, result, expire_date, lab_name,
+                 car_type, Car_group, Model, qamara
           FROM dbo.CAR_
           WHERE id = @targetId;
         END
@@ -1898,7 +1935,11 @@ const server = http.createServer((req, res) => {
             price: row.price,
             result: row.result,
             expire_date: row.expire_date,
-            lab_name: row.lab_name
+            lab_name: row.lab_name,
+            car_type: row.car_type,
+            Car_group: row.Car_group,
+            Model: row.Model,
+            qamara: row.qamara || row.chassis
           }
         }));
       }).catch(err => {
@@ -1967,7 +2008,8 @@ const server = http.createServer((req, res) => {
           SELECT TOP 1 
             id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
             driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-            inspector_name, price, result, expire_date, lab_name
+            inspector_name, price, result, expire_date, lab_name,
+            car_type, Car_group, Model, qamara
           FROM dbo.CAR_ 
           WHERE id = @id
         `;
@@ -1981,7 +2023,8 @@ const server = http.createServer((req, res) => {
           SELECT TOP 1 
             id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
             driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-            inspector_name, price, result, expire_date, lab_name
+            inspector_name, price, result, expire_date, lab_name,
+            car_type, Car_group, Model, qamara
           FROM dbo.CAR_ 
           WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
             AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
@@ -2027,7 +2070,11 @@ const server = http.createServer((req, res) => {
             price: row.price,
             result: row.result,
             expire_date: row.expire_date,
-            lab_name: row.lab_name
+            lab_name: row.lab_name,
+            car_type: row.car_type,
+            Car_group: row.Car_group,
+            Model: row.Model,
+            qamara: row.qamara || row.chassis
           }));
         })
         .catch(err => {

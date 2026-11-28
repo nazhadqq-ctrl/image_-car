@@ -379,6 +379,9 @@ document.addEventListener('DOMContentLoaded', () => {
     'cd-bash',
     'cd-plet',
     'cd-N_pshknin',
+    'cd-carGroup',
+    'cd-carType',
+    'cd-model',
     'cd-driverName',
     'cd-mobile',
     'cd-address',
@@ -1697,6 +1700,67 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ─── AUTOMATIC ENGLISH UPPERCASE & DIGITS CONVERTER FOR CHASSIS / QAMARA (17 CHARACTERS) ───
+  window.__forceEnglishChassis = function(inputEl) {
+    if (!inputEl) return;
+    const charMap = {
+      // Kurdish & Arabic Digits -> English Digits (0-9)
+      '٠':'0', '١':'1', '٢':'2', '٣':'3', '٤':'4', '٥':'5', '٦':'6', '٧':'7', '٨':'8', '٩':'9',
+      '۰':'0', '۱':'1', '۲':'2', '۳':'3', '۴':'4', '۵':'5', '۶':'6', '۷':'7', '۸':'8', '۹':'9',
+
+      // Kurdish & Arabic Keyboard Letters -> English Uppercase (QWERTY Layout Mapping)
+      'ض':'Q', 'ص':'W', 'ث':'E', 'ق':'R', 'ف':'T', 'غ':'Y', 'ع':'U', 'ه':'I', 'خ':'O', 'ح':'P', 'ج':'P', 'چ':'C', 'پ':'P',
+      'ش':'A', 'س':'S', 'ی':'D', 'ێ':'D', 'ب':'F', 'ل':'G', 'ا':'H', 'ت':'J', 'ن':'K', 'م':'L', 'ک':'K', 'گ':'G', 'ڵ':'L',
+      'ئ':'Z', 'ء':'X', 'ؤ':'C', 'ر':'V', 'ڕ':'R', 'ى':'N', 'ة':'M', 'ە':'M', 'ۆ':'O', 'ژ':'Z', 'ڤ':'V',
+      'ط':'I', 'ظ':'Z', 'ذ':'Z', 'د':'D', 'ز':'Z', 'و':'W'
+    };
+
+    let val = inputEl.value;
+    let converted = '';
+
+    for (let i = 0; i < val.length; i++) {
+      const ch = val[i];
+      if (charMap[ch]) {
+        converted += charMap[ch];
+      } else if (/[a-zA-Z0-9]/.test(ch)) {
+        converted += ch.toUpperCase();
+      }
+    }
+
+    // Keep only valid uppercase alphanumeric, strictly capped at 17 chars
+    converted = converted.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17);
+
+    if (inputEl.value !== converted) {
+      const start = inputEl.selectionStart;
+      const end = inputEl.selectionEnd;
+      inputEl.value = converted;
+      try {
+        inputEl.setSelectionRange(start, end);
+      } catch (e) {}
+    }
+
+    // Auto generate 10-digit barcode from chassis if barcode is empty or not 10 digits
+    const barcodeEl = document.getElementById('cd-barcode');
+    if (barcodeEl && (!barcodeEl.value || !/^\d{10}$/.test(barcodeEl.value.trim())) && converted.length >= 3) {
+      barcodeEl.value = generate10DigitBarcode();
+    }
+  };
+
+  const cdChassisInput = document.getElementById('cd-chassis');
+  if (cdChassisInput) {
+    ['input', 'keyup', 'paste', 'compositionend', 'change'].forEach(evt => {
+      cdChassisInput.addEventListener(evt, () => {
+        window.__forceEnglishChassis(cdChassisInput);
+      });
+    });
+    cdChassisInput.addEventListener('focus', () => {
+      cdChassisInput.setAttribute('inputmode', 'latin');
+      cdChassisInput.setAttribute('lang', 'en');
+      cdChassisInput.setAttribute('dir', 'ltr');
+      window.__forceEnglishChassis(cdChassisInput);
+    });
+  }
+
   // Set default date_into to today
   if (document.getElementById('car-date_into')) {
     document.getElementById('car-date_into').value = new Date().toISOString().slice(0, 10);
@@ -2201,8 +2265,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ئەگەر وێنەی نوێ نەگیرابوو:
     if (!pic) {
+      const previewImg = document.getElementById('captured-image');
+      if (previewImg && previewImg.src && (previewImg.src.startsWith('data:') || previewImg.src.startsWith('http'))) {
+        pic = previewImg.src;
+      }
+    }
+
+    if (!pic) {
       if (existingRec && (existingRec.hasPic || existingRec.pic)) {
         // تێپەڕاندن ڕێگەپێدراوە چونکە وێنە هەیە لە CAR_
+        if (existingRec.pic) pic = existingRec.pic;
       } else {
         alert('⚠️ ڕاگرتن: ئەم ئۆتۆمبێلە پێشتر وێنەی تۆمار نەکراوە!\nتکایە سەرەتا وێنەکەی بگرە بۆ ئەوەی تۆمار بکرێت.');
         const openCameraBtn = document.getElementById('open-camera-btn');
@@ -2411,10 +2483,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
         if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
         if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
+        if ((rec.Car_group || rec.car_group) && document.getElementById('cd-carGroup') && !document.getElementById('cd-carGroup').value) {
+          document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group;
+        }
+        if ((rec.car_type || rec.carType) && document.getElementById('cd-carType') && !document.getElementById('cd-carType').value) {
+          document.getElementById('cd-carType').value = rec.car_type || rec.carType;
+        }
+        if ((rec.Model || rec.model) && document.getElementById('cd-model') && !document.getElementById('cd-model').value) {
+          document.getElementById('cd-model').value = rec.Model || rec.model;
+        }
         if (rec.driver_name && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) document.getElementById('cd-driverName').value = rec.driver_name;
         if (rec.mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) document.getElementById('cd-mobile').value = rec.mobile;
         if (rec.address && document.getElementById('cd-address') && !document.getElementById('cd-address').value) document.getElementById('cd-address').value = rec.address;
-        if (rec.chassis && document.getElementById('cd-chassis') && !document.getElementById('cd-chassis').value) document.getElementById('cd-chassis').value = rec.chassis;
+        if ((rec.qamara || rec.chassis) && document.getElementById('cd-chassis') && !document.getElementById('cd-chassis').value) {
+          document.getElementById('cd-chassis').value = rec.qamara || rec.chassis;
+        }
         if (rec.color && document.getElementById('cd-color') && !document.getElementById('cd-color').value) document.getElementById('cd-color').value = rec.color;
         if (rec.gear && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) document.getElementById('cd-gearType').value = rec.gear;
         if (rec.fuel && document.getElementById('cd-fuelType') && !document.getElementById('cd-fuelType').value) document.getElementById('cd-fuelType').value = rec.fuel;
@@ -2564,6 +2647,10 @@ document.addEventListener('DOMContentLoaded', () => {
         mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
         address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
         chassis: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
+        qamara: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
+        car_type: document.getElementById('cd-carType') ? document.getElementById('cd-carType').value.trim() : null,
+        Car_group: document.getElementById('cd-carGroup') ? document.getElementById('cd-carGroup').value.trim() : null,
+        Model: document.getElementById('cd-model') ? document.getElementById('cd-model').value.trim() : null,
         color: document.getElementById('cd-color') ? document.getElementById('cd-color').value.trim() : null,
         gear: document.getElementById('cd-gearType') ? document.getElementById('cd-gearType').value.trim() : null,
         fuel: document.getElementById('cd-fuelType') ? document.getElementById('cd-fuelType').value.trim() : null,
@@ -3446,10 +3533,14 @@ document.addEventListener('DOMContentLoaded', () => {
       record.bash = bash || record.bash;
       record.plet = plet || record.plet;
       record.N_pshknin = N_pshknin || record.N_pshknin;
+      record.Car_group = (document.getElementById('cd-carGroup') && document.getElementById('cd-carGroup').value.trim()) || record.Car_group;
+      record.car_type = (document.getElementById('cd-carType') && document.getElementById('cd-carType').value.trim()) || record.car_type;
+      record.Model = (document.getElementById('cd-model') && document.getElementById('cd-model').value.trim()) || record.Model;
       record.driver_name = (document.getElementById('cd-driverName') && document.getElementById('cd-driverName').value.trim()) || record.driver_name;
       record.mobile = (document.getElementById('cd-mobile') && document.getElementById('cd-mobile').value.trim()) || record.mobile;
       record.address = (document.getElementById('cd-address') && document.getElementById('cd-address').value.trim()) || record.address;
       record.chassis = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.chassis;
+      record.qamara = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.qamara || record.chassis;
       record.color = (document.getElementById('cd-color') && document.getElementById('cd-color').value.trim()) || record.color;
       record.gear = (document.getElementById('cd-gearType') && document.getElementById('cd-gearType').value.trim()) || record.gear;
       record.fuel = (document.getElementById('cd-fuelType') && document.getElementById('cd-fuelType').value.trim()) || record.fuel;
