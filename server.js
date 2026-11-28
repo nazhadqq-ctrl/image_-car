@@ -1860,8 +1860,21 @@ const server = http.createServer((req, res) => {
 
       request.query(`
         DECLARE @targetId INT;
-        -- 1. Exact match with date if provided
-        IF @date_into IS NOT NULL
+
+        -- 1. Strict exact match on all 5 conditions: (carNo + bash + plet + date_into + N_pshknin)
+        IF @date_into IS NOT NULL AND @N_pshknin IS NOT NULL AND @N_pshknin <> ''
+        BEGIN
+          SELECT TOP 1 @targetId = id FROM dbo.CAR_
+          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
+            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+            AND CAST(date_into AS DATE) = CAST(@date_into AS DATE)
+            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+          ORDER BY id DESC;
+        END
+
+        -- 2. If N_pshknin was omitted or empty, match with date
+        IF @targetId IS NULL AND @date_into IS NOT NULL AND (@N_pshknin IS NULL OR @N_pshknin = '')
         BEGIN
           SELECT TOP 1 @targetId = id FROM dbo.CAR_
           WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
@@ -1871,21 +1884,14 @@ const server = http.createServer((req, res) => {
           ORDER BY id DESC;
         END
 
-        -- 2. Exact match without date
-        IF @targetId IS NULL
+        -- 3. Only if date_into was NOT specified, fallback to carNo + plet + bash + N_pshknin
+        IF @targetId IS NULL AND @date_into IS NULL
         BEGIN
           SELECT TOP 1 @targetId = id FROM dbo.CAR_
           WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
             AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
             AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-          ORDER BY id DESC;
-        END
-
-        -- 3. Fallback to carNo alone
-        IF @targetId IS NULL
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+            AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
           ORDER BY id DESC;
         END
 
@@ -2030,6 +2036,7 @@ const server = http.createServer((req, res) => {
             AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
             AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
             AND (@date_into IS NULL OR @date_into = '' OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
+            AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
           ORDER BY id DESC
         `;
       }
@@ -2047,18 +2054,20 @@ const server = http.createServer((req, res) => {
             picBase64 = 'data:image/jpeg;base64,' + row.pic.toString('base64');
           }
 
-          // Query defects from dbo.BB for this car matching: (AA = carNo AND BBB = bash AND CCC = plet AND CAST(date_ AS DATE) = CAST(date_into AS DATE))
+          // Query defects from dbo.BB for this car matching: (AA = carNo AND BBB = bash AND CCC = plet AND CAST(date_ AS DATE) = CAST(date_into AS DATE) AND DDD = N_pshknin)
           let defects = [];
           try {
             const bbReq = new sql.Request();
             const carVal = row.carNo || qCarNo || '';
             const bashVal = row.bash || qBash || null;
             const pletVal = row.plet || qPlet || null;
+            const pshkninVal = row.N_pshknin || qNPshknin || null;
             const dateVal = row.date_into ? (typeof row.date_into === 'string' ? row.date_into.slice(0, 10) : new Date(row.date_into).toISOString().slice(0, 10)) : (qDate ? qDate.slice(0, 10) : null);
 
             bbReq.input('carNo', sql.NVarChar(50), carVal);
             bbReq.input('bash', sql.NVarChar(30), bashVal);
             bbReq.input('plet', sql.NVarChar(30), pletVal);
+            bbReq.input('N_pshknin', sql.NVarChar(50), pshkninVal);
             bbReq.input('date_into', sql.Date, dateVal);
 
             const bbRes = await bbReq.query(`
@@ -2068,6 +2077,7 @@ const server = http.createServer((req, res) => {
                 AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(BBB, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
                 AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(CCC, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
                 AND (@date_into IS NULL OR @date_into = '' OR CAST(date_ AS DATE) = CAST(@date_into AS DATE))
+                AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(DDD, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
               ORDER BY id ASC
             `);
 
@@ -2131,10 +2141,11 @@ const server = http.createServer((req, res) => {
         const matchCar = String(r.AA || '').trim().toUpperCase() === String(rec.carNo || '').trim().toUpperCase();
         const matchBash = !rec.bash || String(r.BBB || '').trim() === String(rec.bash || '').trim();
         const matchPlet = !rec.plet || String(r.CCC || '').trim() === String(rec.plet || '').trim();
+        const matchPshknin = !rec.N_pshknin || !r.DDD || String(r.DDD || '').trim() === String(rec.N_pshknin || '').trim();
         const rDate = r.date_ ? (typeof r.date_ === 'string' ? r.date_.slice(0, 10) : new Date(r.date_).toISOString().slice(0, 10)) : '';
         const recDate = rec.date_into ? (typeof rec.date_into === 'string' ? rec.date_into.slice(0, 10) : new Date(rec.date_into).toISOString().slice(0, 10)) : '';
         const matchDate = !recDate || !rDate || rDate === recDate;
-        return matchCar && matchBash && matchPlet && matchDate;
+        return matchCar && matchBash && matchPlet && matchDate && matchPshknin;
       }).map((d, idx) => ({
         id: d.id,
         seq: idx + 1,

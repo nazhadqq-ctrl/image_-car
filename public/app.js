@@ -2420,7 +2420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 450));
   }
 
-  // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE ───
+  // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
     const cleanNo = String(carNo || (carNoInput ? carNoInput.value : ''))
@@ -2444,12 +2444,13 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // پشکنینی ئایا مەرجەکانی چاپکردن پڕکراونەتەوە (ژمارەی ئوتومبێل + بەش + پارێزگا + بەرواری ئەمڕۆ)
+    // پشکنینی ڕەهای ٥ مەرجە سەرەکییەکە: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنینی)
     const missingConditions = [];
     if (!cleanNo) missingConditions.push('ژمارەی ئوتومبێل');
-    if (!bash) missingConditions.push('بەش');
     if (!plet) missingConditions.push('پارێزگا');
+    if (!bash) missingConditions.push('بەش');
     if (!dateInto) missingConditions.push('بەرواری ئەمڕۆ');
+    if (!nPshknin) missingConditions.push('پشکنینی');
 
     if (missingConditions.length > 0) {
       if (assuranceBadge) {
@@ -2457,7 +2458,7 @@ document.addEventListener('DOMContentLoaded', () => {
         assuranceBadge.style.background = 'rgba(234, 179, 8, 0.12)';
         assuranceBadge.style.border = '1px dashed #eab308';
         assuranceBadge.style.color = '#fde047';
-        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی چاپکردن:</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ ڕاکێشانی داتا و دڵنیابوونەوە.</span>`;
+        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی هێنانەوەی داتا (٥ مەرج):</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ ڕاکێشانی داتای دروست و ڕێگری لە تێکەڵاوبوونی ڕیکۆردەکان.</span>`;
       }
     }
 
@@ -2478,34 +2479,26 @@ document.addEventListener('DOMContentLoaded', () => {
         const rec = data.record;
         if (recIdEl) recIdEl.value = rec.id || '';
 
-        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی پێشوو
+        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی تایبەت بەم پشکنینە بەبێ تێکەڵاوبوون
         if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
         if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
         if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
         if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
-        if ((rec.Car_group || rec.car_group) && document.getElementById('cd-carGroup') && !document.getElementById('cd-carGroup').value) {
-          document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group;
-        }
-        if ((rec.car_type || rec.carType) && document.getElementById('cd-carType') && !document.getElementById('cd-carType').value) {
-          document.getElementById('cd-carType').value = rec.car_type || rec.carType;
-        }
-        if ((rec.Model || rec.model) && document.getElementById('cd-model') && !document.getElementById('cd-model').value) {
-          document.getElementById('cd-model').value = rec.Model || rec.model;
-        }
-        if (rec.driver_name && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) document.getElementById('cd-driverName').value = rec.driver_name;
-        if (rec.mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) document.getElementById('cd-mobile').value = rec.mobile;
-        if (rec.address && document.getElementById('cd-address') && !document.getElementById('cd-address').value) document.getElementById('cd-address').value = rec.address;
-        if ((rec.qamara || rec.chassis) && document.getElementById('cd-chassis') && !document.getElementById('cd-chassis').value) {
-          document.getElementById('cd-chassis').value = rec.qamara || rec.chassis;
-        }
-        if (rec.color && document.getElementById('cd-color') && !document.getElementById('cd-color').value) document.getElementById('cd-color').value = rec.color;
-        if (rec.gear && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) document.getElementById('cd-gearType').value = rec.gear;
-        if (rec.fuel && document.getElementById('cd-fuelType') && !document.getElementById('cd-fuelType').value) document.getElementById('cd-fuelType').value = rec.fuel;
-        if (rec.pistons && document.getElementById('cd-pistons') && !document.getElementById('cd-pistons').value) document.getElementById('cd-pistons').value = rec.pistons;
-        if (rec.inspector_name && document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name;
-        if (rec.price && document.getElementById('cd-inspectionPrice') && !document.getElementById('cd-inspectionPrice').value) document.getElementById('cd-inspectionPrice').value = rec.price;
-        if (rec.result && document.getElementById('cd-inspectionResult') && !document.getElementById('cd-inspectionResult').value) {
-          document.getElementById('cd-inspectionResult').value = rec.result;
+        if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
+        if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
+        if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
+        if (document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name || '';
+        if (document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile || '';
+        if (document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address || '';
+        if (document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.qamara || rec.chassis || '';
+        if (document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color || '';
+        if (document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear || '';
+        if (document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel || '';
+        if (document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons || '';
+        if (document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name || '';
+        if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
+        if (document.getElementById('cd-inspectionResult')) {
+          document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
           document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
         }
         if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
@@ -2513,11 +2506,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
           if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
         }
-        if (rec.Nnote && document.getElementById('cd-notes') && !document.getElementById('cd-notes').value) document.getElementById('cd-notes').value = rec.Nnote;
+        if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
         if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
-        if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name;
+        if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name || '';
 
-        // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو مەرجەکان تەواون
+        // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
           assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
@@ -2526,7 +2519,7 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
               <span style="font-size:1.2rem;">✅</span>
-              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${cleanNo}) لە خشتەی CAR_ بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم مەرجەکان (ژمارە + بەش + پارێزگا + ئەمڕۆ) تەواون.</span>
+              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیارییەکانی (${cleanNo}) بە هەردوو تەیبڵی CAR_ و BB مطابق بوون بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + ئەمڕۆ + پشکنین: ${rec.N_pshknin || nPshknin}). زانیارییەکان تێکەڵاو نین.</span>
               <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${rec.id}</span>
             </div>
             <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">ئامادەیە بۆ چاپ 🖨️</span>
@@ -2543,11 +2536,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (isExplicitClick) {
-          alert(`✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم مەرجەکان تەواون بۆ پاشەکەوتکردن و چاپکردن.`);
+          alert(`✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`);
         }
       } else {
         if (recIdEl) recIdEl.value = '';
-        if (assuranceBadge && missingConditions.length === 0) {
+        // پاککردنەوەی زانیارییەکانی ئۆتۆمبێل تا ڕیکۆردی پشکنینی تر نەمێنێتەوە و تێکەڵاو نەبێت
+        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate'].forEach(fId => {
+          const el = document.getElementById(fId);
+          if (el) el.value = '';
+        });
+
+        if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
           assuranceBadge.style.background = 'rgba(239, 68, 68, 0.15)';
           assuranceBadge.style.border = '1px solid #ef4444';
@@ -2555,7 +2554,7 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.5rem;">
               <span>⚠️</span>
-              <span><strong>ئاگاداری:</strong> مەرجەکان پڕکراونەتەوە، بەڵام هیچ تۆمارێکی وێنە/پشکنین بەم مەرجانە بۆ بەرواری ئەمڕۆ (${dateInto}) لە خشتەی CAR_ نەدۆزرایەوە! سەرەتا وێنەکەی بگرە.</span>
+              <span><strong>ئاگاداری:</strong> هیچ تۆمارێک بۆ (${cleanNo}) بە مەرجەکانی (پارێزگا: ${plet || '—'} + بەش: ${bash || '—'} + بەروار: ${dateInto} + پشکنین: ${nPshknin || '—'}) نەدۆزرایەوە! زانیارییەکان ڕێگری لە تێکەڵاوبوونیان کراوە.</span>
             </div>
           `;
         }
@@ -2565,12 +2564,12 @@ document.addEventListener('DOMContentLoaded', () => {
           statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
           statusBadge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
           statusBadge.style.color = '#f87171';
-          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێکی وێنە بۆ ئەم ئۆتۆمبێلە (${cleanNo}) نەدۆزرایەوە! سەرەتا لە بەشی تابلێت/وێنە تۆماری بکە.</span>
+          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێک بەم مەرجانە بۆ (${cleanNo}) نەدۆزرایەوە!</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
         if (isExplicitClick) {
-          alert(`⚠️ هیچ تۆمارێکی وێنە بۆ ئۆتۆمبێلی ژمارە (${cleanNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە.`);
+          alert(`⚠️ هیچ تۆمارێکی وێنە/پشکنین بۆ ئۆتۆمبێلی ژمارە (${cleanNo}) بە مەرجەکانی (${plet} + ${bash} + ${nPshknin}) بۆ ئەمڕۆ (${dateInto}) نەدۆزرایەوە!`);
         }
       }
     } catch (err) {
@@ -2754,7 +2753,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 450));
   }
 
-  // نوێکردنەوەی خودکاری دڵنیایی ڕاکێشان لە کاتی گۆڕینی بەش، پارێزگا یان بەروار
+  // نوێکردنەوەی دەستبەجێی گەڕان بە مەرجەکانی (ژمارە + پارێزگا + بەش + بەروار + پشکنینی) لە کاتی تێکست چەینج (input) و هەڵبژاردن (change)
   ['cd-bash', 'cd-plet', 'cd-date_', 'cd-N_pshknin'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
@@ -2762,12 +2761,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const cNo = cdCarNoInput ? cdCarNoInput.value : '';
         if (cNo) checkCarImageStatus(cNo, false);
       });
-      if (id === 'cd-bash' || id === 'cd-plet') {
-        el.addEventListener('input', debounce(() => {
-          const cNo = cdCarNoInput ? cdCarNoInput.value : '';
-          if (cNo) checkCarImageStatus(cNo, false);
-        }, 450));
-      }
+      el.addEventListener('input', debounce(() => {
+        const cNo = cdCarNoInput ? cdCarNoInput.value : '';
+        if (cNo) checkCarImageStatus(cNo, false);
+      }, 350));
     }
   });
 
@@ -2911,6 +2908,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const ee = r.EE || r.ee || r.price || '';
     const result = r.result || 'دەرچووە';
     const nPshknin = r.N_pshknin || 'یەکەم';
+    const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
+    const cleanResult = String(result || 'دەرچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
     const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -3320,9 +3319,9 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="attempt-box">
         <span>هەوڵى پشکنین</span>
         <span>:</span>
-        <span style="color:#0284c7;">[${nPshknin}]</span>
+        <span style="color:#0284c7;">${cleanNPshknin}</span>
         <span>:</span>
-        <span style="color:#16a34a;">[${result}]</span>
+        <span style="color:#16a34a;">${cleanResult}</span>
       </div>
 
       <div class="barcode-section">
@@ -3493,6 +3492,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const ee = r.EE || r.ee || r.price || '';
     const result = r.result || 'دەرنەچووە';
     const nPshknin = r.N_pshknin || 'یەکەم';
+    const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
+    const cleanResult = String(result || 'دەرنەچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
     const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -3928,9 +3929,9 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="attempt-box">
         <span>هەوڵى پشکنین</span>
         <span>:</span>
-        <span style="color:#0284c7;">[${nPshknin}]</span>
+        <span style="color:#0284c7;">${cleanNPshknin}</span>
         <span>:</span>
-        <span style="color:#dc2626; font-weight:bold;">[${result}]</span>
+        <span style="color:#dc2626; font-weight:bold;">${cleanResult}</span>
       </div>
 
       <div class="barcode-section">
@@ -4075,6 +4076,47 @@ document.addEventListener('DOMContentLoaded', () => {
     printWin.focus();
   };
 
+  // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
+  window.clearCarDetailsAllFields = function() {
+    const fields = [
+      'cd-carNo',
+      'cd-carGroup',
+      'cd-carType',
+      'cd-model',
+      'cd-driverName',
+      'cd-mobile',
+      'cd-address',
+      'cd-chassis',
+      'cd-color',
+      'cd-gearType',
+      'cd-fuelType',
+      'cd-pistons',
+      'cd-inspectionPrice',
+      'cd-inspectionResult',
+      'cd-barcode',
+      'cd-notes',
+      'cd-recordId',
+      'cd-expiryDate',
+      'cd-labName'
+    ];
+    fields.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+
+    const cdDate = document.getElementById('cd-date_');
+    if (cdDate) cdDate.value = new Date().toISOString().slice(0, 10);
+
+    const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
+    if (assuranceBadge) assuranceBadge.style.display = 'none';
+
+    const statusBadge = document.getElementById('cd-search-status-badge');
+    if (statusBadge) statusBadge.style.display = 'none';
+
+    const carNoInput = document.getElementById('cd-carNo');
+    if (carNoInput) carNoInput.focus();
+  };
+
   window.printCarDetailsFromForm = async function() {
     const carNoInput = document.getElementById('cd-carNo');
     const carNo = carNoInput ? String(carNoInput.value).trim().toUpperCase() : '';
@@ -4088,16 +4130,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const recId = document.getElementById('cd-recordId') ? document.getElementById('cd-recordId').value.trim() : '';
 
     // ══════════════════════════════════════════════════════════════════
-    // پشکنینی ڕەهای ٤ مەرجە سەرەکییەکە: (ژمارەی ئوتومبێل + بەش + پارێزگا + بەرواری ئەمڕۆ)
+    // پشکنینی ڕەهای ٥ مەرجە سەرەکییەکە: (ژمارەی ئوتومبێل + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنین)
     // ══════════════════════════════════════════════════════════════════
     const missing = [];
     if (!carNo) missing.push('ژمارەی ئۆتۆمبێل');
-    if (!bash) missing.push('بەش');
     if (!plet) missing.push('پارێزگا (پلیت)');
+    if (!bash) missing.push('بەش');
     if (!dateInto) missing.push('بەرواری ئەمڕۆ');
+    if (!N_pshknin) missing.push('پشکنینی');
 
     if (missing.length > 0) {
-      alert(`⚠️ مەرجەکانی چاپکردن تەواو نین:\n\nتکایە ئەم خانانە دیاری بکە و پڕبکەرەوە بۆ ئەوەی دڵنیایی ڕاکێشان بدرێت و پەڕەی پشکنین چاپ بکرێت:\n• ${missing.join('\n• ')}`);
+      alert(`⚠️ مەرجەکانی چاپکردن تەواو نین:\n\nتکایە ئەم ٥ خانەیە دیاری بکە و پڕبکەرەوە بۆ ئەوەی دڵنیایی ڕاکێشان بدرێت و پەڕەی پشکنین چاپ بکرێت:\n• ${missing.join('\n• ')}`);
       if (!carNo && carNoInput) carNoInput.focus();
       return;
     }
@@ -4122,7 +4165,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (!record || (!record.id && !record.carNo)) {
-        alert(`⚠️ هیچ تۆمارێکی وێنە و پشکنین بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${bash} + ${plet}) بۆ بەرواری ئەمڕۆ (${dateInto}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nدڵنیایی ڕاکێشان نادرێت تاوەکو تۆمار لە خشتەی CAR_ بوونی نەبێت.`);
+        alert(`⚠️ هیچ تۆمارێکی وێنە و پشکنین بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${plet} + ${bash} + ${N_pshknin}) بۆ بەرواری ئەمڕۆ (${dateInto}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nدڵنیایی ڕاکێشان نادرێت تاوەکو تۆمار لە خشتەی CAR_ بوونی نەبێت.`);
         return;
       }
 
@@ -4136,7 +4179,7 @@ document.addEventListener('DOMContentLoaded', () => {
         assuranceBadge.innerHTML = `
           <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <span style="font-size:1.2rem;">✅</span>
-            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${carNo}) لە خشتەی CAR_ بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم ٤ مەرجەکە تەواون.</span>
+            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${carNo}) لە خشتەی CAR_ بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
             <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${record.id}</span>
           </div>
           <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">چاپ دەکرێت 🖨️</span>
@@ -4174,6 +4217,11 @@ document.addEventListener('DOMContentLoaded', () => {
         window.printFailedInspectionCertificate(record);
       } else {
         window.printPassedInspectionCertificate(record);
+      }
+
+      // ١. لەکاتی پرنت کردن کە کارەکە تەواو بوو هەموو خانەکان بەتاڵ بکەرەوە
+      if (typeof window.clearCarDetailsAllFields === 'function') {
+        window.clearCarDetailsAllFields();
       }
     } catch (err) {
       alert('❌ هەڵە لە ئامادەکردنی پرنت: ' + err.message);
