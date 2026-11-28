@@ -373,12 +373,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ─── SEQUENTIAL FIELD NAVIGATION CHAIN (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
+  const cdFieldSequence = [
+    'cd-carNo',
+    'cd-bash',
+    'cd-plet',
+    'cd-N_pshknin',
+    'cd-driverName',
+    'cd-mobile',
+    'cd-address',
+    'cd-chassis',
+    'cd-color',
+    'cd-gearType',
+    'cd-fuelType',
+    'cd-pistons',
+    'cd-inspectionPrice',
+    'cd-inspectionResult',
+    'cd-notes',
+    'btn-save-car-details'
+  ];
+
   // Helper to focus next element like Tab (تاب بە ئینتەر بۆ خانەی داهاتوو)
   window.focusNextElement = function(currentElement) {
-    const form = currentElement ? currentElement.closest('form') : null;
+    if (!currentElement) return;
+    const currentId = currentElement.id;
+
+    if (currentId === 'cd-carNo') {
+      checkCarImageStatus(currentElement.value, false);
+    }
+
+    // Strict sequential chain for Car Details Form
+    const cdIndex = cdFieldSequence.indexOf(currentId);
+    if (cdIndex > -1 && cdIndex < cdFieldSequence.length - 1) {
+      const nextId = cdFieldSequence[cdIndex + 1];
+      const nextEl = document.getElementById(nextId);
+      if (nextEl) {
+        nextEl.focus();
+        if (nextEl.select && typeof nextEl.select === 'function') {
+          nextEl.select();
+        }
+        return;
+      }
+    }
+
+    // Generic fallback for other forms
+    const form = currentElement.closest('form');
     if (!form) return;
     const focusable = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([disabled]):not([readonly]), select, textarea, button'));
-    // Filter out combobox arrow buttons, hidden items, and search button so Enter moves strictly to the next input field
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
@@ -1943,6 +1984,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
+        e.stopPropagation();
         // بە نووسین سەگێست بکات و یەکسەر خانەکە پڕ بکاتەوە تاب بکات بە ئینتەر بۆ خانەی داهاتوو
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
@@ -2036,21 +2078,40 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCustomCombobox('cd-inspectionResult', inspectionResultList);
   setupCustomCombobox('cd-inspector', window.inspectorList);
 
-  // Auto-generate unique Barcode when Chassis is inputted
+  // Auto-generate unique 10-digit numeric Barcode when Chassis is inputted/changed
+  let _lastBarcodeNum = 0;
+  function generate10DigitBarcode() {
+    let num = Math.floor(Date.now() / 1000);
+    if (num <= _lastBarcodeNum) {
+      num = _lastBarcodeNum + 1;
+    }
+    _lastBarcodeNum = num;
+    return String(num);
+  }
+
   const cdChassis = document.getElementById('cd-chassis');
   const cdBarcode = document.getElementById('cd-barcode');
   if (cdChassis && cdBarcode) {
-    cdChassis.addEventListener('input', () => {
-      const chassisVal = cdChassis.value.trim().toUpperCase();
-      if (chassisVal.length > 0 && !cdBarcode.value) {
-        // Generate a unique ID (Timestamp base36 + Random base36)
-        const timePart = Date.now().toString(36).toUpperCase();
-        const randPart = Math.random().toString(36).substring(2, 6).toUpperCase();
-        cdBarcode.value = `${chassisVal}-${timePart}-${randPart}`;
-      } else if (chassisVal.length === 0) {
-        cdBarcode.value = ''; // clear if they delete everything
+    cdBarcode.readOnly = true;
+    cdBarcode.tabIndex = -1;
+    cdBarcode.style.cursor = 'not-allowed';
+    cdBarcode.style.background = 'rgba(0, 0, 0, 0.25)';
+
+    const updateBarcodeFromChassis = () => {
+      const chassisVal = cdChassis.value.trim();
+      if (chassisVal.length > 0) {
+        // Generate a unique 10-digit numeric barcode if not already 10 digits
+        if (!/^\d{10}$/.test(String(cdBarcode.value).trim())) {
+          cdBarcode.value = generate10DigitBarcode();
+        }
+      } else {
+        cdBarcode.value = '';
       }
-    });
+    };
+
+    cdChassis.addEventListener('input', updateBarcodeFromChassis);
+    cdChassis.addEventListener('change', updateBarcodeFromChassis);
+    cdChassis.addEventListener('paste', () => setTimeout(updateBarcodeFromChassis, 50));
   }
 
   // ─── 4. CAR SCANNER FORM SUBMIT (#car-form & #btn-save-scanner — تۆمارکردنی زانیاری و وێنە) ───
@@ -2160,7 +2221,7 @@ document.addEventListener('DOMContentLoaded', () => {
       N_pshknin,
       Nnote,
       uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-      bar_: capturedGPS ? (capturedGPS.placeName || `GPS: ${capturedGPS.lat}, ${capturedGPS.lng}`) : null
+      bar_: generate10DigitBarcode()
     };
 
     const submitBtn = document.getElementById('btn-save-scanner') || (document.getElementById('car-form') ? document.getElementById('car-form').querySelector('button[type="submit"]') : null);
@@ -2264,7 +2325,11 @@ document.addEventListener('DOMContentLoaded', () => {
           document.getElementById('cd-inspectionResult').value = rec.result;
           document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
         }
-        if (rec.bar_ && document.getElementById('cd-barcode') && !document.getElementById('cd-barcode').value) document.getElementById('cd-barcode').value = rec.bar_;
+        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
+          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
+        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
+          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
+        }
         if (rec.Nnote && document.getElementById('cd-notes') && !document.getElementById('cd-notes').value) document.getElementById('cd-notes').value = rec.Nnote;
         if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
         if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name;
@@ -2377,7 +2442,15 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
         price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
         result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-        bar_: document.getElementById('cd-barcode') ? document.getElementById('cd-barcode').value.trim() : null,
+        bar_: (function() {
+          const bEl = document.getElementById('cd-barcode');
+          let val = bEl ? bEl.value.trim() : '';
+          if (!/^\d{10}$/.test(val)) {
+            val = generate10DigitBarcode();
+            if (bEl) bEl.value = val;
+          }
+          return val;
+        })(),
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
@@ -2453,14 +2526,7 @@ document.addEventListener('DOMContentLoaded', () => {
       checkCarImageStatus(cdCarNoInput.value, false);
     }, 450));
 
-    // تاب بە ئینتەر بۆ خانەی داهاتوو
-    cdCarNoInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        checkCarImageStatus(cdCarNoInput.value, false);
-        window.focusNextElement(cdCarNoInput);
-      }
-    });
+
   }
 
   const btnSaveCarDetails = document.getElementById('btn-save-car-details');

@@ -77,7 +77,7 @@ function getLocalVersion() {
       return JSON.parse(fs.readFileSync(p, 'utf8'));
     }
   } catch (e) {}
-  return { version: '1.7.5', build: 1020 };
+  return { version: '1.8.0', build: 1050 };
 }
 
 async function checkForUpdates(force = false) {
