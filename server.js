@@ -1,3 +1,17 @@
+
+// ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
+function getLocalISODate(d = new Date()) {
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+}
+
+function getLocalISOTime(d = new Date()) {
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+}
+
 /* ═══════════════════════════════════════════════════════════════
    🚗 CAR RECORDS & INSPECTION SYSTEM — BACKEND SERVER
    👑 DESIGNED & DEVELOPED BY: NAZHAD Q. MAHAMMED
@@ -1252,7 +1266,7 @@ const server = http.createServer((req, res) => {
       }
 
       const Psulla = parsedPsulla;
-      const date_ = body.date_ || new Date().toISOString().slice(0, 10);
+      const date_ = body.date_ || getLocalISODate();
       const user_ = session ? session.username : (body.user_ || 'admin');
       const AA = String(body.AA || '').trim();
       const BBB = alignWithAATable(String(body.BBB || '').trim());
@@ -1335,7 +1349,7 @@ const server = http.createServer((req, res) => {
           records = result.recordset || [];
         } else {
           // Strict array filter for today's date only
-          const todayStr = new Date().toISOString().slice(0, 10);
+          const todayStr = getLocalISODate();
           records = defectsBBRecords.filter(r => {
             const d = r.date_ ? (typeof r.date_ === 'string' ? r.date_.slice(0, 10) : new Date(r.date_).toISOString().slice(0, 10)) : '';
             return d === todayStr;
@@ -1409,7 +1423,7 @@ const server = http.createServer((req, res) => {
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : '';
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : '';
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : '';
-        const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : new Date().toISOString().slice(0, 10);
+        const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : getLocalISODate();
 
         let picBuffer = null;
         if (pic && typeof pic === 'string' && pic.includes('base64,')) {
@@ -1983,7 +1997,7 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ error: 'An internal error occurred' }));
       });
     } else {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getLocalISODate();
       const todaysRecords = carRecords.filter(r => r.date_into === todayStr);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(todaysRecords));

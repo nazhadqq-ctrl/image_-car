@@ -28,6 +28,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (window.lucide) lucide.createIcons();
 
+  // ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
+  function getLocalISODate(d = new Date()) {
+    const dateObj = (d instanceof Date) ? d : new Date(d);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+  }
+
+  function getLocalISOTime(d = new Date()) {
+    const dateObj = (d instanceof Date) ? d : new Date(d);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+  }
+
   // ─── GLOBAL KURDISH TEXT STANDARDIZATION ───
   // This fixes issues with C4Kurd and Arabic keyboards (e.g. converting 'هـ' to 'ه', Arabic 'ي' to 'ی', etc.)
   function standardizeKurdishText(str) {
@@ -1763,10 +1776,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Set default date_into to today
   if (document.getElementById('car-date_into')) {
-    document.getElementById('car-date_into').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('car-date_into').value = getLocalISODate();
   }
   if (document.getElementById('cd-date_')) {
-    document.getElementById('cd-date_').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('cd-date_').value = getLocalISODate();
   }
 
   // Set default values for fast car registration: تایبەت, سلێمانی, یەکەم
@@ -2227,7 +2240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = bashInput ? bashInput.value.trim() : '';
     const plet = pletInput ? pletInput.value.trim() : '';
     const N_pshknin = nPshkninInput ? nPshkninInput.value.trim() : '';
-    const date_into = (dateIntoInput && dateIntoInput.value) ? dateIntoInput.value : new Date().toISOString().slice(0, 10);
+    const date_into = (dateIntoInput && dateIntoInput.value) ? dateIntoInput.value : getLocalISODate();
     const Nnote = (notesInput && notesInput.value) ? notesInput.value.trim() : null;
     let pic = state.uploadedImageBase64 || null;
 
@@ -2432,7 +2445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalISODate();
     const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
 
     const statusBadge = document.getElementById('cd-search-status-badge');
@@ -2596,7 +2609,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
-    const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : getLocalISODate();
     const recIdEl = document.getElementById('cd-recordId');
     let id = recIdEl && recIdEl.value ? parseInt(recIdEl.value) : null;
 
@@ -2704,7 +2717,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Re-initialize default dates
         const cdDateEl = document.getElementById('cd-date_');
-        if (cdDateEl) cdDateEl.value = new Date().toISOString().slice(0, 10);
+        if (cdDateEl) cdDateEl.value = getLocalISODate();
         
         loadCarRecords();
         
@@ -2895,7 +2908,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const address = r.address || '';
     const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
 
-    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
@@ -2912,7 +2925,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanResult = String(result || 'دەرچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
-    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const localTimeStr = getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -3333,7 +3346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="barcode-meta">
           <span>${dateInto}</span>
-          <span>${nowStr.slice(11, 19)}</span>
+          <span>${localTimeStr}</span>
           <span>${uuser}</span>
         </div>
       </div>
@@ -3480,7 +3493,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const address = r.address || '';
     const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
 
-    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
@@ -3497,7 +3510,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanResult = String(result || 'دەرنەچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
-    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const localTimeStr = getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -3944,7 +3957,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="barcode-meta">
           <span>${dateInto}</span>
-          <span>${nowStr.slice(11, 19)}</span>
+          <span>${localTimeStr}</span>
           <span>${uuser}</span>
         </div>
       </div>
@@ -4101,7 +4114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const address = r.address || '';
     const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
 
-    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
@@ -4118,7 +4131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanResult = String(result || 'دەرچووە + تێبینی').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
-    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const localTimeStr = getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -4567,7 +4580,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="barcode-meta">
           <span>${dateInto}</span>
-          <span>${nowStr.slice(11, 19)}</span>
+          <span>${localTimeStr}</span>
           <span>${uuser}</span>
         </div>
       </div>
@@ -4744,7 +4757,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const cdDate = document.getElementById('cd-date_');
-    if (cdDate) cdDate.value = new Date().toISOString().slice(0, 10);
+    if (cdDate) cdDate.value = getLocalISODate();
 
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
     if (assuranceBadge) assuranceBadge.style.display = 'none';
@@ -4762,7 +4775,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalISODate();
     const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const result = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
@@ -4924,7 +4937,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnTransferToDefects = document.getElementById('btn-transfer-to-defects');
 
   if (dfDate) {
-    dfDate.value = new Date().toISOString().slice(0, 10);
+    dfDate.value = getLocalISODate();
   }
 
   // Quick Transfer from Scanner Page
@@ -5496,7 +5509,7 @@ document.addEventListener('DOMContentLoaded', () => {
       CCC: dfCCC ? alignWithAATable(dfCCC.value.trim()) : '',
       DDD: dfDDD ? alignWithAATable(dfDDD.value.trim()) : 'یەکەم',
       Psulla: dfPsulla && dfPsulla.value ? dfPsulla.value : null,
-      date_: dfDate && dfDate.value ? dfDate.value : new Date().toISOString().slice(0, 10),
+      date_: dfDate && dfDate.value ? dfDate.value : getLocalISODate(),
       user_: currentUserName,
       EEE: null,
       defects: [...state.queuedDefects]
