@@ -2364,21 +2364,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = document.getElementById('car-bash') ? document.getElementById('car-bash').value.trim() : '';
     const plet = document.getElementById('car-plet') ? document.getElementById('car-plet').value.trim() : '';
     // ══════════════════════════════════════════════════════════════════════════════
-    // 🚨 ١. پشکنینی سەرەکی لە تەیبڵی AZ (پێش هێنانەوەی داتا لە CAR_):
-    // ئەگەر (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە AZ هەبوو -> هەموو شاشەکە سوور بکە و ڕایگرە!
+    // 🚨 ١. پشکنینی تەیبڵی AZ (تەنها کاتێک ژمارەی ئۆتۆمبێل + بەش + پارێزگا بوونیان هەیە):
+    // ناکرێت بەس بە ژمارەی ئۆتۆمبێل قفڵ بێت چونکە ژمارەی تەنها بەس نیە (پارێزگای تر هەیە وەک هەولێر، دهۆک... یاخود بەش وەک کرێ، بار، بیناسازی...)
     // ══════════════════════════════════════════════════════════════════════════════
-    try {
-      const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
-      const azRes = await authFetch(azCheckUrl);
-      if (azRes.ok) {
-        const azData = await azRes.json();
-        if (azData && azData.inAz && azData.record) {
-          triggerAzRedScreenWarning(azData.record);
-          return;
+    if (cleanNo && cleanNo.length >= 2 && bash && bash.trim() && plet && plet.trim()) {
+      try {
+        const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
+        const azRes = await authFetch(azCheckUrl);
+        if (azRes.ok) {
+          const azData = await azRes.json();
+          if (azData && azData.inAz && azData.record) {
+            triggerAzRedScreenWarning(azData.record);
+            return;
+          } else {
+            // گەر لە AZ نەبوو یان پارێزگاکەی جیاواز بوو، ڕێگرییەکە لادەبات
+            if (window.__isCarBlockedByAZ) {
+              window.__isCarBlockedByAZ = false;
+              const btnSave = document.getElementById('btn-save-car-details');
+              if (btnSave) {
+                btnSave.disabled = false;
+                btnSave.style.opacity = '1';
+                btnSave.style.cursor = 'pointer';
+                btnSave.title = '';
+              }
+              const existingModal = document.getElementById('az-red-screen-modal');
+              if (existingModal) existingModal.remove();
+            }
+          }
         }
+      } catch (azErr) {
+        console.warn("AZ check error:", azErr);
       }
-    } catch (azErr) {
-      console.warn("AZ check error:", azErr);
     }
     try {
       const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`);
@@ -2640,18 +2656,26 @@ document.addEventListener('DOMContentLoaded', () => {
     // 🚨 ١. پشکنینی سەرەکی لە تەیبڵی AZ (پێش هێنانەوەی داتا لە CAR_):
     // ئەگەر (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە AZ هەبوو -> هەموو شاشەکە سوور بکە و ڕایگرە!
     // ══════════════════════════════════════════════════════════════════════════════
-    try {
-      const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
-      const azRes = await authFetch(azCheckUrl);
-      if (azRes.ok) {
-        const azData = await azRes.json();
-        if (azData && azData.inAz && azData.record) {
-          triggerAzRedScreenWarning(azData.record);
-          return;
+    if (cleanNo && cleanNo.length >= 2 && bash && bash.trim() && plet && plet.trim()) {
+      try {
+        const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
+        const azRes = await authFetch(azCheckUrl);
+        if (azRes.ok) {
+          const azData = await azRes.json();
+          if (azData && azData.inAz && azData.record) {
+            triggerAzRedScreenWarning(azData.record);
+            return;
+          } else {
+            if (window.__isCarBlockedByAZ) {
+              window.__isCarBlockedByAZ = false;
+              const existingModal = document.getElementById('az-red-screen-modal');
+              if (existingModal) existingModal.remove();
+            }
+          }
         }
+      } catch (azErr) {
+        console.warn("AZ check error:", azErr);
       }
-    } catch (azErr) {
-      console.warn("AZ check error:", azErr);
     }
 
     // پشکنینی ڕەهای ٥ مەرجە سەرەکییەکە: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنینی)
@@ -2817,6 +2841,27 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (window.__isCarBlockedByAZ) {
+      alert('🛑 ئەم ئۆتۆمبێلە بەهۆی تۆماربوونی لە تەیبڵی AZ لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
+      return;
+    }
+
+    // پشکنینی توندوتۆڵی AZ بە هەرسێ مەرجی (ژمارە + بەش + پارێزگا) پێش تۆمارکردن
+    if (carNo && bash && plet) {
+      try {
+        const azFinalCheck = await authFetch(`${getApiBase()}/api/check-az?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`);
+        if (azFinalCheck.ok) {
+          const azFinalData = await azFinalCheck.json();
+          if (azFinalData && azFinalData.inAz && azFinalData.record) {
+            triggerAzRedScreenWarning(azFinalData.record);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Pre-save AZ check error:', err);
+      }
+    }
+
     const submitBtn = document.getElementById('btn-save-car-details') || (document.getElementById('car-details-form') ? document.getElementById('car-details-form').querySelector('button[type="submit"]') : null);
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
@@ -2919,6 +2964,48 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.lucide) lucide.createIcons();
       }
     }
+  }
+
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // 🚨 پشکنینی تەیبڵی AZ لەسەر گۆڕینی خانەی پارێزگا (plet) و بەش (bash)
+  // کاتێک هەر سێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) تەواو بوون، پشکنین ئەنجام دەدرێت
+  // ══════════════════════════════════════════════════════════════════════════════
+  const cdPletInput = document.getElementById('cd-plet');
+  if (cdPletInput) {
+    const handlePletAzCheck = debounce(async () => {
+      const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+      const b = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+      const p = cdPletInput.value.trim();
+      if (cNo && cNo.length >= 2 && b && p) {
+        try {
+          const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cNo)}&bash=${encodeURIComponent(b)}&plet=${encodeURIComponent(p)}`;
+          const azRes = await authFetch(azCheckUrl);
+          if (azRes.ok) {
+            const azData = await azRes.json();
+            if (azData && azData.inAz && azData.record) {
+              triggerAzRedScreenWarning(azData.record);
+            } else {
+              if (window.__isCarBlockedByAZ) {
+                window.__isCarBlockedByAZ = false;
+                const btnSave = document.getElementById('btn-save-car-details');
+                if (btnSave) {
+                  btnSave.disabled = false;
+                  btnSave.style.opacity = '1';
+                  btnSave.style.cursor = 'pointer';
+                  btnSave.title = '';
+                }
+                const existingModal = document.getElementById('az-red-screen-modal');
+                if (existingModal) existingModal.remove();
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }, 200);
+
+    cdPletInput.addEventListener('change', handlePletAzCheck);
+    cdPletInput.addEventListener('input', handlePletAzCheck);
   }
 
   // بەستنەوەی دوگمەی گەڕان و ڕووداوەکانی خانەی ژمارەی ئۆتۆمبێل
@@ -4939,6 +5026,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const statusBadge = document.getElementById('cd-search-status-badge');
     if (statusBadge) statusBadge.style.display = 'none';
+
+    window.__isCarBlockedByAZ = false;
+    const btnSave = document.getElementById('btn-save-car-details');
+    if (btnSave) {
+      btnSave.disabled = false;
+      btnSave.style.opacity = '1';
+      btnSave.style.cursor = 'pointer';
+      btnSave.title = '';
+    }
+
+    const existingModal = document.getElementById('az-red-screen-modal');
+    if (existingModal) existingModal.remove();
 
     const carNoInput = document.getElementById('cd-carNo');
     if (carNoInput) carNoInput.focus();

@@ -1462,8 +1462,8 @@ const server = http.createServer((req, res) => {
             const azGuardRes = await azGuardReq.query(`
               SELECT TOP 1 id, Name_ FROM dbo.AZ
               WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
-                AND (@azBash IS NULL OR @azBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', ''))
-                AND (@azPlet IS NULL OR @azPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+                AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
+                AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
               ORDER BY id DESC;
             `);
             if (azGuardRes.recordset && azGuardRes.recordset.length > 0) {
@@ -1709,7 +1709,7 @@ const server = http.createServer((req, res) => {
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
       // پشکنینی ڕێگری لە تەیبڵی AZ پێش ئەپدەیت یان پاشەکەوتکردن
-      if (isSqlServerConnected && sql && cleanCarNo) {
+      if (isSqlServerConnected && sql && cleanCarNo && cleanBash && cleanPlet) {
         try {
           const azCheckReq = new sql.Request();
           azCheckReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
@@ -1718,8 +1718,8 @@ const server = http.createServer((req, res) => {
           const azCheckRes = await azCheckReq.query(`
             SELECT TOP 1 id, Name_ FROM dbo.AZ
             WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
-              AND (@azBash IS NULL OR @azBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', ''))
-              AND (@azPlet IS NULL OR @azPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+              AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
+              AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
             ORDER BY id DESC;
           `);
           if (azCheckRes.recordset && azCheckRes.recordset.length > 0) {
@@ -1925,23 +1925,24 @@ const server = http.createServer((req, res) => {
     const qBash = (parsedUrl.query.bash || '').trim();
     const qPlet = (parsedUrl.query.plet || '').trim();
 
-    if (!qCarNo) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ inAz: false, error: 'ژمارەی ئۆتۆمبێل داواکراوە' }));
+    // دەبێت هەرسێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) هەبن تاوەکو پشکنینی AZ ئەنجام بدرێت و بەتەنها بە ژمارە قفڵ نەبێت
+    if (!qCarNo || !qBash || !qPlet) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
     }
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
-      request.input('bash', sql.NVarChar(50), qBash || null);
-      request.input('plet', sql.NVarChar(50), qPlet || null);
+      request.input('bash', sql.NVarChar(50), qBash);
+      request.input('plet', sql.NVarChar(50), qPlet);
 
       request.query(`
         SELECT TOP 1 id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model
         FROM dbo.AZ
         WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-          AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-          AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+          AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
         ORDER BY id DESC;
       `).then(result => {
         if (result.recordset && result.recordset.length > 0) {
