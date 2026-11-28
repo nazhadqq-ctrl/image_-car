@@ -2345,7 +2345,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (data.success) {
         if (data.updated) {
-          alert(`✅ زانیارییەکانی ئۆتۆمبێلی (${carNo}) لە خشتەی CAR_ بە سەرکەوتوویی نوێکرانەوە (Update)!`);
+          alert(`✅ زانیارییەکانی ئۆتۆمبێلی (${carNo}) لە سیستەم بە سەرکەوتوویی نوێکرانەوە (Update)!`);
         } else {
           alert('✅ زانیاری و وێنەی ئۆتۆمبێل بە سەرکەوتوویی لە SQL Server پاشەکەوت کرا!');
         }
@@ -2501,7 +2501,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnSave.disabled = true;
       btnSave.style.opacity = '0.4';
       btnSave.style.cursor = 'not-allowed';
-      btnSave.title = 'تۆمارکردن قەدەغەیە! ئۆتۆمبێل لە تەیبڵی AZ تۆمارکراوە';
+      btnSave.title = 'تۆمارکردن قەدەغەیە! ئەم ئۆتۆمبێلە لە تاقیگەیەکی تر تۆمارکراوە';
     }
 
     // لابردنی مۆداڵی پێشوو ئەگەر هەبێت
@@ -2712,7 +2712,7 @@ document.addEventListener('DOMContentLoaded', () => {
         assuranceBadge.style.background = 'rgba(234, 179, 8, 0.12)';
         assuranceBadge.style.border = '1px dashed #eab308';
         assuranceBadge.style.color = '#fde047';
-        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی هێنانەوەی داتا لە تەیبڵی CAR_ (٥ مەرج):</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ هێنانەوەی داتای دروست و ڕێگری لە تێکەڵاوبوونی ڕیکۆردەکان.</span>`;
+        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی هێنانەوەی داتای پشکنین (٥ مەرج):</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ هێنانەوەی داتای دروست و ڕێگری لە تێکەڵاوبوونی ڕیکۆردەکان.</span>`;
       }
       if (isExplicitClick) {
         alert('⚠️ تکایە ئەم خانانە پڕبکەرەوە بۆ هێنانەوەی داتا:\n• ' + missingConditions.join('\n• '));
@@ -2777,7 +2777,7 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
               <span style="font-size:1.2rem;">✅</span>
-              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیارییەکانی (${cleanNo}) بە هەردوو تەیبڵی CAR_ و BB مطابق بوون بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + ئەمڕۆ + پشکنین: ${rec.N_pshknin || nPshknin}). زانیارییەکان تێکەڵاو نین.</span>
+              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیارییەکانی (${cleanNo}) لە سیستەمی پشکنین و سەرنجەکان مطابق بوون بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + ئەمڕۆ + پشکنین: ${rec.N_pshknin || nPshknin}). زانیارییەکان تێکەڵاو نین.</span>
               <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${rec.id}</span>
             </div>
             <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">ئامادەیە بۆ چاپ 🖨️</span>
@@ -2789,7 +2789,7 @@ document.addEventListener('DOMContentLoaded', () => {
           statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
           statusBadge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
           statusBadge.style.color = '#34d399';
-          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار کراوە (تۆماری #${rec.id}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
@@ -2866,7 +2866,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (window.__isCarBlockedByAZ) {
-      alert('🛑 ئەم ئۆتۆمبێلە بەهۆی تۆماربوونی لە تەیبڵی AZ لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
+      alert('🛑 ئەم ئۆتۆمبێلە لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
       return;
     }
 
@@ -2890,7 +2890,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ چاوەڕوانبە... نوێکردنەوە لە CAR_</span>';
+      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ چاوەڕوانبە... نوێکردنەوەی زانیارییەکان</span>';
       if (window.lucide) lucide.createIcons();
     }
 
@@ -2959,7 +2959,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
 
       if (data.success) {
-        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!`);
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە سیستەم تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!`);
         state.lastCarRecord = payload;
         loadCarRecords();
 
@@ -3838,7 +3838,7 @@ document.addEventListener('DOMContentLoaded', () => {
       defectRowsHtml = `
         <tr>
           <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:4px; width:14%; background:#ffffff;">1</td>
-          <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#ffffff;">(کەموکوڕییەکان لە تەیبڵی BB تۆمارکراون)</td>
+          <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#ffffff;">(کەموکوڕییەکان لە سیستەمی پشکنین تۆمارکراون)</td>
         </tr>
       `;
     }
@@ -4459,7 +4459,7 @@ document.addEventListener('DOMContentLoaded', () => {
       remarkRowsHtml = `
         <tr>
           <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:4px; width:14%; background:#cffafe;">1</td>
-          <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#cffafe;">(سەرنج و تێبینی لە تەیبڵی BB تۆمارکراون)</td>
+          <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#cffafe;">(سەرنج و تێبینی لە سیستەمی پشکنین تۆمارکراون)</td>
         </tr>
       `;
     }
@@ -5107,7 +5107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<span>⏳ چاوەڕوانبە... دڵنیایی ڕاکێشان لە CAR_</span>';
+      btn.innerHTML = '<span>⏳ چاوەڕوانبە... دڵنیایی ڕاکێشانی داتا</span>';
     }
 
     try {
@@ -5137,7 +5137,7 @@ document.addEventListener('DOMContentLoaded', () => {
         assuranceBadge.innerHTML = `
           <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <span style="font-size:1.2rem;">✅</span>
-            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${carNo}) لە خشتەی CAR_ بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
+            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${carNo}) بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
             <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${record.id}</span>
           </div>
           <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">چاپ دەکرێت 🖨️</span>

@@ -1321,7 +1321,7 @@ const server = http.createServer((req, res) => {
           success: true,
           count: insertedCount,
           Psulla,
-          message: `✅ ${insertedCount} کەموکوڕی بە سەرکەوتوویی لە خشتەی [dbo].[BB] پاشەکەوتکران (وەسڵ #${Psulla})`
+          message: `✅ ${insertedCount} کەموکوڕی بە سەرکەوتوویی لە سیستەم پاشەکەوتکران (وەسڵ #${Psulla})`
         }));
       } catch (batchErr) {
         console.error('defects-batch SQL error:', batchErr);
@@ -1516,7 +1516,7 @@ const server = http.createServer((req, res) => {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({ 
               success: false, 
-              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار نەکراوە!' 
+              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە سیستەم تۆمار نەکراوە!' 
             }));
           }
 
@@ -1589,7 +1589,7 @@ const server = http.createServer((req, res) => {
               success: true, 
               updated: true, 
               id: existingRecord.id, 
-              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!' 
+              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە سیستەم تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!' 
             }));
           }
 
@@ -1679,7 +1679,7 @@ const server = http.createServer((req, res) => {
         }
 
         res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ success: true, message: 'Record inserted into CAR_ table successfully!' }));
+        return res.end(JSON.stringify({ success: true, message: 'تۆماری ئۆتۆمبێل بە سەرکەوتوویی پاشەکەوتکرا' }));
       } catch (insertErr) {
         console.error('Error inserting into CAR_', insertErr);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1854,7 +1854,7 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ 
               success: true, 
               updatedId: row.updatedId, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە' 
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە' 
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1897,7 +1897,7 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ 
               success: true, 
               updatedId: target.id, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە (مۆدی تاقیکاری)' 
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە (مۆدی تاقیکاری)' 
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1998,7 +1998,7 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ 
         success: false, 
         notFound: true, 
-        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ گەڕان لە CAR_ تاوەکو زانیارییەکان تێکەڵاو نەبن' 
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ هێنانەوەی داتا تاوەکو زانیارییەکان تێکەڵاو نەبن' 
       }));
     }
 
