@@ -2360,8 +2360,26 @@ document.addEventListener('DOMContentLoaded', () => {
       if (badge) badge.style.display = 'none';
       return;
     }
+
     const bash = document.getElementById('car-bash') ? document.getElementById('car-bash').value.trim() : '';
     const plet = document.getElementById('car-plet') ? document.getElementById('car-plet').value.trim() : '';
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 🚨 ١. پشکنینی سەرەکی لە تەیبڵی AZ (پێش هێنانەوەی داتا لە CAR_):
+    // ئەگەر (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە AZ هەبوو -> هەموو شاشەکە سوور بکە و ڕایگرە!
+    // ══════════════════════════════════════════════════════════════════════════════
+    try {
+      const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
+      const azRes = await authFetch(azCheckUrl);
+      if (azRes.ok) {
+        const azData = await azRes.json();
+        if (azData && azData.inAz && azData.record) {
+          triggerAzRedScreenWarning(azData.record);
+          return;
+        }
+      }
+    } catch (azErr) {
+      console.warn("AZ check error:", azErr);
+    }
     try {
       const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`);
       const data = await res.json();
@@ -2433,6 +2451,168 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 450));
   }
 
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // 🚨 FULL-SCREEN RED EMERGENCY ALERT MODAL FOR VEHICLES IN AZ TABLE
+  // (ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر بەهۆی نەبوونی مەرجی تەواو بۆ سوار ڕەوی)
+  // ══════════════════════════════════════════════════════════════════════════════
+  window.__isCarBlockedByAZ = false;
+
+  function triggerAzRedScreenWarning(azRecord) {
+    window.__isCarBlockedByAZ = true;
+
+    // پەکخستنی تەواوەتی دوگمەکانی تۆمارکردن بۆ ڕێگری ڕەها
+    const btnSave = document.getElementById('btn-save-car-details');
+    if (btnSave) {
+      btnSave.disabled = true;
+      btnSave.style.opacity = '0.4';
+      btnSave.style.cursor = 'not-allowed';
+      btnSave.title = 'تۆمارکردن قەدەغەیە! ئۆتۆمبێل لە تەیبڵی AZ تۆمارکراوە';
+    }
+
+    // لابردنی مۆداڵی پێشوو ئەگەر هەبێت
+    const existingModal = document.getElementById('az-red-screen-modal');
+    if (existingModal) existingModal.remove();
+
+    const carNo = azRecord.auto_no || (document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value : '');
+    const bash = azRecord.bash || (document.getElementById('cd-bash') ? document.getElementById('cd-bash').value : '');
+    const plet = azRecord.plet || (document.getElementById('cd-plet') ? document.getElementById('cd-plet').value : '');
+    const labName = azRecord.Name_ || 'تاقیگەیەکی تر';
+    const azDate = azRecord.Date_ ? String(azRecord.Date_).slice(0, 10) : '';
+    const azResult = azRecord.resulat || 'دەرنەچووە';
+
+    const modal = document.createElement('div');
+    modal.id = 'az-red-screen-modal';
+    modal.setAttribute('role', 'alertdialog');
+    modal.style.cssText = `
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100vw; height: 100vh;
+      z-index: 99999999;
+      background: radial-gradient(circle at center, #dc2626 0%, #991b1b 50%, #450a0a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      direction: rtl;
+      text-align: center;
+      box-sizing: border-box;
+      font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
+      animation: azRedFadeIn 0.25s ease-out forwards;
+    `;
+
+    modal.innerHTML = `
+      <style>
+        @keyframes azRedFadeIn {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes azPulseBorder {
+          0% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
+          50% { box-shadow: 0 0 80px #ef4444, 0 0 140px rgba(239,68,68,0.7); border-color: #ffffff; }
+          100% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
+        }
+        @keyframes azBlinkIcon {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.18); }
+        }
+      </style>
+      <div style="
+        background: rgba(10, 15, 30, 0.96);
+        border: 4px solid #ef4444;
+        border-radius: 22px;
+        padding: 40px 32px;
+        max-width: 720px;
+        width: 100%;
+        color: #ffffff;
+        animation: azPulseBorder 1.8s infinite alternate;
+        box-shadow: 0 25px 70px rgba(0,0,0,0.9);
+      ">
+        <div style="font-size: 5rem; margin-bottom: 12px; animation: azBlinkIcon 1.2s infinite ease-in-out;">🚨</div>
+        
+        <h1 style="font-size: 1.95rem; font-weight: 900; color: #fca5a5; margin-bottom: 18px; letter-spacing: 0.5px; text-shadow: 0 2px 10px rgba(239,68,68,0.5);">
+          ئاگاداری مەترسی و ڕاگرتنی پشکنین!
+        </h1>
+
+        <div style="
+          background: rgba(220, 38, 38, 0.28);
+          border: 2px solid #ef4444;
+          border-radius: 14px;
+          padding: 22px 24px;
+          margin-bottom: 22px;
+        ">
+          <div style="font-size: 1.55rem; font-weight: 900; color: #ffffff; line-height: 1.6; margin-bottom: 16px;">
+            ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر
+          </div>
+          <div style="font-size: 1.25rem; font-weight: 700; color: #fecaca; line-height: 1.8; border-top: 1.5px dashed rgba(239, 68, 68, 0.7); padding-top: 14px;">
+            ووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە<br>
+            لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان
+          </div>
+        </div>
+
+        <div style="
+          display: flex;
+          justify-content: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          background: rgba(0, 0, 0, 0.65);
+          border: 1px solid #991b1b;
+          border-radius: 10px;
+          padding: 12px 18px;
+          margin-bottom: 28px;
+          font-size: 1rem;
+          color: #fef08a;
+        ">
+          <span>🚗 ئۆتۆمبێل: <strong>${escapeHtml(carNo)}</strong> (${escapeHtml(plet)} - ${escapeHtml(bash)})</span>
+          <span>🏷️ تاقیگە: <strong>${escapeHtml(labName)}</strong></span>
+          ${azDate ? `<span>📅 بەروار: <strong>${escapeHtml(azDate)}</strong></span>` : ''}
+          <span>⚠️ ئەنجام: <strong style="color:#ef4444;">${escapeHtml(azResult)}</strong></span>
+        </div>
+
+        <button id="btn-az-clear-fields" style="
+          width: 100%;
+          background: #dc2626;
+          color: #ffffff;
+          font-size: 1.3rem;
+          font-weight: 900;
+          padding: 18px 24px;
+          border-radius: 14px;
+          border: 2.5px solid #ffffff;
+          cursor: pointer;
+          transition: all 0.2s ease-in-out;
+          box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+        " onmouseover="this.style.background='#ef4444'; this.style.transform='scale(1.02)'" onmouseout="this.style.background='#dc2626'; this.style.transform='scale(1)'">
+          ❌ بەتاڵکردنەوەی هەموو خانەکان و ڕاگرتنی پشکنین (تۆمارکردن ڕێگەپێنەدراوە)
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const clearBtn = document.getElementById('btn-az-clear-fields');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        modal.remove();
+        if (typeof window.clearCarDetailsAllFields === 'function') {
+          window.clearCarDetailsAllFields();
+        }
+        window.__isCarBlockedByAZ = true;
+
+        const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
+        if (assuranceBadge) {
+          assuranceBadge.style.display = 'flex';
+          assuranceBadge.style.background = 'rgba(239, 68, 68, 0.28)';
+          assuranceBadge.style.border = '2px solid #ef4444';
+          assuranceBadge.style.color = '#fecaca';
+          assuranceBadge.innerHTML = `<span>🛑 <strong>ڕاگیراوە:</strong> ئەم ئۆتۆمبێلە (${escapeHtml(carNo)}) لە تاقیگەیەکی تر تۆمارکراوە بەهۆی نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان. تۆمارکردن قەدەغەیە!</span>`;
+        }
+
+        const carNoInput = document.getElementById('cd-carNo');
+        if (carNoInput) carNoInput.focus();
+      });
+    }
+  }
+
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
@@ -2455,6 +2635,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!cleanNo || cleanNo.length < 2) {
       if (assuranceBadge) assuranceBadge.style.display = 'none';
       return;
+    }
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 🚨 ١. پشکنینی سەرەکی لە تەیبڵی AZ (پێش هێنانەوەی داتا لە CAR_):
+    // ئەگەر (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە AZ هەبوو -> هەموو شاشەکە سوور بکە و ڕایگرە!
+    // ══════════════════════════════════════════════════════════════════════════════
+    try {
+      const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`;
+      const azRes = await authFetch(azCheckUrl);
+      if (azRes.ok) {
+        const azData = await azRes.json();
+        if (azData && azData.inAz && azData.record) {
+          triggerAzRedScreenWarning(azData.record);
+          return;
+        }
+      }
+    } catch (azErr) {
+      console.warn("AZ check error:", azErr);
     }
 
     // پشکنینی ڕەهای ٥ مەرجە سەرەکییەکە: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنینی)

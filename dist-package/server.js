@@ -1453,6 +1453,30 @@ const server = http.createServer((req, res) => {
         }
 
         if (isSqlServerConnected && sql) {
+          // پشکنینی ڕێگری تەیبڵی AZ لە کاتی تۆمارکردنی ئۆتۆمبێل لە CAR_
+          try {
+            const azGuardReq = new sql.Request();
+            azGuardReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
+            azGuardReq.input('azBash', sql.NVarChar(50), cleanBash || null);
+            azGuardReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
+            const azGuardRes = await azGuardReq.query(`
+              SELECT TOP 1 id, Name_ FROM dbo.AZ
+              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
+                AND (@azBash IS NULL OR @azBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', ''))
+                AND (@azPlet IS NULL OR @azPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+              ORDER BY id DESC;
+            `);
+            if (azGuardRes.recordset && azGuardRes.recordset.length > 0) {
+              res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+              return res.end(JSON.stringify({
+                success: false,
+                blockedByAz: true,
+                error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
+              }));
+            }
+          } catch (azGuardErr) {
+            console.warn('AZ Guard check in POST error:', azGuardErr);
+          }
           const checkReq = new sql.Request();
           checkReq.input('chkCarNo', sql.NVarChar(50), cleanCarNo);
           checkReq.input('chkBash', sql.NVarChar(30), cleanBash);
@@ -1684,6 +1708,33 @@ const server = http.createServer((req, res) => {
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
+      // پشکنینی ڕێگری لە تەیبڵی AZ پێش ئەپدەیت یان پاشەکەوتکردن
+      if (isSqlServerConnected && sql && cleanCarNo) {
+        try {
+          const azCheckReq = new sql.Request();
+          azCheckReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
+          azCheckReq.input('azBash', sql.NVarChar(50), cleanBash || null);
+          azCheckReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
+          const azCheckRes = await azCheckReq.query(`
+            SELECT TOP 1 id, Name_ FROM dbo.AZ
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
+              AND (@azBash IS NULL OR @azBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', ''))
+              AND (@azPlet IS NULL OR @azPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+            ORDER BY id DESC;
+          `);
+          if (azCheckRes.recordset && azCheckRes.recordset.length > 0) {
+            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({
+              success: false,
+              blockedByAz: true,
+              error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
+            }));
+          }
+        } catch (azErr) {
+          console.warn('AZ guard check error:', azErr);
+        }
+      }
+
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : null;
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : null;
         const cleanDriverName = driver_name ? String(driver_name).trim().slice(0, 100) : null;
@@ -1863,6 +1914,68 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ success: false, error: 'هەڵەی داتابەیس لە کاتی ئەپدەیتکردن: ' + updateErr.message }));
       }
     });
+    return;
+  }
+
+
+  // --- API 10a-2.8: CHECK AZ TABLE (OTHER LABS / DEFECTIVE VEHICLE CHECK) ---
+  if (pathname === '/api/check-az' && req.method === 'GET') {
+    const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
+    const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
+    const qBash = (parsedUrl.query.bash || '').trim();
+    const qPlet = (parsedUrl.query.plet || '').trim();
+
+    if (!qCarNo) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ inAz: false, error: 'ژمارەی ئۆتۆمبێل داواکراوە' }));
+    }
+
+    if (isSqlServerConnected && sql) {
+      const request = new sql.Request();
+      request.input('carNo', sql.NVarChar(50), qCarNo);
+      request.input('bash', sql.NVarChar(50), qBash || null);
+      request.input('plet', sql.NVarChar(50), qPlet || null);
+
+      request.query(`
+        SELECT TOP 1 id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model
+        FROM dbo.AZ
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
+          AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+        ORDER BY id DESC;
+      `).then(result => {
+        if (result.recordset && result.recordset.length > 0) {
+          const row = result.recordset[0];
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({
+            inAz: true,
+            record: {
+              id: row.id,
+              Psulla: row.Psulla,
+              auto_no: row.auto_no,
+              bash: row.bash,
+              plet: row.plet,
+              Name_: row.Name_ || 'تاقیگەیەکی تر',
+              Date_: row.Date_,
+              resulat: row.resulat || 'دەرنەچووە',
+              car_type: row.car_type,
+              shassy: row.shassy,
+              color: row.color,
+              Model: row.Model
+            }
+          }));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ inAz: false }));
+      }).catch(err => {
+        console.error('check-az sql error:', err);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ inAz: false, error: err.message }));
+      });
+    } else {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ inAz: false }));
+    }
     return;
   }
 
