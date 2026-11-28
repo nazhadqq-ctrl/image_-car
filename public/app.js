@@ -2216,8 +2216,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     if (!carNo) return;
-    const cleanNo = carNo.trim().toUpperCase();
-    if (cleanNo.length < 3) return;
+    const cleanNo = String(carNo)
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase();
+    if (cleanNo.length < 2) return;
 
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
@@ -2310,7 +2313,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e) e.preventDefault();
 
     const carNoInput = document.getElementById('cd-carNo');
-    const carNo = carNoInput ? carNoInput.value.trim().toUpperCase() : '';
+    const carNo = carNoInput ? String(carNoInput.value)
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase() : '';
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';

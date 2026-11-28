@@ -1396,7 +1396,7 @@ const server = http.createServer((req, res) => {
           inspector_name, price, result, expire_date, lab_name
         } = data;
 
-        const cleanCarNo = carNo ? String(carNo).trim().slice(0, 50) : '';
+        const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : '';
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : '';
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : '';
@@ -1562,7 +1562,7 @@ if (dupCheck.recordset && dupCheck.recordset.length > 0) {
           inspector_name, price, result, expire_date, lab_name, bar_, Nnote, uuser
         } = data;
 
-        const cleanCarNo = carNo ? String(carNo).trim().slice(0, 50) : '';
+        const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : null;
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : null;
@@ -1736,7 +1736,8 @@ if (dupCheck.recordset && dupCheck.recordset.length > 0) {
 
   // --- API 10a-3: FIND SINGLE CAR_ RECORD (FOR AUTO-FILL & SEARCH IN CAR DETAILS TAB) ---
   if (pathname === '/api/find-car' && req.method === 'GET') {
-    const qCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
+    const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
+    const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
     const qBash = (parsedUrl.query.bash || '').trim();
     const qPlet = (parsedUrl.query.plet || '').trim();
     const qNPshknin = (parsedUrl.query.N_pshknin || '').trim();
