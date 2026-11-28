@@ -2035,7 +2035,7 @@ const server = http.createServer((req, res) => {
       }
 
       request.query(queryStr)
-        .then(result => {
+        .then(async result => {
           if (result.recordset.length === 0) {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({ error: 'تۆماری ئۆتۆمبێل نەدۆزرایەوە' }));
@@ -2046,6 +2046,44 @@ const server = http.createServer((req, res) => {
           if (row.pic && Buffer.isBuffer(row.pic) && row.pic.length > 0) {
             picBase64 = 'data:image/jpeg;base64,' + row.pic.toString('base64');
           }
+
+          // Query defects from dbo.BB for this car matching: (AA = carNo AND BBB = bash AND CCC = plet AND CAST(date_ AS DATE) = CAST(date_into AS DATE))
+          let defects = [];
+          try {
+            const bbReq = new sql.Request();
+            const carVal = row.carNo || qCarNo || '';
+            const bashVal = row.bash || qBash || null;
+            const pletVal = row.plet || qPlet || null;
+            const dateVal = row.date_into ? (typeof row.date_into === 'string' ? row.date_into.slice(0, 10) : new Date(row.date_into).toISOString().slice(0, 10)) : (qDate ? qDate.slice(0, 10) : null);
+
+            bbReq.input('carNo', sql.NVarChar(50), carVal);
+            bbReq.input('bash', sql.NVarChar(30), bashVal);
+            bbReq.input('plet', sql.NVarChar(30), pletVal);
+            bbReq.input('date_into', sql.Date, dateVal);
+
+            const bbRes = await bbReq.query(`
+              SELECT id, Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD
+              FROM dbo.BB
+              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(AA, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+                AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(BBB, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
+                AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(CCC, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+                AND (@date_into IS NULL OR @date_into = '' OR CAST(date_ AS DATE) = CAST(@date_into AS DATE))
+              ORDER BY id ASC
+            `);
+
+            if (bbRes && bbRes.recordset && bbRes.recordset.length > 0) {
+              defects = bbRes.recordset.map((d, idx) => ({
+                id: d.id,
+                seq: idx + 1,
+                text: d.Xx_ ? String(d.Xx_).trim() : '',
+                Psulla: d.Psulla,
+                user_: d.user_
+              }));
+            }
+          } catch (bbErr) {
+            console.error('car-record BB defects fetch error:', bbErr);
+          }
+
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({
             id: row.id,
@@ -2074,7 +2112,8 @@ const server = http.createServer((req, res) => {
             car_type: row.car_type,
             Car_group: row.Car_group,
             Model: row.Model,
-            qamara: row.qamara || row.chassis
+            qamara: row.qamara || row.chassis,
+            defects: defects
           }));
         })
         .catch(err => {
@@ -2088,8 +2127,23 @@ const server = http.createServer((req, res) => {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ error: 'Record not found' }));
       }
+      const recDefects = (defectsBBRecords || []).filter(r => {
+        const matchCar = String(r.AA || '').trim().toUpperCase() === String(rec.carNo || '').trim().toUpperCase();
+        const matchBash = !rec.bash || String(r.BBB || '').trim() === String(rec.bash || '').trim();
+        const matchPlet = !rec.plet || String(r.CCC || '').trim() === String(rec.plet || '').trim();
+        const rDate = r.date_ ? (typeof r.date_ === 'string' ? r.date_.slice(0, 10) : new Date(r.date_).toISOString().slice(0, 10)) : '';
+        const recDate = rec.date_into ? (typeof rec.date_into === 'string' ? rec.date_into.slice(0, 10) : new Date(rec.date_into).toISOString().slice(0, 10)) : '';
+        const matchDate = !recDate || !rDate || rDate === recDate;
+        return matchCar && matchBash && matchPlet && matchDate;
+      }).map((d, idx) => ({
+        id: d.id,
+        seq: idx + 1,
+        text: d.Xx_ || '',
+        Psulla: d.Psulla,
+        user_: d.user_
+      }));
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(rec));
+      return res.end(JSON.stringify({ ...rec, defects: recDefects }));
     }
     return;
   }
