@@ -2794,35 +2794,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const logo = (window.CERT_ASSETS && window.CERT_ASSETS.logo) ? window.CERT_ASSETS.logo : '/logocharmoo1.jpg';
     const watermark = (window.CERT_ASSETS && window.CERT_ASSETS.watermark) ? window.CERT_ASSETS.watermark : '/Screenshot20240821070132.png';
 
-    const barcode = r.bar_ || '0000000000';
+    const barcode = r.bar_ || (r.chassis ? String(r.chassis).slice(0, 10) : '1795886490');
     const autoNo = r.carNo || '';
     const bash = r.bash || '';
     const plet = r.plet || '';
-    const carGroup = r.lab_name || r.Car_group || 'تاقیگەی ناوەندی';
-    const carType = r.car_type || ((autoNo ? autoNo + ' ' : '') + bash + ' ' + plet);
+    const carGroup = r.Car_group || r.car_group || '';
+    const carType = r.car_type || r.carType || '';
 
-    const driverName = r.driver_name || '—';
-    const gear = r.gear || 'ئۆتۆماتیک';
-    const color = r.color || '—';
-    const chassis = r.chassis || '—';
-    const mobile = r.mobile || '—';
-    const address = r.address || '—';
-    const bb = r.id || '1';
+    const driverName = r.driver_name || r.driverName || '';
+    const gear = r.gear || '';
+    const color = r.color || '';
+    const chassis = r.chassis || '';
+    const mobile = r.mobile || '';
+    const address = r.address || '';
+    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
-    const model = r.Model || (r.expire_date ? String(r.expire_date).slice(0, 4) : '—');
-    const fuel = r.fuel || 'بەنزین';
-    const celender = r.pistons || '4';
-    const ff = r.FF || '0';
-    const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (function(){
-      const d = new Date(dateInto);
+    const model = r.Model || r.model || '';
+    const fuel = r.Feull || r.fuel || '';
+    const celender = r.celender || r.pistons || '';
+    const ff = r.FF || r.ff || '';
+    const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
+      const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
       return d.toISOString().slice(0, 10);
-    })();
-    const ee = r.price || '30000';
+    })());
+    const ee = r.EE || r.ee || r.price || '';
     const result = r.result || 'دەرچووە';
     const nPshknin = r.N_pshknin || 'یەکەم';
-    const nNote = r.Nnote || '';
+    const nNote = r.Nnote || r.notes || '';
     const uuser = r.uuser || r.inspector_name || 'Operator';
     const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -2830,7 +2830,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const photoHtml = r.pic
       ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
-      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#6b7280; font-size:13pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
 
     const certHtml = `<!DOCTYPE html>
 <html lang="ku" dir="rtl">
@@ -2840,7 +2840,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 8mm 10mm 6mm 10mm;
+      margin: 6mm 8mm 6mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -2851,67 +2851,93 @@ document.addEventListener('DOMContentLoaded', () => {
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 11pt;
+      font-size: 9pt;
       line-height: 1.25;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
+      text-align: right;
     }
     .cert-container {
-      width: 190mm;
+      width: 194mm;
       margin: 0 auto;
       position: relative;
     }
     
-    /* Header */
+    /* Header (RTL: Title on RIGHT, Logo on LEFT) */
     .cert-header {
       display: flex;
-      align-items: center;
+      align-items: stretch;
       justify-content: space-between;
-      padding-bottom: 6px;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .header-titles {
+      flex: 1;
+      border: 1px solid #71717a;
+      border-radius: 4px;
+      padding: 4px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #ffffff;
+    }
+    .title-blue {
+      font-size: 15pt;
+      font-weight: bold;
+      color: #004080;
+      margin-bottom: 2px;
+      letter-spacing: 0.5px;
+    }
+    .title-tomato {
+      font-size: 10pt;
+      font-weight: bold;
+      color: #d9534f;
     }
     .header-logo {
-      width: 42mm;
-      height: 34mm;
+      width: 44mm;
+      height: 29mm;
+      border: 1px solid #71717a;
+      border-radius: 4px;
       display: flex;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
+      padding: 2px;
+      background: #ffffff;
+      flex-shrink: 0;
     }
     .header-logo img {
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
     }
-    .header-titles {
-      flex: 1;
-      text-align: center;
-      padding-right: 10px;
-    }
-    .title-blue {
-      font-size: 21pt;
-      font-weight: bold;
-      color: #0000ff;
-      margin-bottom: 4px;
-    }
-    .title-tomato {
-      font-size: 14pt;
-      font-weight: bold;
-      color: #ff6347;
-    }
     .header-divider {
       width: 100%;
       height: 1.5px;
       background: #000000;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
-    /* Sub Header: Barcode & Attempt Box */
+    /* Subheader (RTL: Attempt Box on RIGHT, Barcode Box on LEFT) */
     .cert-subheader {
       display: flex;
-      align-items: flex-start;
+      align-items: stretch;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 8px;
+      gap: 10px;
+      margin-bottom: 5px;
+    }
+    .attempt-box {
+      border: 1px solid #000000;
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 9.5pt;
+      font-weight: bold;
+      flex: 1;
+      justify-content: flex-start;
+      background: #ffffff;
     }
     .barcode-section {
       width: 48%;
@@ -2920,51 +2946,49 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .barcode-box {
       border: 1px solid #000000;
-      padding: 3px 6px;
+      padding: 2px 4px;
       text-align: center;
       background: #ffffff;
     }
-    .barcode-text {
-      font-size: 13pt;
+    .barcode-svg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .barcode-svg span.bracket {
+      font-size: 14pt;
       font-weight: bold;
-      letter-spacing: 2px;
-      margin-top: 1px;
+      color: #000000;
+    }
+    .barcode-text {
+      font-size: 9.5pt;
+      font-weight: bold;
+      letter-spacing: 1.5px;
       font-family: 'Courier New', monospace;
+      margin-top: 1px;
     }
     .barcode-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 8.5pt;
+      font-size: 7.5pt;
       color: #000000;
-      margin-top: 3px;
+      margin-top: 1px;
       padding: 0 2px;
       font-family: 'Courier New', monospace;
-    }
-
-    .attempt-box {
-      border: 1px solid #000000;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
-      font-size: 12pt;
-      font-weight: bold;
-      height: 44px;
-      min-width: 42%;
-      background: #ffffff;
     }
 
     /* Tables */
     table.cert-table {
       width: 100%;
       border-collapse: collapse;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
       border: 1.5px solid #000000;
+      table-layout: fixed;
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 4px 6px;
+      padding: 2.5px 4px;
       vertical-align: middle;
     }
     .th-gray {
@@ -2972,30 +2996,31 @@ document.addEventListener('DOMContentLoaded', () => {
       font-weight: bold;
       color: #000000;
       text-align: center;
-      font-size: 11pt;
+      font-size: 8.5pt;
     }
     .td-red-bold {
       color: #dc2626 !important;
       font-weight: bold;
       text-align: center;
-      font-size: 14pt;
+      font-size: 9.5pt;
     }
     .td-red-auto {
       color: #dc2626 !important;
       font-weight: bold;
-      font-size: 16pt;
+      font-size: 11pt;
       letter-spacing: 1px;
       font-family: 'Courier New', monospace;
       text-align: center;
     }
     .td-value {
-      font-size: 11.5pt;
+      font-size: 8.5pt;
       font-weight: bold;
       text-align: center;
       color: #000000;
+      word-break: break-word;
     }
     .td-chassis {
-      font-size: 13.5pt;
+      font-size: 9pt;
       font-weight: bold;
       text-align: center;
       color: #000000;
@@ -3006,39 +3031,49 @@ document.addEventListener('DOMContentLoaded', () => {
     /* Condition Box */
     .condition-box {
       border: 1.5px solid #000000;
-      margin-bottom: 8px;
+      margin-bottom: 5px;
     }
     .condition-row1 {
       border-bottom: 1px solid #000000;
-      padding: 5px 8px;
-      font-size: 11.5pt;
+      padding: 3px 6px;
+      font-size: 8.5pt;
       font-weight: bold;
       text-align: right;
     }
     .condition-row2 {
-      padding: 5px 8px;
-      font-size: 11pt;
-      min-height: 28px;
+      padding: 3px 6px;
+      font-size: 8.5pt;
+      min-height: 22px;
       text-align: right;
     }
 
-    /* Lower Section */
+    /* Lower Section (RTL: Manager & Watermark on RIGHT, Car Image on LEFT) */
     .lower-section {
       position: relative;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       margin-top: 4px;
-      margin-bottom: 8px;
-      min-height: 70mm;
+      margin-bottom: 4px;
+      min-height: 65mm;
+    }
+    .right-signature-area {
+      width: 88mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      position: relative;
+      min-height: 65mm;
+      padding-bottom: 2mm;
     }
     .watermark-bg {
       position: absolute;
-      top: 50%;
+      top: 38%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 85mm;
-      opacity: 0.14;
+      width: 65mm;
+      opacity: 0.18;
       pointer-events: none;
       z-index: 0;
     }
@@ -3047,57 +3082,60 @@ document.addEventListener('DOMContentLoaded', () => {
       height: auto;
       display: block;
     }
+    .manager-box {
+      width: 75mm;
+      border: 1px solid #000000;
+      text-align: center;
+      padding: 4px 8px;
+      background: rgba(255, 255, 255, 0.95);
+      position: relative;
+      z-index: 1;
+    }
+    .manager-title {
+      font-size: 10.5pt;
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    .manager-name {
+      font-size: 10.5pt;
+      font-weight: bold;
+    }
     .car-image-box {
-      width: 98mm;
-      height: 68mm;
+      width: 95mm;
+      height: 65mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
       z-index: 1;
-    }
-    .manager-box {
-      width: 75mm;
-      text-align: center;
-      position: relative;
-      z-index: 1;
-      padding-top: 15mm;
-    }
-    .manager-title {
-      font-size: 16pt;
-      font-weight: bold;
-      margin-bottom: 6px;
-    }
-    .manager-name {
-      font-size: 16pt;
-      font-weight: bold;
+      flex-shrink: 0;
     }
 
     /* Footer */
     .footer-divider-top {
       width: 100%;
-      height: 1.5px;
+      height: 1px;
       background: #000000;
-      margin-top: 6px;
-      margin-bottom: 4px;
+      margin-top: 3px;
+      margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 7.5pt;
+      font-size: 6.8pt;
       color: #00008b;
-      line-height: 1.35;
-      text-align: right;
+      line-height: 1.3;
+      text-align: justify;
       padding: 0 2px;
     }
     .footer-divider-bottom {
       width: 100%;
-      height: 1.5px;
+      height: 1px;
       background: #000000;
-      margin-top: 4px;
-      margin-bottom: 4px;
+      margin-top: 2px;
+      margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 8pt;
-      text-align: right;
+      font-size: 7.5pt;
+      text-align: center;
       direction: rtl;
       white-space: nowrap;
       overflow: hidden;
@@ -3112,24 +3150,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       .cert-container {
         background: #ffffff;
-        padding: 25px 25px;
+        padding: 20px 22px;
         box-shadow: 0 10px 30px rgba(0,0,0,0.15);
         border-radius: 4px;
-        margin-top: 50px;
+        margin-top: 45px;
       }
       .no-print-toolbar {
         position: fixed;
         top: 0; left: 0; right: 0;
         background: #1e293b;
         color: #ffffff;
-        padding: 10px 20px;
+        padding: 8px 18px;
         display: flex;
         justify-content: space-between;
         align-items: center;
         z-index: 9999;
       }
       .no-print-toolbar button {
-        padding: 8px 18px;
+        padding: 6px 16px;
         font-weight: bold;
         cursor: pointer;
         border-radius: 6px;
@@ -3162,7 +3200,7 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
   <div class="no-print-toolbar">
-    <div style="font-size:12pt; font-weight:bold;">🖨️ پسوولەی پشکنینی ئوتومبێل (دەرچووە) — ژمارە: ${autoNo}</div>
+    <div style="font-size:11pt; font-weight:bold;">🖨️ پسوولەی پشکنینی ئوتومبێل (دەرچووە) — ژمارە: ${autoNo}</div>
     <div style="display:flex; gap:10px;">
       <button class="btn-print" onclick="window.print()">🖨️ ئێستا چاپ بکە (Print)</button>
       <button class="btn-close" onclick="window.close()">✕ داخستن</button>
@@ -3170,105 +3208,107 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 
   <div class="cert-container">
-    <!-- Header -->
+    <!-- Header (RTL: Titles on RIGHT, Logo on LEFT) -->
     <div class="cert-header">
-      <div class="header-logo">
-        <img src="${logo}" alt="Logo" />
-      </div>
       <div class="header-titles">
         <div class="title-blue">کۆمپانیاى چه‌رمۆی چه‌مچه‌ماڵ</div>
         <div class="title-tomato">بۆ خزمه‌تگوزاری و پشكنینی ئوتومبێل / بازرگانی گشتی / سنوردار</div>
+      </div>
+      <div class="header-logo">
+        <img src="${logo}" alt="Logo" />
       </div>
     </div>
 
     <div class="header-divider"></div>
 
-    <!-- Subheader: Barcode & Inspection Attempt -->
+    <!-- Subheader (RTL: Attempt on RIGHT, Barcode on LEFT) -->
     <div class="cert-subheader">
+      <div class="attempt-box">
+        <span>هەوڵى پشکنین</span>
+        <span>:</span>
+        <span style="color:#0284c7;">[${nPshknin}]</span>
+        <span>:</span>
+        <span style="color:#16a34a;">[${result}]</span>
+      </div>
+
       <div class="barcode-section">
         <div class="barcode-box">
           <div class="barcode-svg">
+            <span class="bracket">«</span>
             ${barcodeSvg}
+            <span class="bracket">»</span>
           </div>
           <div class="barcode-text">*${barcode}*</div>
         </div>
         <div class="barcode-meta">
-          <span>${dateInto}</span>
-          <span>${nowStr}</span>
-          <span>${uuser}</span>
+          <span>«${dateInto}»</span>
+          <span>«${nowStr.slice(11, 19)}»</span>
+          <span>«${uuser}»</span>
         </div>
-      </div>
-
-      <div class="attempt-box">
-        <span>هەوڵى پشکنین</span>
-        <span>:</span>
-        <span style="color:#0284c7;">${nPshknin}</span>
-        <span>:</span>
-        <span style="color:#16a34a;">${result}</span>
       </div>
     </div>
 
-    <!-- Table 1: Vehicle Banner -->
+    <!-- Table 1: Vehicle Banner (RTL: carNo -> bash -> plet -> carGroup) -->
     <table class="cert-table">
       <tr>
-        <th class="th-gray" style="width: 16%;">ژمارەى ئوتومبێل</th>
+        <th class="th-gray" style="width: 17%;">ژمارەى ئوتومبێل</th>
         <td class="td-red-auto" style="width: 18%;">${autoNo}</td>
-        <td class="td-red-bold" style="width: 15%;">${bash}</td>
+        <td class="td-value" style="width: 15%;">${bash}</td>
         <td class="td-red-bold" style="width: 16%;">${plet}</td>
         <th class="th-gray" style="width: 16%;">گرووپی ئوتومبێل</th>
-        <td class="td-value" style="width: 19%;">${carGroup}</td>
+        <td class="td-value" style="width: 18%;">${carGroup}</td>
       </tr>
       <tr>
         <th class="th-gray">جۆرى ئوتومبێل</th>
-        <td colspan="5" class="td-value" style="font-size:12pt; text-align:right; padding-right:12px;">${carType}</td>
+        <td colspan="5" class="td-value" style="font-size:9pt; text-align:center;">${carType}</td>
       </tr>
     </table>
 
-    <!-- Table 2: 2-Column Specifications Grid -->
+    <!-- Table 2: 2-Column Specifications Grid (RTL: driverName on RIGHT, date on LEFT) -->
     <table class="cert-table">
       <tr>
-        <!-- Left Column -->
-        <th class="th-gray" style="width: 18%;">بەروارى پشکنین</th>
-        <td class="td-value" style="width: 32%;">${dateInto}</td>
-        <!-- Right Column -->
+        <!-- Right Column in Image -->
         <th class="th-gray" style="width: 18%;">ناوى شۆفێر</th>
         <td class="td-value" style="width: 32%;">${driverName}</td>
+        <!-- Left Column in Image -->
+        <th class="th-gray" style="width: 18%;">بەروارى پشکنین</th>
+        <td class="td-value" style="width: 32%;">${dateInto}</td>
       </tr>
       <tr>
-        <th class="th-gray">مۆدێلى ئوتومبێل</th>
-        <td class="td-value">${model}</td>
         <th class="th-gray">گێڕى ئوتومبێل</th>
         <td class="td-value">${gear}</td>
+        <th class="th-gray">مۆدێلى ئوتومبێل</th>
+        <td class="td-value">${model}</td>
       </tr>
       <tr>
-        <th class="th-gray">جۆرى سوتەمەنى</th>
-        <td class="td-value">${fuel}</td>
         <th class="th-gray">ڕەنگی ئوتومبێل</th>
         <td class="td-value">${color}</td>
+        <th class="th-gray">جۆرى سوتەمەنى</th>
+        <td class="td-value">${fuel}</td>
       </tr>
       <tr>
-        <th class="th-gray">ژمارەى سلندەر</th>
-        <td class="td-value">${celender}</td>
         <th class="th-gray">ژمارەى شاسی</th>
         <td class="td-chassis">${chassis}</td>
+        <th class="th-gray">ژمارەى سلندەر</th>
+        <td class="td-value">${celender}</td>
       </tr>
       <tr>
-        <th class="th-gray">کیلۆمەترى ئێستای</th>
-        <td class="td-value">${ff}</td>
         <th class="th-gray">ژمارەى مۆبایل</th>
         <td class="td-value">${mobile}</td>
+        <th class="th-gray">کیلۆمەترى ئێستای</th>
+        <td class="td-value">${ff}</td>
       </tr>
       <tr>
-        <th class="th-gray">بەکاردێت تا بەروارى</th>
-        <td class="td-value" style="color:#b91c1c;">${dateEx}</td>
         <th class="th-gray">ناونیشان</th>
         <td class="td-value">${address}</td>
+        <th class="th-gray">بەکاردێت تا بەروارى</th>
+        <td class="td-value" style="color:#b91c1c;">${dateEx}</td>
       </tr>
       <tr>
-        <th class="th-gray">نرخى پشکنین</th>
-        <td class="td-value">${ee}</td>
         <th class="th-gray">ژمارەى قورسی پشکنین</th>
         <td class="td-value">${bb}</td>
+        <th class="th-gray">نرخى پشکنین</th>
+        <td class="td-value">${ee}</td>
       </tr>
     </table>
 
@@ -3278,30 +3318,32 @@ document.addEventListener('DOMContentLoaded', () => {
         مەرجەکانى توند و تۆڵی تەواوە ، ئەم پشکنینە کارى پێدەکرێت بۆ ماوەى یەک ساڵ لە بەروارى دەرچوونیەوە
       </div>
       <div class="condition-row2">
-        ${nNote ? '<strong>تێبینی:</strong> ' + nNote : ''}
+        ${nNote}
       </div>
     </div>
 
-    <!-- Lower Section: Vehicle Image + Watermark + Manager Signature -->
+    <!-- Lower Section: (RTL: Watermark + Manager Signature on RIGHT, Vehicle Image on LEFT) -->
     <div class="lower-section">
-      <div class="watermark-bg">
-        <img src="${watermark}" alt="Watermark" />
+      <div class="right-signature-area">
+        <div class="watermark-bg">
+          <img src="${watermark}" alt="Traffic Shield" />
+        </div>
+
+        <div class="manager-box">
+          <div class="manager-title">بەڕێوەبەر</div>
+          <div class="manager-name">هێمن هۆشیار كریم</div>
+        </div>
       </div>
 
       <div class="car-image-box">
         ${photoHtml}
-      </div>
-
-      <div class="manager-box">
-        <div class="manager-title">بەڕێوەبەر</div>
-        <div class="manager-name">هێمن هۆشیار كریم</div>
       </div>
     </div>
 
     <!-- Footer -->
     <div class="footer-divider-top"></div>
     <div class="legal-notice">
-      تێینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
     </div>
     <div class="footer-divider-bottom"></div>
     <div class="contact-line">
