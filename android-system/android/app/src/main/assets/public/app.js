@@ -2840,18 +2840,19 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 8mm 6mm 8mm;
+      margin: 6mm 10mm 6mm 10mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
     }
-    body {
+    html, body {
+      width: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 9pt;
+      font-size: 8.5pt;
       line-height: 1.25;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
@@ -2859,7 +2860,8 @@ document.addEventListener('DOMContentLoaded', () => {
       text-align: right;
     }
     .cert-container {
-      width: 194mm;
+      width: 190mm;
+      max-width: 190mm;
       margin: 0 auto;
       position: relative;
     }
@@ -3047,49 +3049,40 @@ document.addEventListener('DOMContentLoaded', () => {
       text-align: right;
     }
 
-    /* Lower Section (RTL: Manager & Watermark on RIGHT, Car Image on LEFT) */
+    /* Lower Section: Vehicle Photo on LEFT, Manager Signature Box UNDERNEATH with space, Watermark across */
     .lower-section {
       position: relative;
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-end; /* In RTL: puts photo-and-manager column on LEFT matching RDLC */
       align-items: flex-start;
-      margin-top: 4px;
-      margin-bottom: 4px;
-      min-height: 65mm;
+      margin-top: 5px;
+      margin-bottom: 5px;
+      min-height: 84mm;
     }
-    .right-signature-area {
-      width: 88mm;
+    .photo-and-manager-col {
+      width: 98mm;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-end;
-      position: relative;
-      min-height: 65mm;
-      padding-bottom: 2mm;
-    }
-    .watermark-bg {
-      position: absolute;
-      top: 38%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 65mm;
-      opacity: 0.18;
-      pointer-events: none;
-      z-index: 0;
-    }
-    .watermark-bg img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-    .manager-box {
-      width: 75mm;
-      border: 1px solid #000000;
-      text-align: center;
-      padding: 4px 8px;
-      background: rgba(255, 255, 255, 0.95);
       position: relative;
       z-index: 1;
+    }
+    .car-image-box {
+      width: 98mm;
+      height: 64mm;
+      border: 1.5px solid #000000;
+      background: #ffffff;
+      padding: 2px;
+      position: relative;
+    }
+    .manager-box {
+      width: 80mm;
+      border: 1px solid #000000;
+      text-align: center;
+      padding: 5px 8px;
+      background: rgba(255, 255, 255, 0.95);
+      position: relative;
+      margin-top: 12px; /* بۆشایی لە نێوان ناوەکە و وێنەکەوە */
     }
     .manager-title {
       font-size: 10.5pt;
@@ -3100,15 +3093,20 @@ document.addEventListener('DOMContentLoaded', () => {
       font-size: 10.5pt;
       font-weight: bold;
     }
-    .car-image-box {
-      width: 95mm;
-      height: 65mm;
-      border: 1.5px solid #000000;
-      background: #ffffff;
-      padding: 2px;
-      position: relative;
-      z-index: 1;
-      flex-shrink: 0;
+    .watermark-bg {
+      position: absolute;
+      top: 45%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 80mm;
+      opacity: 0.16;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .watermark-bg img {
+      width: 100%;
+      height: auto;
+      display: block;
     }
 
     /* Footer */
@@ -3183,17 +3181,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     @media print {
+      @page {
+        size: A4 portrait;
+        margin: 6mm 10mm 6mm 10mm;
+      }
       .no-print-toolbar {
         display: none !important;
       }
-      body {
+      html, body {
+        width: 210mm;
+        margin: 0 !important;
+        padding: 0 !important;
         background: #ffffff;
-        padding: 0;
       }
       .cert-container {
-        width: 100%;
-        margin: 0;
-        padding: 0;
+        width: 190mm !important;
+        max-width: 190mm !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
       }
     }
   </style>
@@ -3322,21 +3327,21 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     </div>
 
-    <!-- Lower Section: (RTL: Watermark + Manager Signature on RIGHT, Vehicle Image on LEFT) -->
+    <!-- Lower Section: Vehicle Image on LEFT + Manager Signature UNDERNEATH with space + Watermark -->
     <div class="lower-section">
-      <div class="right-signature-area">
-        <div class="watermark-bg">
-          <img src="${watermark}" alt="Traffic Shield" />
+      <div class="watermark-bg">
+        <img src="${watermark}" alt="Traffic Shield" />
+      </div>
+
+      <div class="photo-and-manager-col">
+        <div class="car-image-box">
+          ${photoHtml}
         </div>
 
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
-      </div>
-
-      <div class="car-image-box">
-        ${photoHtml}
       </div>
     </div>
 
