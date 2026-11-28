@@ -1460,19 +1460,35 @@ const server = http.createServer((req, res) => {
           checkReq.input('chkNPshknin', sql.NVarChar(50), cleanNPshknin);
           checkReq.input('chkDateInto', sql.Date, dateToCheck);
 
-          // گەڕان بۆ دۆزینەوەی تۆماری پێشوو لە تەیبڵی CAR_
+          // گەڕان بەپێی ٥ مەرجەکە بۆ دۆزینەوەی تۆماری هەمان پشکنین (یەکەم / دووەم / سێیەم) بۆ ئەمڕۆ
           const findExisting = await checkReq.query(`
             SELECT TOP 1 id, (CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END) AS hasPic FROM dbo.CAR_
             WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@chkCarNo, ' ', ''), '-', ''))
               AND (@chkBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@chkBash, ' ', ''), '-', ''))
               AND (@chkPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+              AND CAST(date_into AS DATE) = CAST(@chkDateInto AS DATE)
+              AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkNPshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
             ORDER BY id DESC;
           `);
+
+          // دۆزینەوەی وێنەی ئۆتۆمبێل لە پشکنینەکانی پێشوو ئەگەر وێنەی نوێ نەگیرابوو
+          let inheritPicBuffer = null;
+          if (!picBuffer || picBuffer.length === 0) {
+            const findPicReq = await checkReq.query(`
+              SELECT TOP 1 pic FROM dbo.CAR_
+              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@chkCarNo, ' ', ''), '-', ''))
+                AND pic IS NOT NULL
+              ORDER BY id DESC;
+            `);
+            if (findPicReq.recordset && findPicReq.recordset.length > 0 && findPicReq.recordset[0].pic) {
+              inheritPicBuffer = findPicReq.recordset[0].pic;
+            }
+          }
 
           const existingRecord = (findExisting.recordset && findExisting.recordset.length > 0) ? findExisting.recordset[0] : null;
 
           // ئەگەر وێنەی نوێ نەگیرابوو و هیچ تۆمارێکی پێشووش نەدۆزرایەوە لە CAR_، ئاگاداری بکەرەوە
-          if ((!picBuffer || picBuffer.length === 0) && (!existingRecord || !existingRecord.hasPic)) {
+          if ((!picBuffer || picBuffer.length === 0) && (!existingRecord || !existingRecord.hasPic) && !inheritPicBuffer) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({ 
               success: false, 
@@ -1875,40 +1891,14 @@ const server = http.createServer((req, res) => {
       request.query(`
         DECLARE @targetId INT;
 
-        -- 1. Strict exact match on all 5 conditions: (carNo + bash + plet + date_into + N_pshknin)
-        IF @date_into IS NOT NULL AND @N_pshknin IS NOT NULL AND @N_pshknin <> ''
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND CAST(date_into AS DATE) = CAST(@date_into AS DATE)
-            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-          ORDER BY id DESC;
-        END
-
-        -- 2. If N_pshknin was omitted or empty, match with date
-        IF @targetId IS NULL AND @date_into IS NOT NULL AND (@N_pshknin IS NULL OR @N_pshknin = '')
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND CAST(date_into AS DATE) = CAST(@date_into AS DATE)
-          ORDER BY id DESC;
-        END
-
-        -- 3. Only if date_into was NOT specified, fallback to carNo + plet + bash + N_pshknin
-        IF @targetId IS NULL AND @date_into IS NULL
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-          ORDER BY id DESC;
-        END
-
+        -- گەڕانی دەستبەجێ و ڕەها بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنین) بەبێ تێکەڵاوبوونی پشکنینەکان
+        SELECT TOP 1 @targetId = id FROM dbo.CAR_
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
+          AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+          AND (@date_into IS NULL OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
+          AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+        ORDER BY id DESC;
         IF @targetId IS NOT NULL
         BEGIN
           SELECT TOP 1 id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,

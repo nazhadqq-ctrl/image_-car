@@ -2693,44 +2693,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
 
       if (data.success) {
-        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) نوێکرانەوە (Update) بۆ ئۆتۆمبێلی ژمارە: ${carNo}!`);
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!`);
         state.lastCarRecord = payload;
-        
-        // پاراستنی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین تا نەگۆڕدرێن
-        const savedBash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value : '';
-        const savedPlet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value : '';
-        const savedPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value : '';
-
-        // تەنها پاککردنەوەی خانە تایبەتەکانی ئۆتۆمبێل (ژمارە، شاسی، شۆفێر، مۆبایل، بارکۆد، تێبینی...)
-        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes', 'cd-recordId'].forEach(fieldId => {
-          const el = document.getElementById(fieldId);
-          if (el) el.value = '';
-        });
-
-        const statusBadge = document.getElementById('cd-search-status-badge');
-        if (statusBadge) statusBadge.style.display = 'none';
-
-        // دڵنیابوونەوە لە مانەوەی هەڵبژاردنەکانی کۆمبۆبۆکس وەک خۆی
-        if (savedBash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = savedBash;
-        if (savedPlet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = savedPlet;
-        if (savedPshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = savedPshknin;
-
-        // Re-initialize default dates
-        const cdDateEl = document.getElementById('cd-date_');
-        if (cdDateEl) cdDateEl.value = getLocalISODate();
-        
         loadCarRecords();
-        
-        // لەکاتی سەرکەوتنی نوێکردنەوە لە CAR_ و دەرچوونی ئۆتۆمبێل، پێشنیاری چاپکردنی پسوولەی دەرچووە بکە
-        const curResult = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
-        if (curResult === 'دەرچووە' || !curResult) {
-          if (confirm('✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ پاشەکەوتکران!\n\nئایا دەتەوێت ئێستا وەرەقەی پشکنین (پسوولەی دەرچووە) چاپ بکەیت؟')) {
-            if (window.printCarDetailsFromForm) window.printCarDetailsFromForm();
-          }
-        } else {
-          alert('✅ زانیارییەکانی ئەم ئۆتۆمبێلە بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە.');
+
+        // پێشنیاری چاپکردن لەسەر داتای پاشەکەوتکراو
+        const curResult = payload.result || "";
+        const shouldPrint = confirm(`✅ تۆمارکردن سەرکەوتوو بوو!\n\nئایا دەتەوێت ئێستا پسوولەی پشکنین بۆ (${carNo}) چاپ بکەیت؟`);
+        if (shouldPrint) {
+          const printFn = getPrintCertificateFunction(curResult);
+          printFn(payload);
         }
 
+        // هەمیشە دوای تۆمارکردن هەموو خانەکان بەتەواوی بەتاڵ بکەرەوە
+        if (typeof window.clearCarDetailsAllFields === "function") {
+          window.clearCarDetailsAllFields();
+        }
         if (carNoInput) carNoInput.focus();
       } else {
         alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
@@ -2766,18 +2744,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 450));
   }
 
-  // نوێکردنەوەی دەستبەجێی گەڕان بە مەرجەکانی (ژمارە + پارێزگا + بەش + بەروار + پشکنینی) لە کاتی تێکست چەینج (input) و هەڵبژاردن (change)
+  // نوێکردنەوەی دەستبەجێی گەڕان بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنینی) لە کاتی تێکست چەینج (input) و هەڵبژاردن (change)
   ['cd-bash', 'cd-plet', 'cd-date_', 'cd-N_pshknin'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('change', () => {
-        const cNo = cdCarNoInput ? cdCarNoInput.value : '';
+        const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
         if (cNo) checkCarImageStatus(cNo, false);
       });
       el.addEventListener('input', debounce(() => {
-        const cNo = cdCarNoInput ? cdCarNoInput.value : '';
+        const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
         if (cNo) checkCarImageStatus(cNo, false);
-      }, 350));
+      }, 200));
     }
   });
 
