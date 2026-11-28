@@ -2860,7 +2860,8 @@ document.addEventListener('DOMContentLoaded', () => {
     values.push(stopCode);
     let patternStr = "";
     for (const v of values) patternStr += patterns[v] || "";
-    let x = 0;
+    const quietZone = 20;
+    let x = quietZone;
     const barWidth = 2;
     const height = 40;
     let rects = "";
@@ -2873,7 +2874,8 @@ document.addEventListener('DOMContentLoaded', () => {
       x += width;
       isBar = !isBar;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x} ${height}" style="width:100%; height:38px; display:block;">${rects}</svg>`;
+    const totalWidth = x + quietZone;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:38px; display:block; background:#ffffff;">${rects}</svg>`;
   }
 
   window.printPassedInspectionCertificate = function(r) {
@@ -3017,16 +3019,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 5px;
     }
     .attempt-box {
-      border: 1px solid #000000;
-      padding: 4px 10px;
+      border: none;
+      padding: 4px 0;
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 9.5pt;
+      font-size: 10pt;
       font-weight: bold;
       flex: 1;
       justify-content: flex-start;
-      background: #ffffff;
+      background: transparent;
     }
     .barcode-section {
       width: 48%;
@@ -3156,7 +3158,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .car-image-box {
       width: 98mm;
-      height: 64mm;
+      height: 52mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
@@ -3169,7 +3171,7 @@ document.addEventListener('DOMContentLoaded', () => {
       padding: 5px 8px;
       background: rgba(255, 255, 255, 0.95);
       position: relative;
-      margin-top: 12px; /* بۆشایی لە نێوان ناوەکە و وێنەکەوە */
+      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
     }
     .manager-title {
       font-size: 10.5pt;
@@ -3326,16 +3328,14 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="barcode-section">
         <div class="barcode-box">
           <div class="barcode-svg">
-            <span class="bracket">«</span>
             ${barcodeSvg}
-            <span class="bracket">»</span>
           </div>
           <div class="barcode-text">*${barcode}*</div>
         </div>
         <div class="barcode-meta">
-          <span>«${dateInto}»</span>
-          <span>«${nowStr.slice(11, 19)}»</span>
-          <span>«${uuser}»</span>
+          <span>${dateInto}</span>
+          <span>${nowStr.slice(11, 19)}</span>
+          <span>${uuser}</span>
         </div>
       </div>
     </div>
