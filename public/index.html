@@ -738,27 +738,13 @@
                 style="text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left; padding: 0.5rem;"
                 oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
             </div>
-            <div class="form-group">
+            <div class="form-group" style="position: relative;">
               <label>بەش</label>
-              <select id="cd-bash" dir="rtl" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-              <option value="">-- هەڵبژێرە --</option>
-              <option value="تایبەت">تایبەت</option>
-              <option value="بار">بار</option>
-              <option value="بار-پاشگر">بار-پاشگر</option>
-              <option value="بار-پاشگر2">بار-پاشگر2</option>
-              <option value="بار-پاشگر3">بار-پاشگر3</option>
-              <option value="بیناسازی">بیناسازی</option>
-              <option value="بیناسازی پاشگر1">بیناسازی پاشگر1</option>
-              <option value="بیناسازی پاشگر2">بیناسازی پاشگر2</option>
-              <option value="بیناسازی پاشگر3">بیناسازی پاشگر3</option>
-              <option value="كرێ">كرێ</option>
-              <option value="ماتۆڕ">ماتۆڕ</option>
-              <option value="میری">میری</option>
-              <option value="جۆری تر">جۆری تر</option>
-              <option value="ناوخۆ">ناوخۆ</option>
-              <option value="هاتووچۆ">هاتووچۆ</option>
-              <option value="کشتوکاڵی">کشتوکاڵی</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-bash-combobox-wrap">
+                <input type="text" id="cd-bash" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-bash-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-bash-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
             <div class="form-group" style="position: relative;">
               <label>پارێزگا</label>
@@ -768,17 +754,13 @@
                 <div id="cd-plet-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
               </div>
             </div>
-            <div class="form-group">
+            <div class="form-group" style="position: relative;">
               <label>پشکنینی</label>
-              <select id="cd-N_pshknin" dir="rtl" required style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-              <option value="">-- هەڵبژێرە --</option>
-              <option value="یەکەم">یەکەم</option>
-              <option value="دووەم">دووەم</option>
-              <option value="سێهەم">سێهەم</option>
-              <option value="چوارەم">چوارەم</option>
-              <option value="پێنجەم">پێنجەم</option>
-              <option value="شەشەم">شەشەم</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-N_pshknin-combobox-wrap">
+                <input type="text" id="cd-N_pshknin" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-N_pshknin-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-N_pshknin-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
             <div class="form-group" style="display: flex; flex-direction: column; justify-content: flex-end;">
               <label style="visibility: hidden;">گەڕان</label>
@@ -837,26 +819,21 @@
             <!-- Line break -->
             <div style="flex-basis: 100%; height: 0; margin: 0; padding: 0;"></div>
             <!-- Bottom line (3 items) -->
-            <div class="form-group" style="flex: 1 1 31%;">
+            <div class="form-group" style="flex: 1 1 31%; position: relative;">
               <label>جۆری گێڕ</label>
-              <select id="cd-gearType" dir="rtl" required style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <option value="">-- هەڵبژێرە --</option>
-                <option value="ئۆتۆماتیک">ئۆتۆماتیک</option>
-                <option value="عادی">عادی</option>
-                <option value="کارەبایی">کارەبایی</option>
-                <option value="هایبرد">هایبرد</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-gearType-combobox-wrap">
+                <input type="text" id="cd-gearType" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-gearType-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-gearType-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
-            <div class="form-group" style="flex: 1 1 31%;">
+            <div class="form-group" style="flex: 1 1 31%; position: relative;">
               <label>سوتەمەنی</label>
-              <select id="cd-fuelType" dir="rtl" required style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <option value="">-- هەڵبژێرە --</option>
-                <option value="بەنزین">بەنزین</option>
-                <option value="گاز">گاز</option>
-                <option value="غاز">غاز</option>
-                <option value="کارەبایی">کارەبایی</option>
-                <option value="جۆرى تر">جۆرى تر</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-fuelType-combobox-wrap">
+                <input type="text" id="cd-fuelType" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-fuelType-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-fuelType-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
             <div class="form-group" style="flex: 1 1 31%;">
               <label>بستۆن</label>
@@ -870,49 +847,21 @@
               <label>ناوی پشکنەر</label>
               <input type="text" id="cd-inspector" disabled dir="rtl" class="kurdish-input" value="پشکنەری سەرەکی" style="opacity: 0.7; cursor: not-allowed; background: rgba(0,0,0,0.2); padding: 0.5rem; font-size: 0.9rem;">
             </div>
-            <div class="form-group" style="grid-column: span 1;">
+            <div class="form-group" style="grid-column: span 1; position: relative;">
               <label>نرخی پشکنین</label>
-              <select id="cd-inspectionPrice" dir="rtl" required style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <option value="">-- هەڵبژێرە --</option>
-                <option value="0">0</option>
-                <option value="5000">5000</option>
-                <option value="6250">6250</option>
-                <option value="7500">7500</option>
-                <option value="8000">8000</option>
-                <option value="10000">10000</option>
-                <option value="11500">11500</option>
-                <option value="12000">12000</option>
-                <option value="12500">12500</option>
-                <option value="15000">15000</option>
-                <option value="16000">16000</option>
-                <option value="17500">17500</option>
-                <option value="18000">18000</option>
-                <option value="20000">20000</option>
-                <option value="22500">22500</option>
-                <option value="23000">23000</option>
-                <option value="25000">25000</option>
-                <option value="27500">27500</option>
-                <option value="30000">30000</option>
-                <option value="35000">35000</option>
-                <option value="40000">40000</option>
-                <option value="45000">45000</option>
-                <option value="50000">50000</option>
-                <option value="55000">55000</option>
-                <option value="60000">60000</option>
-                <option value="65000">65000</option>
-                <option value="70000">70000</option>
-                <option value="75000">75000</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-inspectionPrice-combobox-wrap">
+                <input type="text" id="cd-inspectionPrice" dir="rtl" required placeholder="بنووسە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-inspectionPrice-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-inspectionPrice-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
-            <div class="form-group" style="grid-column: span 2;">
+            <div class="form-group" style="grid-column: span 2; position: relative;">
               <label>ئەنجامی پشکنین</label>
-              <select id="cd-inspectionResult" dir="rtl" required style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
-                <option value="">-- هەڵبژێرە --</option>
-                <option value="دەرچووە">دەرچووە</option>
-                <option value="دەرنەچووە">دەرنەچووە</option>
-                <option value="دەرنەچووە+ تێبینی">دەرنەچووە+ تێبینی</option>
-                <option value="دەرچووە + تێبینی">دەرچووە + تێبینی</option>
-              </select>
+              <div class="custom-combobox-wrap" id="cd-inspectionResult-combobox-wrap">
+                <input type="text" id="cd-inspectionResult" dir="rtl" required placeholder="بنووسە یان هەڵبژێرە..." autocomplete="off" class="kurdish-input" style="cursor: pointer; font-size: 0.9rem; font-weight: 500; padding: 0.5rem;">
+                <button type="button" class="combobox-arrow-btn" id="cd-inspectionResult-arrow-btn" tabindex="-1" style="padding: 0 0.5rem;">▼</button>
+                <div id="cd-inspectionResult-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
             </div>
           </div>
 

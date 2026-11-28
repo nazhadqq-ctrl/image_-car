@@ -373,35 +373,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Helper to focus next element like Tab
+  // Helper to focus next element like Tab (تاب بە ئینتەر بۆ خانەی داهاتوو)
   window.focusNextElement = function(currentElement) {
-    const form = currentElement.closest('form');
+    const form = currentElement ? currentElement.closest('form') : null;
     if (!form) return;
     const focusable = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([disabled]):not([readonly]), select, textarea, button'));
-    const index = focusable.indexOf(currentElement);
-    if (index > -1 && index < focusable.length - 1) {
-      focusable[index + 1].focus();
+    // Filter out combobox arrow buttons, hidden items, and search button so Enter moves strictly to the next input field
+    const filtered = focusable.filter(el => 
+      !el.classList.contains('combobox-arrow-btn') && 
+      el.tabIndex !== -1 && 
+      el.offsetParent !== null && 
+      el.id !== 'btn-search-car'
+    );
+    const index = filtered.indexOf(currentElement);
+    if (index > -1 && index < filtered.length - 1) {
+      filtered[index + 1].focus();
+      if (filtered[index + 1].select) {
+        filtered[index + 1].select();
+      }
     }
   };
 
   async function initApp() {
     setupAuthListeners();
 
-    // Fast Enter keyboard navigation (acts as Tab) on all data forms
+    // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
     ['car-form', 'car-details-form', 'defects-form'].forEach(formId => {
       const formEl = document.getElementById(formId);
       if (formEl) {
         formEl.addEventListener('keydown', function(e) {
           if (e.key === 'Enter') {
-            const dropdowns = document.querySelectorAll('.custom-dropdown-menu');
-            for (let i = 0; i < dropdowns.length; i++) {
-              if (dropdowns[i].style.display === 'flex' || dropdowns[i].style.display === 'block') return;
-            }
-
             const target = e.target;
             if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
-            if (target.tagName === 'BUTTON' || target.type === 'submit') return; // let button click fire
-            
+            if (target.id === 'btn-save-car-details' || target.type === 'submit') return; // let save click execute
+
+            // If target is inside a custom-combobox-wrap, setupCustomCombobox handles Enter selection & transition
+            if (target.closest && target.closest('.custom-combobox-wrap')) return;
+
             e.preventDefault();
             window.focusNextElement(target);
           }
@@ -1850,81 +1858,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // ─── CAR DETAILS TAB: CUSTOM INTERACTIVE KURDISH SEARCHABLE COMBOBOX (CD-PLET) ───
-  const cdPletInput = document.getElementById('cd-plet');
-  const cdPletMenu = document.getElementById('cd-plet-dropdown-menu');
-  const cdPletArrowBtn = document.getElementById('cd-plet-arrow-btn');
-
-  function renderCdPletMenu(filterText = '') {
-    if (!cdPletMenu) return;
-    const nQ = normalizeKurdish(filterText);
-    const filtered = filterText
-      ? pletList.filter(item => normalizeKurdish(item).includes(nQ))
-      : pletList;
-
-    if (filtered.length === 0) {
-      cdPletMenu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
-    } else {
-      cdPletMenu.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" data-value="${escapeHtml(item)}">
-          <span>${escapeHtml(item)}</span>
-          <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
-        </div>
-      `).join('');
-    }
-    cdPletMenu.style.display = 'flex';
-  }
-
-  function selectCdPletItem(value) {
-    if (!cdPletInput) return;
-    cdPletInput.value = value;
-    if (cdPletMenu) cdPletMenu.style.display = 'none';
-  }
-
-  if (cdPletInput && cdPletMenu) {
-    cdPletInput.addEventListener('focus', () => renderCdPletMenu(cdPletInput.value.trim()));
-    cdPletInput.addEventListener('click', () => renderCdPletMenu(cdPletInput.value.trim()));
-
-    const debouncedRenderCdPletMenu = debounce((val) => renderCdPletMenu(val), 150);
-    ['input', 'keyup', 'paste', 'compositionend'].forEach(evt => {
-      cdPletInput.addEventListener(evt, () => {
-        debouncedRenderCdPletMenu(cdPletInput.value.trim());
-      });
-    });
-
-    if (cdPletArrowBtn) {
-      ['click', 'touchstart'].forEach(evt => {
-        cdPletArrowBtn.addEventListener(evt, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (cdPletMenu.style.display === 'flex') {
-            cdPletMenu.style.display = 'none';
-          } else {
-            cdPletInput.focus();
-            renderCdPletMenu('');
-          }
-        });
-      });
-    }
-
-    const handleCdItemSelect = (e) => {
-      const item = e.target.closest('.custom-dropdown-item');
-      if (item && item.dataset.value) {
-        e.preventDefault();
-        selectCdPletItem(item.dataset.value);
-      }
-    };
-
-    cdPletMenu.addEventListener('click', handleCdItemSelect);
-
-    document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('#cd-plet-combobox-wrap')) {
-        if (cdPletMenu) cdPletMenu.style.display = 'none';
-      }
-    });
-  }
-
-  // ─── GENERIC CUSTOM COMBOBOX SETUP ───
+  // ─── UNIFIED CUSTOM SEARCHABLE COMBOBOX SETUP WITH AUTO-SUGGEST & ENTER-TO-NEXT ───
   function setupCustomCombobox(idPrefix, dataList) {
     const input = document.getElementById(idPrefix);
     const menu = document.getElementById(`${idPrefix}-dropdown-menu`);
@@ -1933,21 +1867,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!input || !menu) return;
 
-    let highlightedIndex = -1;
+    let highlightedIndex = 0;
+    let currentFiltered = dataList || [];
 
     function renderMenu(filterText = '') {
       const nQ = normalizeKurdish(filterText);
-      const filtered = filterText
+      currentFiltered = filterText
         ? dataList.filter(item => normalizeKurdish(item).includes(nQ))
         : dataList;
 
-      highlightedIndex = -1;
+      highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
-      if (filtered.length === 0) {
+      if (currentFiltered.length === 0) {
         menu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
       } else {
-        menu.innerHTML = filtered.map((item, index) => `
-          <div class="custom-dropdown-item" data-index="${index}" data-value="${escapeHtml(item)}">
+        menu.innerHTML = currentFiltered.map((item, index) => `
+          <div class="custom-dropdown-item ${index === 0 ? 'highlighted-item' : ''}" data-index="${index}" data-value="${escapeHtml(item)}" style="${index === 0 ? 'background: rgba(56, 189, 248, 0.25);' : ''}">
             <span>${escapeHtml(item)}</span>
             <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
           </div>
@@ -1960,7 +1895,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const items = menu.querySelectorAll('.custom-dropdown-item');
       items.forEach((item, index) => {
         if (index === highlightedIndex) {
-          item.style.background = 'rgba(56, 189, 248, 0.2)';
+          item.style.background = 'rgba(56, 189, 248, 0.25)';
           item.scrollIntoView({ block: 'nearest' });
         } else {
           item.style.background = '';
@@ -1968,44 +1903,61 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    function applySelection(value) {
+      input.value = value;
+      menu.style.display = 'none';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     input.addEventListener('focus', () => renderMenu(input.value.trim()));
     input.addEventListener('click', () => renderMenu(input.value.trim()));
 
-    const debouncedRenderMenu = debounce((val) => renderMenu(val), 150);
+    const debouncedRenderMenu = debounce((val) => renderMenu(val), 80);
     ['input', 'paste', 'compositionend'].forEach(evt => {
       input.addEventListener(evt, () => debouncedRenderMenu(input.value.trim()));
     });
 
     input.addEventListener('keydown', (e) => {
-      if (menu.style.display !== 'flex') {
-        // If closed, down arrow opens it
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          renderMenu(input.value.trim());
-        }
-        return;
-      }
-
-      const items = menu.querySelectorAll('.custom-dropdown-item');
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        highlightedIndex = (highlightedIndex + 1) % items.length;
-        updateHighlight();
+        if (menu.style.display !== 'flex') {
+          renderMenu(input.value.trim());
+          return;
+        }
+        const items = menu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedIndex = (highlightedIndex + 1) % items.length;
+          updateHighlight();
+        }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        highlightedIndex = (highlightedIndex - 1 + items.length) % items.length;
-        updateHighlight();
+        if (menu.style.display !== 'flex') {
+          renderMenu(input.value.trim());
+          return;
+        }
+        const items = menu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedIndex = (highlightedIndex - 1 + items.length) % items.length;
+          updateHighlight();
+        }
       } else if (e.key === 'Enter') {
-        if (highlightedIndex >= 0 && items[highlightedIndex]) {
-          e.preventDefault(); // Stop normal enter tab traversal
-          input.value = items[highlightedIndex].dataset.value;
-          menu.style.display = 'none';
-          
-          // Manually focus next element
-          focusNextElement(input);
+        e.preventDefault();
+        // بە نووسین سەگێست بکات و یەکسەر خانەکە پڕ بکاتەوە تاب بکات بە ئینتەر بۆ خانەی داهاتوو
+        if (menu.style.display === 'flex' && currentFiltered.length > 0) {
+          const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
+          applySelection(selectedVal);
         } else {
           menu.style.display = 'none';
         }
+        // تاب بە ئینتەر بۆ خانەی داهاتوو
+        window.focusNextElement(input);
+      } else if (e.key === 'Tab') {
+        if (menu.style.display === 'flex' && currentFiltered.length > 0) {
+          const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
+          applySelection(selectedVal);
+        }
+        menu.style.display = 'none';
       } else if (e.key === 'Escape') {
         menu.style.display = 'none';
       }
@@ -2026,16 +1978,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    const handleSelect = (e) => {
+    menu.addEventListener('click', (e) => {
       const item = e.target.closest('.custom-dropdown-item');
       if (item && item.dataset.value) {
         e.preventDefault();
-        input.value = item.dataset.value;
-        menu.style.display = 'none';
+        applySelection(item.dataset.value);
+        window.focusNextElement(input);
       }
-    };
-
-    menu.addEventListener('click', handleSelect);
+    });
 
     document.addEventListener('pointerdown', (e) => {
       if (wrap && !e.target.closest(`#${wrap.id}`)) {
@@ -2044,13 +1994,46 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Setup the new dynamic comboboxes with empty lists for now (to be populated from API later)
-  window.addressList = window.addressList || [];
-  window.colorList = window.colorList || [];
-  window.inspectorList = window.inspectorList || [];
+  // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان
+  const bashList = [
+    'تایبەت', 'بار', 'بار-پاشگر', 'بار-پاشگر2', 'بار-پاشگر3',
+    'بیناسازی', 'بیناسازی پاشگر1', 'بیناسازی پاشگر2', 'بیناسازی پاشگر3',
+    'كرێ', 'ماتۆڕ', 'میری', 'جۆری تر', 'ناوخۆ', 'هاتووچۆ', 'کشتوکاڵی'
+  ];
 
+  const nPshkninList = ['یەکەم', 'دووەم', 'سێهەم', 'چوارەم', 'پێنجەم', 'شەشەم'];
+  const gearList = ['ئۆتۆماتیک', 'عادی', 'کارەبایی', 'هایبرد'];
+  const fuelList = ['بەنزین', 'گاز', 'غاز', 'کارەبایی', 'جۆرى تر'];
+  const inspectionPriceList = [
+    '0', '5000', '6250', '7500', '8000', '10000', '11500', '12000', '12500',
+    '15000', '16000', '17500', '18000', '20000', '22500', '23000', '25000',
+    '27500', '30000', '35000', '40000', '45000', '50000', '55000', '60000',
+    '65000', '70000', '75000'
+  ];
+  const inspectionResultList = ['دەرچووە', 'دەرنەچووە', 'دەرنەچووە+ تێبینی', 'دەرچووە + تێبینی'];
+  const defaultColors = [
+    'سپی', 'ڕەش', 'زیوی', 'ڕەساسی', 'شین', 'سوور', 'قاوەیی', 'مارۆنی',
+    'زەرد', 'سەوز', 'نیلی', 'خاکی', 'مرواری', 'پەمەیی', 'پرتەقاڵی', 'بێجی'
+  ];
+  const defaultAddresses = [
+    'سلێمانى', 'هەولێر', 'دهۆک', 'کەرکوک', 'هەڵەبجە', 'ڕانیە', 'قەڵادزێ',
+    'کەلار', 'چەمچەماڵ', 'زاخۆ', 'سۆران', 'کۆیە', 'شەقڵاوە', 'ئاکرێ', 'دەربەندیخان', 'کفری'
+  ];
+
+  window.addressList = (window.addressList && window.addressList.length) ? window.addressList : defaultAddresses;
+  window.colorList = (window.colorList && window.colorList.length) ? window.colorList : defaultColors;
+  window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
+
+  // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
+  setupCustomCombobox('cd-bash', bashList);
+  setupCustomCombobox('cd-plet', pletList);
+  setupCustomCombobox('cd-N_pshknin', nPshkninList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
+  setupCustomCombobox('cd-gearType', gearList);
+  setupCustomCombobox('cd-fuelType', fuelList);
+  setupCustomCombobox('cd-inspectionPrice', inspectionPriceList);
+  setupCustomCombobox('cd-inspectionResult', inspectionResultList);
   setupCustomCombobox('cd-inspector', window.inspectorList);
 
   // Auto-generate unique Barcode when Chassis is inputted
@@ -2230,58 +2213,56 @@ document.addEventListener('DOMContentLoaded', () => {
     scannerCarForm.addEventListener('submit', handleScannerSave);
   }
 
-  // ─── CAR DETAILS: SEARCH EXISTING CAR RECORD (گەڕان بۆ ئۆتۆمبێل پێش ئەپدەیت) ───
-  async function handleCarDetailsSearch(e) {
-    if (e) e.preventDefault();
-    const carNoInput = document.getElementById('cd-carNo');
-    const carNo = carNoInput ? carNoInput.value.trim() : '';
+  // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE ───
+  async function checkCarImageStatus(carNo, isExplicitClick = false) {
+    if (!carNo) return;
+    const cleanNo = carNo.trim().toUpperCase();
+    if (cleanNo.length < 3) return;
+
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const statusBadge = document.getElementById('cd-search-status-badge');
-
-    if (!carNo) {
-      alert('تکایە سەرەتا ژمارەی ئۆتۆمبێل لە خانەی [ژمارەی ئۆتۆمبێل] بنووسە پاشان گەڕان لێبدە!');
-      if (carNoInput) carNoInput.focus();
-      return;
-    }
+    const recIdEl = document.getElementById('cd-recordId');
 
     const searchBtn = document.getElementById('btn-search-car');
     const origBtnHtml = searchBtn ? searchBtn.innerHTML : '';
-    if (searchBtn) {
+    if (isExplicitClick && searchBtn) {
       searchBtn.disabled = true;
       searchBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> گەڕان...';
       if (window.lucide) lucide.createIcons();
     }
 
     try {
-      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
+      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
       const res = await authFetch(qUrl);
       const data = await res.json();
 
       if (data.success && data.record) {
         const rec = data.record;
-        const recIdEl = document.getElementById('cd-recordId');
         if (recIdEl) recIdEl.value = rec.id || '';
 
-        // Fill form fields
+        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی پێشوو
         if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
         if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
         if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
         if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
-        if (rec.driver_name && document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name;
-        if (rec.mobile && document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile;
-        if (rec.address && document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address;
-        if (rec.chassis && document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.chassis;
-        if (rec.color && document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color;
-        if (rec.gear && document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear;
-        if (rec.fuel && document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel;
-        if (rec.pistons && document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons;
+        if (rec.driver_name && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) document.getElementById('cd-driverName').value = rec.driver_name;
+        if (rec.mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) document.getElementById('cd-mobile').value = rec.mobile;
+        if (rec.address && document.getElementById('cd-address') && !document.getElementById('cd-address').value) document.getElementById('cd-address').value = rec.address;
+        if (rec.chassis && document.getElementById('cd-chassis') && !document.getElementById('cd-chassis').value) document.getElementById('cd-chassis').value = rec.chassis;
+        if (rec.color && document.getElementById('cd-color') && !document.getElementById('cd-color').value) document.getElementById('cd-color').value = rec.color;
+        if (rec.gear && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) document.getElementById('cd-gearType').value = rec.gear;
+        if (rec.fuel && document.getElementById('cd-fuelType') && !document.getElementById('cd-fuelType').value) document.getElementById('cd-fuelType').value = rec.fuel;
+        if (rec.pistons && document.getElementById('cd-pistons') && !document.getElementById('cd-pistons').value) document.getElementById('cd-pistons').value = rec.pistons;
         if (rec.inspector_name && document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name;
-        if (rec.price && document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price;
-        if (rec.result && document.getElementById('cd-inspectionResult')) document.getElementById('cd-inspectionResult').value = rec.result;
-        if (rec.bar_ && document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = rec.bar_;
-        if (rec.Nnote && document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote;
+        if (rec.price && document.getElementById('cd-inspectionPrice') && !document.getElementById('cd-inspectionPrice').value) document.getElementById('cd-inspectionPrice').value = rec.price;
+        if (rec.result && document.getElementById('cd-inspectionResult') && !document.getElementById('cd-inspectionResult').value) {
+          document.getElementById('cd-inspectionResult').value = rec.result;
+          document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+        }
+        if (rec.bar_ && document.getElementById('cd-barcode') && !document.getElementById('cd-barcode').value) document.getElementById('cd-barcode').value = rec.bar_;
+        if (rec.Nnote && document.getElementById('cd-notes') && !document.getElementById('cd-notes').value) document.getElementById('cd-notes').value = rec.Nnote;
         if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
         if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name;
 
@@ -2290,30 +2271,33 @@ document.addEventListener('DOMContentLoaded', () => {
           statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
           statusBadge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
           statusBadge.style.color = '#34d399';
-          statusBadge.innerHTML = `<span>✅ تۆماری ئۆتۆمبێل دۆزرایەوە (تۆماری #${rec.id}) ${rec.hasPic ? '• وێنەی تۆمارکراوی هەیە 📷' : ''}</span>
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار کراوە (تۆماری #${rec.id}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
-        alert(`✅ تۆماری ئۆتۆمبێلی ژمارە (${carNo}) بە سەرکەوتوویی دۆزرایەوە!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\n\nئێستا دەتوانیت زانیارییەکانی تر بنووسیت و کلیكی (پاشەکەوتکردن) بکەیت بۆ ئەپدەیتکردنی.`);
+        if (isExplicitClick) {
+          alert(`✅ تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) دۆزرایەوە!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nدەتوانیت زانیارییەکان تەواو بکەیت و پاشەکەوتی بکەیت.`);
+        }
       } else {
-        const recIdEl = document.getElementById('cd-recordId');
         if (recIdEl) recIdEl.value = '';
-
         if (statusBadge) {
           statusBadge.style.display = 'flex';
           statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
           statusBadge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
           statusBadge.style.color = '#f87171';
-          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێکی پێشوو بۆ ئەم ئۆتۆمبێلە نەدۆزرایەوە! سەرەتا لە تابلێت وێنەکەی تۆمار بکە.</span>
+          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێکی وێنە بۆ ئەم ئۆتۆمبێلە (${cleanNo}) نەدۆزرایەوە! سەرەتا لە بەشی تابلێت/وێنە تۆماری بکە.</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
-        alert(`⚠️ هیچ تۆمارێکی پێشوو یان وێنە بۆ ئۆتۆمبێلی ژمارە (${carNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە.`);
+        if (isExplicitClick) {
+          alert(`⚠️ هیچ تۆمارێکی وێنە بۆ ئۆتۆمبێلی ژمارە (${cleanNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە.`);
+        }
       }
     } catch (err) {
-      alert('❌ هەڵە لە پەیوەندی بە سێرڤەر: ' + err.message);
+      console.warn('Auto car search error:', err);
+      if (isExplicitClick) alert('❌ هەڵە لە پەیوەندی بە سێرڤەر: ' + err.message);
     } finally {
-      if (searchBtn) {
+      if (isExplicitClick && searchBtn) {
         searchBtn.disabled = false;
         searchBtn.innerHTML = origBtnHtml;
         if (window.lucide) lucide.createIcons();
@@ -2326,13 +2310,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e) e.preventDefault();
 
     const carNoInput = document.getElementById('cd-carNo');
-    const carNo = carNoInput ? carNoInput.value.trim() : '';
+    const carNo = carNoInput ? carNoInput.value.trim().toUpperCase() : '';
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : new Date().toISOString().slice(0, 10);
     const recIdEl = document.getElementById('cd-recordId');
-    const id = recIdEl && recIdEl.value ? parseInt(recIdEl.value) : null;
+    let id = recIdEl && recIdEl.value ? parseInt(recIdEl.value) : null;
 
     // مەرج: ژمارەی ئۆتۆمبێل دەبێت پڕکرابێتەوە
     if (!carNo) {
@@ -2340,31 +2324,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (carNoInput) carNoInput.focus();
       return;
     }
-
-    const payload = {
-      id: id || undefined,
-      carNo,
-      bash: bash || null,
-      plet: plet || null,
-      N_pshknin: N_pshknin || null,
-      date_into,
-      driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
-      mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
-      address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
-      chassis: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
-      color: document.getElementById('cd-color') ? document.getElementById('cd-color').value.trim() : null,
-      gear: document.getElementById('cd-gearType') ? document.getElementById('cd-gearType').value.trim() : null,
-      fuel: document.getElementById('cd-fuelType') ? document.getElementById('cd-fuelType').value.trim() : null,
-      pistons: document.getElementById('cd-pistons') ? document.getElementById('cd-pistons').value.trim() : null,
-      inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
-      price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
-      result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-      bar_: document.getElementById('cd-barcode') ? document.getElementById('cd-barcode').value.trim() : null,
-      Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
-      expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
-      lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
-      uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند'
-    };
 
     const submitBtn = document.getElementById('btn-save-car-details') || (document.getElementById('car-details-form') ? document.getElementById('car-details-form').querySelector('button[type="submit"]') : null);
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
@@ -2375,6 +2334,50 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
+      // 1. ئەگەر پێشتر ID دیاری نەکرابوو، پشکنین بکە بزانە وێنە تۆمار کراوە لە تەیبڵەکە
+      if (!id) {
+        const checkRes = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(N_pshknin)}`);
+        const checkData = await checkRes.json();
+        if (checkData.success && checkData.record) {
+          id = checkData.record.id;
+          if (recIdEl) recIdEl.value = id;
+        } else {
+          alert(`⚠️ هیچ تۆمارێکی پێشوو بۆ ئۆتۆمبێلی ژمارە (${carNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.`);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origBtnContent;
+            if (window.lucide) lucide.createIcons();
+          }
+          return;
+        }
+      }
+
+      // 2. ئەگەر تۆمار بوو، فەرمانی UPDATE بدە با زانیارییەکان ئەپدەیت ببنەوە
+      const payload = {
+        id,
+        carNo,
+        bash: bash || null,
+        plet: plet || null,
+        N_pshknin: N_pshknin || null,
+        date_into,
+        driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
+        mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
+        address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
+        chassis: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
+        color: document.getElementById('cd-color') ? document.getElementById('cd-color').value.trim() : null,
+        gear: document.getElementById('cd-gearType') ? document.getElementById('cd-gearType').value.trim() : null,
+        fuel: document.getElementById('cd-fuelType') ? document.getElementById('cd-fuelType').value.trim() : null,
+        pistons: document.getElementById('cd-pistons') ? document.getElementById('cd-pistons').value.trim() : null,
+        inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
+        price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
+        result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
+        bar_: document.getElementById('cd-barcode') ? document.getElementById('cd-barcode').value.trim() : null,
+        Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
+        expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
+        lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
+        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند'
+      };
+
       const res = await authFetch('/api/car-records', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -2383,7 +2386,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
 
       if (data.success) {
-        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) دا ئەپدەیت (نوێکرانەوە) کران بۆ ئۆتۆمبێلی ژمارە: ${carNo}!`);
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) نوێکرانەوە (Update) بۆ ئۆتۆمبێلی ژمارە: ${carNo}!`);
         state.lastCarRecord = payload;
         
         // پاراستنی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین تا نەگۆڕدرێن
@@ -2392,8 +2395,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const savedPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value : '';
 
         // تەنها پاککردنەوەی خانە تایبەتەکانی ئۆتۆمبێل (ژمارە، شاسی، شۆفێر، مۆبایل، بارکۆد، تێبینی...)
-        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes', 'cd-recordId'].forEach(id => {
-          const el = document.getElementById(id);
+        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes', 'cd-recordId'].forEach(fieldId => {
+          const el = document.getElementById(fieldId);
           if (el) el.value = '';
         });
 
@@ -2410,6 +2413,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cdDateEl) cdDateEl.value = new Date().toISOString().slice(0, 10);
         
         loadCarRecords();
+        if (carNoInput) carNoInput.focus();
       } else {
         alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
       }
@@ -2424,16 +2428,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // بەستنەوەی دوگمەی گەڕان و ڕووداوەکانی خانەی ژمارەی ئۆتۆمبێل
   const btnSearchCar = document.getElementById('btn-search-car');
   if (btnSearchCar) {
-    btnSearchCar.addEventListener('click', handleCarDetailsSearch);
+    btnSearchCar.addEventListener('click', () => {
+      const carNoInput = document.getElementById('cd-carNo');
+      if (carNoInput) checkCarImageStatus(carNoInput.value, true);
+    });
   }
+
   const cdCarNoInput = document.getElementById('cd-carNo');
   if (cdCarNoInput) {
+    cdCarNoInput.addEventListener('blur', () => {
+      checkCarImageStatus(cdCarNoInput.value, false);
+    });
+
+    cdCarNoInput.addEventListener('input', debounce(() => {
+      checkCarImageStatus(cdCarNoInput.value, false);
+    }, 450));
+
+    // تاب بە ئینتەر بۆ خانەی داهاتوو
     cdCarNoInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        handleCarDetailsSearch();
+        checkCarImageStatus(cdCarNoInput.value, false);
+        window.focusNextElement(cdCarNoInput);
       }
     });
   }
