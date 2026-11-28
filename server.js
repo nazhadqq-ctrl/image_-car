@@ -1989,29 +1989,42 @@ const server = http.createServer((req, res) => {
     const qNPshknin = (parsedUrl.query.N_pshknin || '').trim();
     const qDate = (parsedUrl.query.date_into || parsedUrl.query.date || '').trim();
 
-    if (!qCarNo) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: false, error: 'ژمارەی ئۆتۆمبێل داواکراوە' }));
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 🚨 گەڕان لە تەیبڵی CAR_ بە مەرجی تەواوی (ژمارەی ئۆتۆمبێل + بەش + پارێزگا + پشکنینی + بەرواری ئەمڕۆ)
+    // بەهیچ جۆرێک نابێت بە ژمارە بەتەنها یان بەبێ بەش و پارێزگا و پشکنین گەڕان بکرێت تاوەکو داتای پشکنینەکان تێکەڵاو نەبن
+    // ══════════════════════════════════════════════════════════════════════════════
+    if (!qCarNo || !qBash || !qPlet || !qNPshknin) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ 
+        success: false, 
+        notFound: true, 
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ گەڕان لە CAR_ تاوەکو زانیارییەکان تێکەڵاو نەبن' 
+      }));
     }
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
-      request.input('bash', sql.NVarChar(30), qBash || null);
-      request.input('plet', sql.NVarChar(30), qPlet || null);
-      request.input('N_pshknin', sql.NVarChar(50), qNPshknin || null);
-      request.input('date_into', sql.Date, qDate ? qDate.slice(0, 10) : null);
+      request.input('bash', sql.NVarChar(30), qBash);
+      request.input('plet', sql.NVarChar(30), qPlet);
+      request.input('N_pshknin', sql.NVarChar(50), qNPshknin);
+      request.input('date_into', sql.Date, qDate ? qDate.slice(0, 10) : getLocalISODate());
 
       request.query(`
         DECLARE @targetId INT;
 
-        -- گەڕانی دەستبەجێ و ڕەها بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنین) بەبێ تێکەڵاوبوونی پشکنینەکان
+        -- گەڕانی دەستبەجێ و ڕەها بە ٥ مەرجەکە (ژمارە + بەش + پارێزگا + بەرواری ئەمڕۆ + پشکنین) بەبێ تێکەڵاوبوونی پشکنینەکان
         SELECT TOP 1 @targetId = id FROM dbo.CAR_
         WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-          AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-          AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+          AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
           AND (@date_into IS NULL OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
-          AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+          AND (
+            REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = @N_pshknin
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = REPLACE(@N_pshknin, N'سێیەم', N'سێهەم')
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = REPLACE(@N_pshknin, N'سێهەم', N'سێیەم')
+          )
         ORDER BY id DESC;
         IF @targetId IS NOT NULL
         BEGIN

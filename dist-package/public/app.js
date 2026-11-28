@@ -415,7 +415,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const currentId = currentElement.id;
 
     if (currentId === 'cd-carNo') {
-      checkCarImageStatus(currentElement.value, false);
+      // گەڕان ناکرێت لە CAR_ بە تەنها ژمارە چونکە کافی نییە بەبێ بەش و پارێزگا و پشکنین
+    }
+    if (currentId === 'cd-plet') {
+      // لەسەر پارێزگا: پشکنینی تەیبڵی AZ بە ٣ مەرجەکە دەکرێت
+      const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+      const b = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+      const p = currentElement.value.trim();
+      if (cNo && b && p) {
+        authFetch(`${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cNo)}&bash=${encodeURIComponent(b)}&plet=${encodeURIComponent(p)}`)
+          .then(r => r.json())
+          .then(azData => {
+            if (azData && azData.inAz && azData.record) triggerAzRedScreenWarning(azData.record);
+          }).catch(() => {});
+      }
+    }
+    if (currentId === 'cd-N_pshknin') {
+      // لەسەر پشکنینی: گەڕان لە تەیبڵی CAR_ بە هەر ٥ مەرجەکە دەکرێت
+      const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+      if (cNo) checkCarImageStatus(cNo, false);
     }
 
     // Strict sequential chain for Car Details Form
@@ -2686,14 +2704,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dateInto) missingConditions.push('بەرواری ئەمڕۆ');
     if (!nPshknin) missingConditions.push('پشکنینی');
 
+    // 🚨 ڕاگرتنی ڕەهای گەڕان لە CAR_ ئەگەر هەریەک لە ٥ مەرجەکە ناتەواو بێت:
+    // (ژمارەی ئۆتۆمبێل + بەش + پارێزگا + بەرواری ئەمڕۆ + پشکنینی)
     if (missingConditions.length > 0) {
       if (assuranceBadge) {
         assuranceBadge.style.display = 'flex';
         assuranceBadge.style.background = 'rgba(234, 179, 8, 0.12)';
         assuranceBadge.style.border = '1px dashed #eab308';
         assuranceBadge.style.color = '#fde047';
-        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی هێنانەوەی داتا (٥ مەرج):</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ ڕاکێشانی داتای دروست و ڕێگری لە تێکەڵاوبوونی ڕیکۆردەکان.</span>`;
+        assuranceBadge.innerHTML = `<span>ℹ️ <strong>مەرجەکانی هێنانەوەی داتا لە تەیبڵی CAR_ (٥ مەرج):</strong> تکایە <strong>(${missingConditions.join(' + ')})</strong> دیاری بکە بۆ هێنانەوەی داتای دروست و ڕێگری لە تێکەڵاوبوونی ڕیکۆردەکان.</span>`;
       }
+      if (isExplicitClick) {
+        alert('⚠️ تکایە ئەم خانانە پڕبکەرەوە بۆ هێنانەوەی داتا:\n• ' + missingConditions.join('\n• '));
+      }
+      return; // ڕاگرتن: بەبێ هەبوونی هەر ٥ مەرجەکە پەیوەندی بە CAR_ ناکرێت
     }
 
     const searchBtn = document.getElementById('btn-search-car');
@@ -3019,29 +3043,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const cdCarNoInput = document.getElementById('cd-carNo');
   if (cdCarNoInput) {
-    cdCarNoInput.addEventListener('blur', () => {
-      checkCarImageStatus(cdCarNoInput.value, false);
-    });
-
-    cdCarNoInput.addEventListener('input', debounce(() => {
-      checkCarImageStatus(cdCarNoInput.value, false);
-    }, 450));
+    // 🚨 گەڕان ناکرێت لە CAR_ لە کاتی نووسینی ژمارەی ئۆتۆمبێل تاوەکو بەش و پارێزگا و پشکنین پڕنەکرێنەوە
+    // بۆ ڕێگری ڕەها لە تێکەڵاوبوونی داتا بە تەنها ژمارەی ئۆتۆمبێل
   }
 
-  // نوێکردنەوەی دەستبەجێی گەڕان بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + بەرواری ئەمڕۆ + پشکنینی) لە کاتی تێکست چەینج (input) و هەڵبژاردن (change)
-  ['cd-bash', 'cd-plet', 'cd-date_', 'cd-N_pshknin'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('change', () => {
-        const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
-        if (cNo) checkCarImageStatus(cNo, false);
-      });
-      el.addEventListener('input', debounce(() => {
-        const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
-        if (cNo) checkCarImageStatus(cNo, false);
-      }, 200));
-    }
-  });
+  // ══════════════════════════════════════════════════════════════════════════════
+  // 🚨 ڤۆیدی گەڕان لە تەیبڵی CAR_ بە تایبەتی لەسەر خانەی (پشکنینی)
+  // بە مەرجی تەواوی (ژمارەی ئۆتۆمبێل + بەش + پارێزگا + پشکنینی + بەرواری ئەمڕۆ)
+  // دوای ئەوەی پشکنینی AZ لەسەر پارێزگا بە هەر ٣ مەرجەکە ئەنجامدرا
+  // ══════════════════════════════════════════════════════════════════════════════
+  const cdNPshkninInput = document.getElementById('cd-N_pshknin');
+  if (cdNPshkninInput) {
+    const handleNPshkninCarSearch = debounce(() => {
+      const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+      if (cNo) {
+        checkCarImageStatus(cNo, false);
+      }
+    }, 150);
+
+    cdNPshkninInput.addEventListener('change', handleNPshkninCarSearch);
+    cdNPshkninInput.addEventListener('input', handleNPshkninCarSearch);
+  }
+
+  // هەروەها لەسەر گۆڕینی بەرواری ئەمڕۆ ئەگەر پشکنین دیاریکرابوو
+  const cdDateInput = document.getElementById('cd-date_');
+  if (cdDateInput) {
+    cdDateInput.addEventListener('change', () => {
+      const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+      const pshk = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+      if (cNo && pshk) checkCarImageStatus(cNo, false);
+    });
+  }
 
   const btnSaveCarDetails = document.getElementById('btn-save-car-details');
   if (btnSaveCarDetails) {
