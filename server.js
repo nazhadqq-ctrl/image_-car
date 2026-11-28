@@ -1862,22 +1862,53 @@ if (dupCheck.recordset && dupCheck.recordset.length > 0) {
     return;
   }
 
-  // --- API 10b: GET SINGLE CAR_ RECORD WITH IMAGE (For Print Report) ---
+  // --- API 10b: GET SINGLE CAR_ RECORD WITH IMAGE (For Print Report & Details) ---
   if (pathname === '/api/car-record' && req.method === 'GET') {
-    const recordId = parsedUrl.query.id;
-    if (!recordId) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Record id is required' }));
+    const recordId = parsedUrl.query.id ? parseInt(parsedUrl.query.id) : null;
+    const qCarNo = parsedUrl.query.carNo ? String(parsedUrl.query.carNo).trim().toUpperCase() : null;
+    const qBash = parsedUrl.query.bash ? String(parsedUrl.query.bash).trim() : null;
+    const qPlet = parsedUrl.query.plet ? String(parsedUrl.query.plet).trim() : null;
+    const qNPshknin = parsedUrl.query.N_pshknin ? String(parsedUrl.query.N_pshknin).trim() : null;
+
+    if (!recordId && !qCarNo) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Record id or carNo is required' }));
     }
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
-      request.input('id', sql.Int, parseInt(recordId));
-      request.query('SELECT id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin FROM dbo.CAR_ WHERE id = @id')
+      let queryStr = '';
+      if (recordId) {
+        request.input('id', sql.Int, recordId);
+        queryStr = `
+          SELECT TOP 1 
+            id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
+            driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+            inspector_name, price, result, expire_date, lab_name
+          FROM dbo.CAR_ 
+          WHERE id = @id
+        `;
+      } else {
+        request.input('carNo', sql.NVarChar(50), qCarNo);
+        request.input('bash', sql.NVarChar(30), qBash);
+        request.input('plet', sql.NVarChar(30), qPlet);
+        request.input('N_pshknin', sql.NVarChar(50), qNPshknin);
+        queryStr = `
+          SELECT TOP 1 
+            id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
+            driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+            inspector_name, price, result, expire_date, lab_name
+          FROM dbo.CAR_ 
+          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          ORDER BY id DESC
+        `;
+      }
+
+      request.query(queryStr)
         .then(result => {
           if (result.recordset.length === 0) {
-            res.writeHead(404, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'Record not found' }));
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ error: 'تۆماری ئۆتۆمبێل نەدۆزرایەوە' }));
           }
           const row = result.recordset[0];
           // Convert binary pic to base64 data URI
@@ -1885,7 +1916,7 @@ if (dupCheck.recordset && dupCheck.recordset.length > 0) {
           if (row.pic && Buffer.isBuffer(row.pic) && row.pic.length > 0) {
             picBase64 = 'data:image/jpeg;base64,' + row.pic.toString('base64');
           }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({
             id: row.id,
             carNo: row.carNo,
@@ -1893,23 +1924,37 @@ if (dupCheck.recordset && dupCheck.recordset.length > 0) {
             plet: row.plet,
             pic: picBase64,
             date_into: row.date_into,
-            Nnote: row.Nnote,
-            uuser: row.uuser,
+            Nnote: row.Nnote ? String(row.Nnote).trim() : '',
+            uuser: row.uuser || 'Operator',
             bar_: row.bar_,
-            N_pshknin: row.N_pshknin
+            N_pshknin: row.N_pshknin,
+            driver_name: row.driver_name,
+            mobile: row.mobile,
+            address: row.address,
+            chassis: row.chassis,
+            color: row.color,
+            gear: row.gear,
+            fuel: row.fuel,
+            pistons: row.pistons,
+            inspector_name: row.inspector_name,
+            price: row.price,
+            result: row.result,
+            expire_date: row.expire_date,
+            lab_name: row.lab_name
           }));
         })
         .catch(err => {
-          res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'An internal error occurred' }));
+          console.error('car-record fetch error:', err);
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'هەڵە لە هێنانی زانیاری ئۆتۆمبێل' }));
         });
     } else {
-      const rec = carRecords.find(r => r.id === parseInt(recordId));
+      const rec = recordId ? carRecords.find(r => r.id === recordId) : carRecords.find(r => String(r.carNo).toUpperCase() === qCarNo);
       if (!rec) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ error: 'Record not found' }));
       }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(rec));
     }
     return;

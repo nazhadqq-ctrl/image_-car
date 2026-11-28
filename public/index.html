@@ -892,10 +892,14 @@
             </div>
           </div>
 
-          <div class="form-group" style="margin-top: 0.5rem;">
-            <button type="button" id="btn-save-car-details" class="btn btn-primary" style="padding: 0.8rem; font-size: 1rem; width: 100%; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border-color: #10b981;">
+          <div class="form-group" style="margin-top: 0.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <button type="button" id="btn-save-car-details" class="btn btn-primary" style="flex: 2; min-width: 220px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border-color: #10b981;">
               <i data-lucide="refresh-cw"></i>
               <span>پاشەکەوتکردن (نوێکردنەوە لە خشتەی CAR_)</span>
+            </button>
+            <button type="button" id="btn-print-car-details" class="btn" style="flex: 1; min-width: 190px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: #fff; font-weight: bold; border: 1px solid #2563eb; display: flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 4px 14px rgba(37,99,235,0.35); cursor: pointer;">
+              <i data-lucide="printer"></i>
+              <span>🖨️ چاپکردنی پسوولە (دەرچووە)</span>
             </button>
           </div>
         </form>
@@ -1182,7 +1186,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=1.8.0"></script>
-  <script src="app.js?v=1.8.0-build1050"></script>
+  <script src="certificate-assets.js?v=1.8.1"></script>
+  <script src="config.js?v=1.8.1"></script>
+  <script src="app.js?v=1.8.1-build1060"></script>
 </body>
 </html>

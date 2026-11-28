@@ -45,8 +45,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const type = e.target.type;
       // Apply to text, search, and undefined types, but NOT passwords or emails where exact characters might matter (though rarely typed in Kurdish)
       if (type === 'text' || type === 'search' || !type || e.target.tagName === 'TEXTAREA') {
-         // Skip chassis and barcode as they are strictly alphanumeric/English
-         if (e.target.id === 'cd-chassis' || e.target.id === 'cd-barcode') return;
+         // Skip fields where exact characters must not be modified
+         if (
+           e.target.id === 'cd-chassis' ||
+           e.target.id === 'cd-barcode' ||
+           e.target.id === 'car-carNo' ||
+           e.target.id === 'cd-carNo' ||
+           e.target.id === 'car-plet' ||
+           e.target.id === 'cd-plet' ||
+           e.target.id === 'car-bash' ||
+           e.target.id === 'cd-bash' ||
+           e.target.id === 'car-N_pshknin' ||
+           e.target.id === 'cd-N_pshknin'
+         ) return;
          
          const start = e.target.selectionStart;
          const end = e.target.selectionEnd;
@@ -362,35 +373,84 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Helper to focus next element like Tab
+  // ─── SEQUENTIAL FIELD NAVIGATION CHAIN (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
+  const cdFieldSequence = [
+    'cd-carNo',
+    'cd-bash',
+    'cd-plet',
+    'cd-N_pshknin',
+    'cd-driverName',
+    'cd-mobile',
+    'cd-address',
+    'cd-chassis',
+    'cd-color',
+    'cd-gearType',
+    'cd-fuelType',
+    'cd-pistons',
+    'cd-inspectionPrice',
+    'cd-inspectionResult',
+    'cd-notes',
+    'btn-save-car-details'
+  ];
+
+  // Helper to focus next element like Tab (تاب بە ئینتەر بۆ خانەی داهاتوو)
   window.focusNextElement = function(currentElement) {
+    if (!currentElement) return;
+    const currentId = currentElement.id;
+
+    if (currentId === 'cd-carNo') {
+      checkCarImageStatus(currentElement.value, false);
+    }
+
+    // Strict sequential chain for Car Details Form
+    const cdIndex = cdFieldSequence.indexOf(currentId);
+    if (cdIndex > -1 && cdIndex < cdFieldSequence.length - 1) {
+      const nextId = cdFieldSequence[cdIndex + 1];
+      const nextEl = document.getElementById(nextId);
+      if (nextEl) {
+        nextEl.focus();
+        if (nextEl.select && typeof nextEl.select === 'function') {
+          nextEl.select();
+        }
+        return;
+      }
+    }
+
+    // Generic fallback for other forms
     const form = currentElement.closest('form');
     if (!form) return;
     const focusable = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([disabled]):not([readonly]), select, textarea, button'));
-    const index = focusable.indexOf(currentElement);
-    if (index > -1 && index < focusable.length - 1) {
-      focusable[index + 1].focus();
+    const filtered = focusable.filter(el => 
+      !el.classList.contains('combobox-arrow-btn') && 
+      el.tabIndex !== -1 && 
+      el.offsetParent !== null && 
+      el.id !== 'btn-search-car'
+    );
+    const index = filtered.indexOf(currentElement);
+    if (index > -1 && index < filtered.length - 1) {
+      filtered[index + 1].focus();
+      if (filtered[index + 1].select) {
+        filtered[index + 1].select();
+      }
     }
   };
 
   async function initApp() {
     setupAuthListeners();
 
-    // Fast Enter keyboard navigation (acts as Tab) on all data forms
+    // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
     ['car-form', 'car-details-form', 'defects-form'].forEach(formId => {
       const formEl = document.getElementById(formId);
       if (formEl) {
         formEl.addEventListener('keydown', function(e) {
           if (e.key === 'Enter') {
-            const dropdowns = document.querySelectorAll('.custom-dropdown-menu');
-            for (let i = 0; i < dropdowns.length; i++) {
-              if (dropdowns[i].style.display === 'flex' || dropdowns[i].style.display === 'block') return;
-            }
-
             const target = e.target;
             if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
-            if (target.tagName === 'BUTTON' || target.type === 'submit') return; // let button click fire
-            
+            if (target.id === 'btn-save-car-details' || target.type === 'submit') return; // let save click execute
+
+            // If target is inside a custom-combobox-wrap, setupCustomCombobox handles Enter selection & transition
+            if (target.closest && target.closest('.custom-combobox-wrap')) return;
+
             e.preventDefault();
             window.focusNextElement(target);
           }
@@ -1009,6 +1069,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // هاوتاکردنی تەواوەتی لەگەڵ خشتەی AA لە داتابەیسی تاقیگە (Taqega)
   // ══════════════════════════════════════════════════════════════════
   function alignWithAATable(text) {
+    if (!text || typeof text !== 'string') return '';
+    return text.trim();
+  }
+  function _unused_alignMap(text) {
     if (!text || typeof text !== 'string') return text;
     const trimmed = text.trim();
     const map = {
@@ -1661,21 +1725,99 @@ document.addEventListener('DOMContentLoaded', () => {
   const pletArrowBtn = document.getElementById('plet-arrow-btn');
 
   const pletList = [
-    "هەولێر", "سلێمانى", "سلێمانی", "دهۆک", "هەڵەبجە", "کرکوک", "کەرکوک", "کاتى هەولێر", "کاتی هەولێر",
-    "کاتى سلێمانى", "کاتی سلێمانی", "کاتى دهۆک", "کاتی دهۆک", "کاتى هەڵەبجە", "کاتی هەڵەبجە", "نینوى", "نەینەوا",
-    "الاردن تصدیر", "الانبار", "البصرة", "القادسية", "القادسیة", "النجف", "انبار", "بابل", "بازگانی و پیشەسازی",
-    "بازرگانی و پیشەسازی", "بصرة", "بغداد", "بێ ژمارە", "بێ سەرەتا", "بەرگری شارستانی", "بەرگری و شارستانی گەرمیان",
-    "بەرگری و فریاکەوتن", "پۆلیسی دارستان", "تەندروستی", "پەروەردە", "پۆلیس", "پۆلیسی نەوت گاز", "پۆلیسی نەوت و گاز",
-    "خوێندنی باڵا", "داد", "دارایی", "دەزگای مین", "ديالى", "دیالى", "دیالى فحص مؤقت", "ژمارەى بیانی", "ژمارەی بیانی",
-    "ڕۆشنبیری", "ڕێکخراوەکان", "ڕەگەزنامە", "زیقار", "شارەوانى و گەشت و گوزار", "شارەوانی و گەشتوگوزار", "صلاح الدین",
-    "فحص مؤقت  مثنى", "فحص موقت البصرة", "فحص موقت النجف", "فحص موقت ديالى", "فحص موقت دیالى", "فحص موقت كركوك",
-    "فحص موقت کرکوک", "فحص موقت نينوى", "فحص موقت نینوى", "فحص مؤقت الانبار", "فحص مؤقت انبار", "فحص مؤقت بابل",
-    "فحص مؤقت بغداد", "فحص مؤقت زیقار", "فحص مؤقت صلاح الدین", "فحص مؤقت قادسیة", "فحص مؤقت کربلاء",
-    "فحص مؤقت میسان", "فحص مؤقت نینوى", "فحص مؤقت واسط", "کارەبا", "کربلاء", "کەربەلا", "کشتوکاڵ",
-    "کشتوکاڵ و سەرچاوەکانى ئاو", "کشتوکاڵ و سەرچاوەکانی ئاو", "گواستنەوە و گەیاندن", "مثنى", "میسان", "ناوخؤ", "ناوخۆ",
-    "هاتووچۆ", "واست", "واسط", "وەزارەتی پێشمەرگە", "ئاوەدان کردنەوە", "ئاوەدانکردنەوە", "ئەوروپی", "تصدیر الامارات",
-    "مافی مرۆڤ", "وەزیران", "پلان دانان", "دەستەی ژینگە", "ئاکرێ", "ئامێدی", "بەردەڕەش", "دەربەندیخان", "ڕانیە", "زاخۆ",
-    "شەقڵاوە", "شەنگال", "کەلار", "کۆیە", "قەڵادزێ", "مەخمور"
+    "الاردن تصدیر",
+    "الانبار",
+    "البصرة",
+    "القادسية",
+    "النجف",
+    "انبار",
+    "بابل",
+    "بازگانی و پیشەسازی",
+    "بصرة",
+    "بغداد",
+    "بێ ژمارە",
+    "بێ سەرەتا",
+    "بەرگری شارستانی",
+    "بەرگری و شارستانی گەرمیان",
+    "بەرگری و فریاکەوتن",
+    "پۆلیسی دارستان",
+    "تەندروستی",
+    "پەروەردە",
+    "پۆلیس",
+    "پۆلیسی نەوت گاز",
+    "خوێندنی باڵا",
+    "داد",
+    "دارایی",
+    "دەزگای مین",
+    "دهۆک",
+    "ديالى",
+    "دیالى فحص مؤقت",
+    "ژمارەى بیانی",
+    "ڕۆشنبیری",
+    "ڕێکخراوەکان",
+    "ڕەگەزنامە",
+    "زیقار",
+    "سلێمانى",
+    "شارەوانى و گەشت و گوزار",
+    "صلاح الدین",
+    "فحص مؤقت  مثنى",
+    "فحص موقت البصرة",
+    "فحص موقت النجف",
+    "فحص موقت ديالى",
+    "فحص موقت كركوك",
+    "فحص موقت نينوى",
+    "فحص مؤقت الانبار",
+    "فحص مؤقت انبار",
+    "فحص مؤقت بابل",
+    "فحص مؤقت بغداد",
+    "فحص مؤقت زیقار",
+    "فحص مؤقت صلاح الدین",
+    "فحص مؤقت قادسیة",
+    "فحص مؤقت کربلاء",
+    "فحص مؤقت میسان",
+    "فحص مؤقت نینوى",
+    "فحص مؤقت واسط",
+    "كارەبا",
+    "كربلاء",
+    "كاتی دهۆک",
+    "كاتی سلێمانى",
+    "كاتی هەولێر",
+    "كرکوک",
+    "کشتوکاڵ",
+    "كشتوکاڵ و سەرچاوەکانى ئاو",
+    "گواستنەوە و گەیاندن",
+    "مثنى",
+    "میسان",
+    "ناوخؤ",
+    "نینوى",
+    "هاتووچۆ",
+    "هەڵەبجە",
+    "ههولێر",
+    "واست",
+    "وەزارەتی پێشمەرگە",
+    "ئاوەدان کردنەوە",
+    "ئەوروپی",
+    "کاتى هەڵەبجە",
+    "بازرگانی و پیشەسازی",
+    "پۆلیسی نەوت و گاز",
+    "ناوخۆ",
+    "تصدیر الامارات",
+    "مافی مرۆڤ",
+    "وەزیران",
+    "پلان دانان",
+    "دەستەی ژینگە",
+    "ئاکرێ",
+    "ئامێدی",
+    "بەردەڕەش",
+    "دەربەندیخان",
+    "ڕانیە",
+    "زاخۆ",
+    "شەقڵاوە",
+    "شەنگال",
+    "کەلار",
+    "کۆیە",
+    "قەڵادزێ",
+    "مەخمور"
   ];
 
   function renderPletMenu(filterText = '') {
@@ -1757,81 +1899,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // ─── CAR DETAILS TAB: CUSTOM INTERACTIVE KURDISH SEARCHABLE COMBOBOX (CD-PLET) ───
-  const cdPletInput = document.getElementById('cd-plet');
-  const cdPletMenu = document.getElementById('cd-plet-dropdown-menu');
-  const cdPletArrowBtn = document.getElementById('cd-plet-arrow-btn');
-
-  function renderCdPletMenu(filterText = '') {
-    if (!cdPletMenu) return;
-    const nQ = normalizeKurdish(filterText);
-    const filtered = filterText
-      ? pletList.filter(item => normalizeKurdish(item).includes(nQ))
-      : pletList;
-
-    if (filtered.length === 0) {
-      cdPletMenu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
-    } else {
-      cdPletMenu.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" data-value="${escapeHtml(item)}">
-          <span>${escapeHtml(item)}</span>
-          <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
-        </div>
-      `).join('');
-    }
-    cdPletMenu.style.display = 'flex';
-  }
-
-  function selectCdPletItem(value) {
-    if (!cdPletInput) return;
-    cdPletInput.value = value;
-    if (cdPletMenu) cdPletMenu.style.display = 'none';
-  }
-
-  if (cdPletInput && cdPletMenu) {
-    cdPletInput.addEventListener('focus', () => renderCdPletMenu(cdPletInput.value.trim()));
-    cdPletInput.addEventListener('click', () => renderCdPletMenu(cdPletInput.value.trim()));
-
-    const debouncedRenderCdPletMenu = debounce((val) => renderCdPletMenu(val), 150);
-    ['input', 'keyup', 'paste', 'compositionend'].forEach(evt => {
-      cdPletInput.addEventListener(evt, () => {
-        debouncedRenderCdPletMenu(cdPletInput.value.trim());
-      });
-    });
-
-    if (cdPletArrowBtn) {
-      ['click', 'touchstart'].forEach(evt => {
-        cdPletArrowBtn.addEventListener(evt, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (cdPletMenu.style.display === 'flex') {
-            cdPletMenu.style.display = 'none';
-          } else {
-            cdPletInput.focus();
-            renderCdPletMenu('');
-          }
-        });
-      });
-    }
-
-    const handleCdItemSelect = (e) => {
-      const item = e.target.closest('.custom-dropdown-item');
-      if (item && item.dataset.value) {
-        e.preventDefault();
-        selectCdPletItem(item.dataset.value);
-      }
-    };
-
-    cdPletMenu.addEventListener('click', handleCdItemSelect);
-
-    document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('#cd-plet-combobox-wrap')) {
-        if (cdPletMenu) cdPletMenu.style.display = 'none';
-      }
-    });
-  }
-
-  // ─── GENERIC CUSTOM COMBOBOX SETUP ───
+  // ─── UNIFIED CUSTOM SEARCHABLE COMBOBOX SETUP WITH AUTO-SUGGEST & ENTER-TO-NEXT ───
   function setupCustomCombobox(idPrefix, dataList) {
     const input = document.getElementById(idPrefix);
     const menu = document.getElementById(`${idPrefix}-dropdown-menu`);
@@ -1840,21 +1908,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!input || !menu) return;
 
-    let highlightedIndex = -1;
+    let highlightedIndex = 0;
+    let currentFiltered = dataList || [];
 
     function renderMenu(filterText = '') {
       const nQ = normalizeKurdish(filterText);
-      const filtered = filterText
+      currentFiltered = filterText
         ? dataList.filter(item => normalizeKurdish(item).includes(nQ))
         : dataList;
 
-      highlightedIndex = -1;
+      highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
-      if (filtered.length === 0) {
+      if (currentFiltered.length === 0) {
         menu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
       } else {
-        menu.innerHTML = filtered.map((item, index) => `
-          <div class="custom-dropdown-item" data-index="${index}" data-value="${escapeHtml(item)}">
+        menu.innerHTML = currentFiltered.map((item, index) => `
+          <div class="custom-dropdown-item ${index === 0 ? 'highlighted-item' : ''}" data-index="${index}" data-value="${escapeHtml(item)}" style="${index === 0 ? 'background: rgba(56, 189, 248, 0.25);' : ''}">
             <span>${escapeHtml(item)}</span>
             <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
           </div>
@@ -1867,7 +1936,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const items = menu.querySelectorAll('.custom-dropdown-item');
       items.forEach((item, index) => {
         if (index === highlightedIndex) {
-          item.style.background = 'rgba(56, 189, 248, 0.2)';
+          item.style.background = 'rgba(56, 189, 248, 0.25)';
           item.scrollIntoView({ block: 'nearest' });
         } else {
           item.style.background = '';
@@ -1875,44 +1944,62 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    function applySelection(value) {
+      input.value = value;
+      menu.style.display = 'none';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     input.addEventListener('focus', () => renderMenu(input.value.trim()));
     input.addEventListener('click', () => renderMenu(input.value.trim()));
 
-    const debouncedRenderMenu = debounce((val) => renderMenu(val), 150);
+    const debouncedRenderMenu = debounce((val) => renderMenu(val), 80);
     ['input', 'paste', 'compositionend'].forEach(evt => {
       input.addEventListener(evt, () => debouncedRenderMenu(input.value.trim()));
     });
 
     input.addEventListener('keydown', (e) => {
-      if (menu.style.display !== 'flex') {
-        // If closed, down arrow opens it
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          renderMenu(input.value.trim());
-        }
-        return;
-      }
-
-      const items = menu.querySelectorAll('.custom-dropdown-item');
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        highlightedIndex = (highlightedIndex + 1) % items.length;
-        updateHighlight();
+        if (menu.style.display !== 'flex') {
+          renderMenu(input.value.trim());
+          return;
+        }
+        const items = menu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedIndex = (highlightedIndex + 1) % items.length;
+          updateHighlight();
+        }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        highlightedIndex = (highlightedIndex - 1 + items.length) % items.length;
-        updateHighlight();
+        if (menu.style.display !== 'flex') {
+          renderMenu(input.value.trim());
+          return;
+        }
+        const items = menu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedIndex = (highlightedIndex - 1 + items.length) % items.length;
+          updateHighlight();
+        }
       } else if (e.key === 'Enter') {
-        if (highlightedIndex >= 0 && items[highlightedIndex]) {
-          e.preventDefault(); // Stop normal enter tab traversal
-          input.value = items[highlightedIndex].dataset.value;
-          menu.style.display = 'none';
-          
-          // Manually focus next element
-          focusNextElement(input);
+        e.preventDefault();
+        e.stopPropagation();
+        // بە نووسین سەگێست بکات و یەکسەر خانەکە پڕ بکاتەوە تاب بکات بە ئینتەر بۆ خانەی داهاتوو
+        if (menu.style.display === 'flex' && currentFiltered.length > 0) {
+          const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
+          applySelection(selectedVal);
         } else {
           menu.style.display = 'none';
         }
+        // تاب بە ئینتەر بۆ خانەی داهاتوو
+        window.focusNextElement(input);
+      } else if (e.key === 'Tab') {
+        if (menu.style.display === 'flex' && currentFiltered.length > 0) {
+          const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
+          applySelection(selectedVal);
+        }
+        menu.style.display = 'none';
       } else if (e.key === 'Escape') {
         menu.style.display = 'none';
       }
@@ -1933,16 +2020,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    const handleSelect = (e) => {
+    menu.addEventListener('click', (e) => {
       const item = e.target.closest('.custom-dropdown-item');
       if (item && item.dataset.value) {
         e.preventDefault();
-        input.value = item.dataset.value;
-        menu.style.display = 'none';
+        applySelection(item.dataset.value);
+        window.focusNextElement(input);
       }
-    };
-
-    menu.addEventListener('click', handleSelect);
+    });
 
     document.addEventListener('pointerdown', (e) => {
       if (wrap && !e.target.closest(`#${wrap.id}`)) {
@@ -1951,30 +2036,82 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Setup the new dynamic comboboxes with empty lists for now (to be populated from API later)
-  window.addressList = window.addressList || [];
-  window.colorList = window.colorList || [];
-  window.inspectorList = window.inspectorList || [];
+  // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان
+  const bashList = [
+    'تایبەت', 'بار', 'بار-پاشگر', 'بار-پاشگر2', 'بار-پاشگر3',
+    'بیناسازی', 'بیناسازی پاشگر1', 'بیناسازی پاشگر2', 'بیناسازی پاشگر3',
+    'كرێ', 'ماتۆڕ', 'میری', 'جۆری تر', 'ناوخۆ', 'هاتووچۆ', 'کشتوکاڵی'
+  ];
 
+  const nPshkninList = ['یەکەم', 'دووەم', 'سێهەم', 'چوارەم', 'پێنجەم', 'شەشەم'];
+  const gearList = ['ئۆتۆماتیک', 'عادی', 'کارەبایی', 'هایبرد'];
+  const fuelList = ['بەنزین', 'گاز', 'غاز', 'کارەبایی', 'جۆرى تر'];
+  const inspectionPriceList = [
+    '0', '5000', '6250', '7500', '8000', '10000', '11500', '12000', '12500',
+    '15000', '16000', '17500', '18000', '20000', '22500', '23000', '25000',
+    '27500', '30000', '35000', '40000', '45000', '50000', '55000', '60000',
+    '65000', '70000', '75000'
+  ];
+  const inspectionResultList = ['دەرچووە', 'دەرنەچووە', 'دەرنەچووە+ تێبینی', 'دەرچووە + تێبینی'];
+  const defaultColors = [
+    'سپی', 'ڕەش', 'زیوی', 'ڕەساسی', 'شین', 'سوور', 'قاوەیی', 'مارۆنی',
+    'زەرد', 'سەوز', 'نیلی', 'خاکی', 'مرواری', 'پەمەیی', 'پرتەقاڵی', 'بێجی'
+  ];
+  const defaultAddresses = [
+    'سلێمانى', 'هەولێر', 'دهۆک', 'کەرکوک', 'هەڵەبجە', 'ڕانیە', 'قەڵادزێ',
+    'کەلار', 'چەمچەماڵ', 'زاخۆ', 'سۆران', 'کۆیە', 'شەقڵاوە', 'ئاکرێ', 'دەربەندیخان', 'کفری'
+  ];
+
+  window.addressList = (window.addressList && window.addressList.length) ? window.addressList : defaultAddresses;
+  window.colorList = (window.colorList && window.colorList.length) ? window.colorList : defaultColors;
+  window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
+
+  // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
+  setupCustomCombobox('cd-bash', bashList);
+  setupCustomCombobox('cd-plet', pletList);
+  setupCustomCombobox('cd-N_pshknin', nPshkninList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
+  setupCustomCombobox('cd-gearType', gearList);
+  setupCustomCombobox('cd-fuelType', fuelList);
+  setupCustomCombobox('cd-inspectionPrice', inspectionPriceList);
+  setupCustomCombobox('cd-inspectionResult', inspectionResultList);
   setupCustomCombobox('cd-inspector', window.inspectorList);
 
-  // Auto-generate unique Barcode when Chassis is inputted
+  // Auto-generate unique 10-digit numeric Barcode when Chassis is inputted/changed
+  let _lastBarcodeNum = 0;
+  function generate10DigitBarcode() {
+    let num = Math.floor(Date.now() / 1000);
+    if (num <= _lastBarcodeNum) {
+      num = _lastBarcodeNum + 1;
+    }
+    _lastBarcodeNum = num;
+    return String(num);
+  }
+
   const cdChassis = document.getElementById('cd-chassis');
   const cdBarcode = document.getElementById('cd-barcode');
   if (cdChassis && cdBarcode) {
-    cdChassis.addEventListener('input', () => {
-      const chassisVal = cdChassis.value.trim().toUpperCase();
-      if (chassisVal.length > 0 && !cdBarcode.value) {
-        // Generate a unique ID (Timestamp base36 + Random base36)
-        const timePart = Date.now().toString(36).toUpperCase();
-        const randPart = Math.random().toString(36).substring(2, 6).toUpperCase();
-        cdBarcode.value = `${chassisVal}-${timePart}-${randPart}`;
-      } else if (chassisVal.length === 0) {
-        cdBarcode.value = ''; // clear if they delete everything
+    cdBarcode.readOnly = true;
+    cdBarcode.tabIndex = -1;
+    cdBarcode.style.cursor = 'not-allowed';
+    cdBarcode.style.background = 'rgba(0, 0, 0, 0.25)';
+
+    const updateBarcodeFromChassis = () => {
+      const chassisVal = cdChassis.value.trim();
+      if (chassisVal.length > 0) {
+        // Generate a unique 10-digit numeric barcode if not already 10 digits
+        if (!/^\d{10}$/.test(String(cdBarcode.value).trim())) {
+          cdBarcode.value = generate10DigitBarcode();
+        }
+      } else {
+        cdBarcode.value = '';
       }
-    });
+    };
+
+    cdChassis.addEventListener('input', updateBarcodeFromChassis);
+    cdChassis.addEventListener('change', updateBarcodeFromChassis);
+    cdChassis.addEventListener('paste', () => setTimeout(updateBarcodeFromChassis, 50));
   }
 
   // ─── 4. CAR SCANNER FORM SUBMIT (#car-form & #btn-save-scanner — تۆمارکردنی زانیاری و وێنە) ───
@@ -2023,9 +2160,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const notesInput = document.getElementById('car-notes');
 
     const carNo = carNoInput ? carNoInput.value.trim() : '';
-    const bash = bashInput ? alignWithAATable(bashInput.value.trim()) : '';
-    const plet = pletInput ? alignWithAATable(pletInput.value.trim()) : '';
-    const N_pshknin = nPshkninInput ? alignWithAATable(nPshkninInput.value.trim()) : '';
+    const bash = bashInput ? bashInput.value.trim() : '';
+    const plet = pletInput ? pletInput.value.trim() : '';
+    const N_pshknin = nPshkninInput ? nPshkninInput.value.trim() : '';
     const date_into = (dateIntoInput && dateIntoInput.value) ? dateIntoInput.value : new Date().toISOString().slice(0, 10);
     const Nnote = (notesInput && notesInput.value) ? notesInput.value.trim() : null;
     const pic = state.uploadedImageBase64 || null;
@@ -2084,7 +2221,7 @@ document.addEventListener('DOMContentLoaded', () => {
       N_pshknin,
       Nnote,
       uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-      bar_: capturedGPS ? (capturedGPS.placeName || `GPS: ${capturedGPS.lat}, ${capturedGPS.lng}`) : null
+      bar_: generate10DigitBarcode()
     };
 
     const submitBtn = document.getElementById('btn-save-scanner') || (document.getElementById('car-form') ? document.getElementById('car-form').querySelector('button[type="submit"]') : null);
@@ -2137,113 +2274,238 @@ document.addEventListener('DOMContentLoaded', () => {
     scannerCarForm.addEventListener('submit', handleScannerSave);
   }
 
-  // ─── CAR DETAILS FORM SUBMIT (#car-details-form & #btn-save-car-details) ───
+  // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE ───
+  async function checkCarImageStatus(carNo, isExplicitClick = false) {
+    if (!carNo) return;
+    const cleanNo = String(carNo)
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase();
+    if (cleanNo.length < 2) return;
+
+    const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+    const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
+    const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+    const statusBadge = document.getElementById('cd-search-status-badge');
+    const recIdEl = document.getElementById('cd-recordId');
+
+    const searchBtn = document.getElementById('btn-search-car');
+    const origBtnHtml = searchBtn ? searchBtn.innerHTML : '';
+    if (isExplicitClick && searchBtn) {
+      searchBtn.disabled = true;
+      searchBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> گەڕان...';
+      if (window.lucide) lucide.createIcons();
+    }
+
+    try {
+      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
+      const res = await authFetch(qUrl);
+      const data = await res.json();
+
+      if (data.success && data.record) {
+        const rec = data.record;
+        if (recIdEl) recIdEl.value = rec.id || '';
+
+        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی پێشوو
+        if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
+        if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
+        if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
+        if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
+        if (rec.driver_name && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) document.getElementById('cd-driverName').value = rec.driver_name;
+        if (rec.mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) document.getElementById('cd-mobile').value = rec.mobile;
+        if (rec.address && document.getElementById('cd-address') && !document.getElementById('cd-address').value) document.getElementById('cd-address').value = rec.address;
+        if (rec.chassis && document.getElementById('cd-chassis') && !document.getElementById('cd-chassis').value) document.getElementById('cd-chassis').value = rec.chassis;
+        if (rec.color && document.getElementById('cd-color') && !document.getElementById('cd-color').value) document.getElementById('cd-color').value = rec.color;
+        if (rec.gear && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) document.getElementById('cd-gearType').value = rec.gear;
+        if (rec.fuel && document.getElementById('cd-fuelType') && !document.getElementById('cd-fuelType').value) document.getElementById('cd-fuelType').value = rec.fuel;
+        if (rec.pistons && document.getElementById('cd-pistons') && !document.getElementById('cd-pistons').value) document.getElementById('cd-pistons').value = rec.pistons;
+        if (rec.inspector_name && document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name;
+        if (rec.price && document.getElementById('cd-inspectionPrice') && !document.getElementById('cd-inspectionPrice').value) document.getElementById('cd-inspectionPrice').value = rec.price;
+        if (rec.result && document.getElementById('cd-inspectionResult') && !document.getElementById('cd-inspectionResult').value) {
+          document.getElementById('cd-inspectionResult').value = rec.result;
+          document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+        }
+        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
+          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
+        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
+          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
+        }
+        if (rec.Nnote && document.getElementById('cd-notes') && !document.getElementById('cd-notes').value) document.getElementById('cd-notes').value = rec.Nnote;
+        if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
+        if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name;
+
+        if (statusBadge) {
+          statusBadge.style.display = 'flex';
+          statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
+          statusBadge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
+          statusBadge.style.color = '#34d399';
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار کراوە (تۆماری #${rec.id}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
+        if (isExplicitClick) {
+          alert(`✅ تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) دۆزرایەوە!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nدەتوانیت زانیارییەکان تەواو بکەیت و پاشەکەوتی بکەیت.`);
+        }
+      } else {
+        if (recIdEl) recIdEl.value = '';
+        if (statusBadge) {
+          statusBadge.style.display = 'flex';
+          statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
+          statusBadge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+          statusBadge.style.color = '#f87171';
+          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێکی وێنە بۆ ئەم ئۆتۆمبێلە (${cleanNo}) نەدۆزرایەوە! سەرەتا لە بەشی تابلێت/وێنە تۆماری بکە.</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
+        if (isExplicitClick) {
+          alert(`⚠️ هیچ تۆمارێکی وێنە بۆ ئۆتۆمبێلی ژمارە (${cleanNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە.`);
+        }
+      }
+    } catch (err) {
+      console.warn('Auto car search error:', err);
+      if (isExplicitClick) alert('❌ هەڵە لە پەیوەندی بە سێرڤەر: ' + err.message);
+    } finally {
+      if (isExplicitClick && searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.innerHTML = origBtnHtml;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  }
+
+  // ─── CAR DETAILS FORM UPDATE (#car-details-form & #btn-save-car-details) ───
   async function handleCarDetailsSave(e) {
     if (e) e.preventDefault();
 
-    const carNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
-    const bash = document.getElementById('cd-bash') ? alignWithAATable(document.getElementById('cd-bash').value.trim()) : '';
-    const plet = document.getElementById('cd-plet') ? alignWithAATable(document.getElementById('cd-plet').value.trim()) : '';
-    const N_pshknin = document.getElementById('cd-N_pshknin') ? alignWithAATable(document.getElementById('cd-N_pshknin').value.trim()) : '';
-    const pic = state.uploadedImageBase64 || null;
+    const carNoInput = document.getElementById('cd-carNo');
+    const carNo = carNoInput ? String(carNoInput.value)
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase() : '';
+    const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+    const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
+    const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const recIdEl = document.getElementById('cd-recordId');
+    let id = recIdEl && recIdEl.value ? parseInt(recIdEl.value) : null;
 
-    // مەرجی یەکەم: ئەگەر (ژمارە + بەش + ناوی پارێزگا + پشکنینی + وێنەی گیراو) بەتاڵ بوو، کارەکە ڕابگرە
-    if (!carNo || !bash || !plet || !N_pshknin || !pic) {
-      const missing = [];
-      if (!carNo) missing.push('ژمارەی ئۆتۆمبێل');
-      if (!bash) missing.push('بەش');
-      if (!plet) missing.push('ناوی پارێزگا');
-      if (!N_pshknin) missing.push('پشکنینی');
-      if (!pic) missing.push('وێنەی گیراو');
-
-      alert('⚠️ ڕاگرتن: پێویستە هەموو ئەم خانانە دیاریبکرێن و پڕبکرێنەوە:\n\n• ' + missing.join('\n• '));
+    // مەرج: ژمارەی ئۆتۆمبێل دەبێت پڕکرابێتەوە
+    if (!carNo) {
+      alert('⚠️ تکایە سەرەتا ژمارەی ئۆتۆمبێل بنووسە!');
+      if (carNoInput) carNoInput.focus();
       return;
     }
-
-    // مەرجی دووەم: پشکنینی دووبارە
-    if (Array.isArray(state.todayCarRecords)) {
-      const isClientDup = state.todayCarRecords.some(r =>
-        String(r.carNo || '').trim().toUpperCase() === carNo.toUpperCase() &&
-        String(r.bash || '').trim() === bash &&
-        String(r.plet || '').trim() === plet &&
-        String(r.N_pshknin || '').trim() === N_pshknin &&
-        String(r.date_into || '').slice(0, 10) === date_into
-      );
-
-      if (isClientDup) {
-        alert('ئەم وێنەیە پێشتر تۆمار کراوە');
-        const cdf = document.getElementById('car-details-form');
-        if (cdf) cdf.reset();
-        state.uploadedImageBase64 = null;
-        const previewWrap = document.getElementById('capture-preview-wrap');
-        const openCameraBtn = document.getElementById('open-camera-btn');
-        if (previewWrap) previewWrap.style.display = 'none';
-        if (openCameraBtn) openCameraBtn.style.display = 'flex';
-        return;
-      }
-    }
-
-    const payload = {
-      carNo,
-      bash,
-      plet,
-      pic: state.uploadedImageBase64 || null,
-      date_into: document.getElementById('cd-date_') ? document.getElementById('cd-date_').value : new Date().toISOString().slice(0, 10),
-      Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
-      uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-      bar_: capturedGPS ? (capturedGPS.placeName || `GPS: ${capturedGPS.lat}, ${capturedGPS.lng}`) : null,
-      N_pshknin,
-      driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
-      mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
-      address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
-      chassis: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
-      color: document.getElementById('cd-color') ? document.getElementById('cd-color').value.trim() : null,
-      gear: document.getElementById('cd-gearType') ? document.getElementById('cd-gearType').value.trim() : null,
-      fuel: document.getElementById('cd-fuelType') ? document.getElementById('cd-fuelType').value.trim() : null,
-      pistons: document.getElementById('cd-pistons') ? document.getElementById('cd-pistons').value.trim() : null,
-      inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
-      price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
-      result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-      expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
-      lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null
-    };
 
     const submitBtn = document.getElementById('btn-save-car-details') || (document.getElementById('car-details-form') ? document.getElementById('car-details-form').querySelector('button[type="submit"]') : null);
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ کەمێک چاوەڕوانبە... پاشەکەوتکردن</span>';
+      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ چاوەڕوانبە... نوێکردنەوە لە CAR_</span>';
       if (window.lucide) lucide.createIcons();
     }
 
     try {
+      // 1. ئەگەر پێشتر ID دیاری نەکرابوو، پشکنین بکە بزانە وێنە تۆمار کراوە لە تەیبڵەکە
+      if (!id) {
+        const checkRes = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(N_pshknin)}`);
+        const checkData = await checkRes.json();
+        if (checkData.success && checkData.record) {
+          id = checkData.record.id;
+          if (recIdEl) recIdEl.value = id;
+        } else {
+          alert(`⚠️ هیچ تۆمارێکی پێشوو بۆ ئۆتۆمبێلی ژمارە (${carNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.`);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origBtnContent;
+            if (window.lucide) lucide.createIcons();
+          }
+          return;
+        }
+      }
+
+      // 2. ئەگەر تۆمار بوو، فەرمانی UPDATE بدە با زانیارییەکان ئەپدەیت ببنەوە
+      const payload = {
+        id,
+        carNo,
+        bash: bash || null,
+        plet: plet || null,
+        N_pshknin: N_pshknin || null,
+        date_into,
+        driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
+        mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
+        address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
+        chassis: document.getElementById('cd-chassis') ? document.getElementById('cd-chassis').value.trim() : null,
+        color: document.getElementById('cd-color') ? document.getElementById('cd-color').value.trim() : null,
+        gear: document.getElementById('cd-gearType') ? document.getElementById('cd-gearType').value.trim() : null,
+        fuel: document.getElementById('cd-fuelType') ? document.getElementById('cd-fuelType').value.trim() : null,
+        pistons: document.getElementById('cd-pistons') ? document.getElementById('cd-pistons').value.trim() : null,
+        inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
+        price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
+        result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
+        bar_: (function() {
+          const bEl = document.getElementById('cd-barcode');
+          let val = bEl ? bEl.value.trim() : '';
+          if (!/^\d{10}$/.test(val)) {
+            val = generate10DigitBarcode();
+            if (bEl) bEl.value = val;
+          }
+          return val;
+        })(),
+        Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
+        expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
+        lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
+        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند'
+      };
+
       const res = await authFetch('/api/car-records', {
-        method: 'POST',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
 
       if (data.success) {
-        alert('✅ زانیارییەکان بە سەرکەوتوویی پاشەکەوت کران!');
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) نوێکرانەوە (Update) بۆ ئۆتۆمبێلی ژمارە: ${carNo}!`);
         state.lastCarRecord = payload;
-        const cdf = document.getElementById('car-details-form');
-        if (cdf) cdf.reset();
-        state.uploadedImageBase64 = null;
         
-        const previewWrap = document.getElementById('capture-preview-wrap');
-        const openCameraBtn = document.getElementById('open-camera-btn');
-        if (previewWrap) previewWrap.style.display = 'none';
-        if (openCameraBtn) openCameraBtn.style.display = 'flex';
-        
+        // پاراستنی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین تا نەگۆڕدرێن
+        const savedBash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value : '';
+        const savedPlet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value : '';
+        const savedPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value : '';
+
+        // تەنها پاککردنەوەی خانە تایبەتەکانی ئۆتۆمبێل (ژمارە، شاسی، شۆفێر، مۆبایل، بارکۆد، تێبینی...)
+        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes', 'cd-recordId'].forEach(fieldId => {
+          const el = document.getElementById(fieldId);
+          if (el) el.value = '';
+        });
+
+        const statusBadge = document.getElementById('cd-search-status-badge');
+        if (statusBadge) statusBadge.style.display = 'none';
+
+        // دڵنیابوونەوە لە مانەوەی هەڵبژاردنەکانی کۆمبۆبۆکس وەک خۆی
+        if (savedBash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = savedBash;
+        if (savedPlet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = savedPlet;
+        if (savedPshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = savedPshknin;
+
         // Re-initialize default dates
         const cdDateEl = document.getElementById('cd-date_');
         if (cdDateEl) cdDateEl.value = new Date().toISOString().slice(0, 10);
         
         loadCarRecords();
+        
+        // لەکاتی سەرکەوتنی نوێکردنەوە لە CAR_ و دەرچوونی ئۆتۆمبێل، پێشنیاری چاپکردنی پسوولەی دەرچووە بکە
+        const curResult = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
+        if (curResult === 'دەرچووە' || !curResult) {
+          if (confirm('✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ پاشەکەوتکران!\n\nئایا دەتەوێت ئێستا وەرەقەی پشکنین (پسوولەی دەرچووە) چاپ بکەیت؟')) {
+            if (window.printCarDetailsFromForm) window.printCarDetailsFromForm();
+          }
+        } else {
+          alert('✅ زانیارییەکانی ئەم ئۆتۆمبێلە بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە.');
+        }
+
+        if (carNoInput) carNoInput.focus();
       } else {
-        alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + (data.error || 'Unknown error'));
+        alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
       }
     } catch (err) {
       alert('❌ هەڵەی ڕاژەکار یان هێڵ: ' + err.message);
@@ -2256,9 +2518,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // بەستنەوەی دوگمەی گەڕان و ڕووداوەکانی خانەی ژمارەی ئۆتۆمبێل
+  const btnSearchCar = document.getElementById('btn-search-car');
+  if (btnSearchCar) {
+    btnSearchCar.addEventListener('click', () => {
+      const carNoInput = document.getElementById('cd-carNo');
+      if (carNoInput) checkCarImageStatus(carNoInput.value, true);
+    });
+  }
+
+  const cdCarNoInput = document.getElementById('cd-carNo');
+  if (cdCarNoInput) {
+    cdCarNoInput.addEventListener('blur', () => {
+      checkCarImageStatus(cdCarNoInput.value, false);
+    });
+
+    cdCarNoInput.addEventListener('input', debounce(() => {
+      checkCarImageStatus(cdCarNoInput.value, false);
+    }, 450));
+
+
+  }
+
   const btnSaveCarDetails = document.getElementById('btn-save-car-details');
   if (btnSaveCarDetails) {
     btnSaveCarDetails.addEventListener('click', handleCarDetailsSave);
+  }
+  const btnPrintCarDetails = document.getElementById('btn-print-car-details');
+  if (btnPrintCarDetails) {
+    btnPrintCarDetails.addEventListener('click', () => {
+      if (window.printCarDetailsFromForm) window.printCarDetailsFromForm();
+    });
   }
   const carDetailsForm = document.getElementById('car-details-form');
   if (carDetailsForm) {
@@ -2307,362 +2597,675 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  //  🖨️ PROFESSIONAL PRINT REPORT — Car Entry Inspection Report
+  //  🖨️ CAR INSPECTION CERTIFICATE (RDLC EXACT REPLICA)
+  //  Dedicated for Passed Inspection ('دەرچووە') & All CAR_ Data
   // ═══════════════════════════════════════════════════════════════
-  window.__printCarReport = async function(recordId) {
-    // Show loading feedback
-    const btn = event && event.target ? event.target.closest('button') : null;
-    if (btn) { btn.innerHTML = '⏳ Loading...'; btn.disabled = true; }
 
-    try {
-      const res = await fetch(getApiBase() + '/api/car-record?id=' + recordId);
-      if (!res.ok) throw new Error('Record not found');
-      const r = await res.json();
+  function generateCode128Svg(code) {
+    const patterns = [
+      "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213",
+      "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132",
+      "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211",
+      "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+      "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331",
+      "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111",
+      "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214",
+      "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+      "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141",
+      "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141",
+      "114131", "311141", "411131", "211412", "211214", "211232", "2331112"
+    ];
+    const startCode = 104;
+    const stopCode = 106;
+    const values = [startCode];
+    let checksum = startCode;
+    const safeCode = String(code || '0000000000').trim();
+    for (let i = 0; i < safeCode.length; i++) {
+      const val = safeCode.charCodeAt(i) - 32;
+      values.push(val);
+      checksum += val * (i + 1);
+    }
+    values.push(checksum % 103);
+    values.push(stopCode);
+    let patternStr = "";
+    for (const v of values) patternStr += patterns[v] || "";
+    let x = 0;
+    const barWidth = 2;
+    const height = 40;
+    let rects = "";
+    let isBar = true;
+    for (let i = 0; i < patternStr.length; i++) {
+      const width = parseInt(patternStr[i], 10) * barWidth;
+      if (isBar) {
+        rects += `<rect x="${x}" y="0" width="${width}" height="${height}" fill="#000000" />`;
+      }
+      x += width;
+      isBar = !isBar;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x} ${height}" style="width:100%; height:38px; display:block;">${rects}</svg>`;
+  }
 
-      const dateStr = r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB', {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-      }) : '—';
-      const dateShort = r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB') : '—';
-      const printTime = new Date().toLocaleString('en-GB', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      });
+  window.printPassedInspectionCertificate = function(r) {
+    if (!r) return;
+    const logo = (window.CERT_ASSETS && window.CERT_ASSETS.logo) ? window.CERT_ASSETS.logo : '/logocharmoo1.jpg';
+    const watermark = (window.CERT_ASSETS && window.CERT_ASSETS.watermark) ? window.CERT_ASSETS.watermark : '/Screenshot20240821070132.png';
 
-      const photoHtml = r.pic
-        ? `<img src="${r.pic}" style="max-width:100%; max-height:220px; object-fit:contain; border-radius:6px; border:1.5px solid #cbd5e1; display:inline-block;" />`
-        : `<div style="width:100%; height:120px; background:#f1f5f9; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:0.95rem; border:1.5px dashed #cbd5e1;">📷 No photo available</div>`;
+    const barcode = r.bar_ || '0000000000';
+    const autoNo = r.carNo || '';
+    const bash = r.bash || '';
+    const plet = r.plet || '';
+    const carGroup = r.lab_name || r.Car_group || 'تاقیگەی ناوەندی';
+    const carType = r.car_type || ((autoNo ? autoNo + ' ' : '') + bash + ' ' + plet);
 
-      const reportHTML = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+    const driverName = r.driver_name || '—';
+    const gear = r.gear || 'ئۆتۆماتیک';
+    const color = r.color || '—';
+    const chassis = r.chassis || '—';
+    const mobile = r.mobile || '—';
+    const address = r.address || '—';
+    const bb = r.id || '1';
+
+    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const model = r.Model || (r.expire_date ? String(r.expire_date).slice(0, 4) : '—');
+    const fuel = r.fuel || 'بەنزین';
+    const celender = r.pistons || '4';
+    const ff = r.FF || '0';
+    const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (function(){
+      const d = new Date(dateInto);
+      d.setFullYear(d.getFullYear() + 1);
+      return d.toISOString().slice(0, 10);
+    })();
+    const ee = r.price || '30000';
+    const result = r.result || 'دەرچووە';
+    const nPshknin = r.N_pshknin || 'یەکەم';
+    const nNote = r.Nnote || '';
+    const uuser = r.uuser || r.inspector_name || 'Operator';
+    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+    const barcodeSvg = generateCode128Svg(barcode);
+
+    const photoHtml = r.pic
+      ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
+      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#6b7280; font-size:13pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+
+    const certHtml = `<!DOCTYPE html>
+<html lang="ku" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <title>Car Inspection Report — #${r.id}</title>
+  <title>پسوولەی پشکنینی ئوتومبێل - ${autoNo}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-
-    @font-face {
-      font-family: 'NRT Reg';
-      src: local('NRT Reg'), local('NRT-Regular'), local('NRT Regular'), local('NRT');
-      font-weight: 400;
-      font-style: normal;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
     @page {
       size: A4 portrait;
       margin: 8mm 10mm 6mm 10mm;
     }
-
-    html, body {
-      height: 100%;
-      background: #fff;
-      color: #0f172a;
-      font-family: 'NRT Reg', 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #ffffff;
+      color: #000000;
+      font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
+      font-size: 11pt;
+      line-height: 1.25;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
-      font-size: 10pt;
-      line-height: 1.3;
+      direction: rtl;
     }
-
-    /* ─── Single Page Container ─── */
-    .report-page {
-      max-width: 190mm;
+    .cert-container {
+      width: 190mm;
       margin: 0 auto;
-      padding: 0;
-      page-break-inside: avoid;
-      break-inside: avoid;
+      position: relative;
     }
-
-    /* ─── Header ─── */
-    .report-header {
+    
+    /* Header */
+    .cert-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 2.5px solid #4f46e5;
-      padding-bottom: 8px;
-      margin-bottom: 10px;
-    }
-    .header-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      padding-bottom: 6px;
     }
     .header-logo {
-      width: 44px; height: 44px;
-      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      color: #fff; font-weight: 800; font-size: 0.6rem;
-      letter-spacing: 1px; text-transform: uppercase;
-      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
-    }
-    .header-title {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: #0f172a;
-      line-height: 1.1;
-    }
-    .header-subtitle {
-      font-size: 0.8rem;
-      color: #475569;
-      font-weight: 600;
-      margin-top: 2px;
-    }
-    .header-meta {
-      text-align: left;
-      font-size: 0.72rem;
-      color: #64748b;
-    }
-    .header-meta .record-id {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: #4f46e5;
-      letter-spacing: 0.5px;
-    }
-
-    /* ─── Section Titles ─── */
-    .section-title {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: #4f46e5;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin: 8px 0 4px 0;
-      padding-bottom: 3px;
-      border-bottom: 1.5px solid #e0e7ff;
+      width: 42mm;
+      height: 34mm;
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: flex-start;
     }
-
-    /* ─── Compact Data Grid ─── */
-    .data-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 0;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      overflow: hidden;
+    .header-logo img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .header-titles {
+      flex: 1;
+      text-align: center;
+      padding-right: 10px;
+    }
+    .title-blue {
+      font-size: 21pt;
+      font-weight: bold;
+      color: #0000ff;
       margin-bottom: 4px;
     }
-    .data-cell {
-      padding: 6px 10px;
-      border-bottom: 1px solid #f1f5f9;
-      border-right: 1px solid #f1f5f9;
+    .title-tomato {
+      font-size: 14pt;
+      font-weight: bold;
+      color: #ff6347;
+    }
+    .header-divider {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-bottom: 6px;
+    }
+
+    /* Sub Header: Barcode & Attempt Box */
+    .cert-subheader {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .barcode-section {
+      width: 48%;
       display: flex;
       flex-direction: column;
-      gap: 1px;
-      background: #fafafa;
     }
-    .data-cell:last-child {
-      border-right: none;
+    .barcode-box {
+      border: 1px solid #000000;
+      padding: 3px 6px;
+      text-align: center;
+      background: #ffffff;
     }
-    .data-label {
-      font-size: 0.62rem;
-      font-weight: 700;
-      color: #64748b;
-      text-transform: uppercase;
+    .barcode-text {
+      font-size: 13pt;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin-top: 1px;
+      font-family: 'Courier New', monospace;
+    }
+    .barcode-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      color: #000000;
+      margin-top: 3px;
+      padding: 0 2px;
+      font-family: 'Courier New', monospace;
+    }
+
+    .attempt-box {
+      border: 1px solid #000000;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      font-size: 12pt;
+      font-weight: bold;
+      height: 44px;
+      min-width: 42%;
+      background: #ffffff;
+    }
+
+    /* Tables */
+    table.cert-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 6px;
+      border: 1.5px solid #000000;
+    }
+    table.cert-table td, table.cert-table th {
+      border: 1px solid #000000;
+      padding: 4px 6px;
+      vertical-align: middle;
+    }
+    .th-gray {
+      background-color: #d1d5db !important;
+      font-weight: bold;
+      color: #000000;
+      text-align: center;
+      font-size: 11pt;
+    }
+    .td-red-bold {
+      color: #dc2626 !important;
+      font-weight: bold;
+      text-align: center;
+      font-size: 14pt;
+    }
+    .td-red-auto {
+      color: #dc2626 !important;
+      font-weight: bold;
+      font-size: 16pt;
+      letter-spacing: 1px;
+      font-family: 'Courier New', monospace;
+      text-align: center;
+    }
+    .td-value {
+      font-size: 11.5pt;
+      font-weight: bold;
+      text-align: center;
+      color: #000000;
+    }
+    .td-chassis {
+      font-size: 13.5pt;
+      font-weight: bold;
+      text-align: center;
+      color: #000000;
+      font-family: 'Courier New', monospace;
       letter-spacing: 0.5px;
     }
-    .data-value {
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: #0f172a;
+
+    /* Condition Box */
+    .condition-box {
+      border: 1.5px solid #000000;
+      margin-bottom: 8px;
     }
-    .data-value.highlight {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #4f46e5;
+    .condition-row1 {
+      border-bottom: 1px solid #000000;
+      padding: 5px 8px;
+      font-size: 11.5pt;
+      font-weight: bold;
+      text-align: right;
+    }
+    .condition-row2 {
+      padding: 5px 8px;
+      font-size: 11pt;
+      min-height: 28px;
+      text-align: right;
     }
 
-    /* ─── Photo Section (Controlled Max Height for 1-Page Fit) ─── */
-    .photo-section {
-      margin-top: 6px;
-      text-align: center;
+    /* Lower Section */
+    .lower-section {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-top: 4px;
+      margin-bottom: 8px;
+      min-height: 70mm;
     }
-    .photo-caption {
-      font-size: 0.68rem;
-      color: #64748b;
-      margin-top: 3px;
-      font-style: italic;
-    }
-
-    /* ─── Signatures ─── */
-    .report-footer {
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1.5px solid #cbd5e1;
-      page-break-inside: avoid;
-    }
-    .footer-signatures {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 20px;
-      width: 100%;
-    }
-    .sig-box {
-      text-align: center;
-    }
-    .sig-box .sig-line {
-      border-top: 1.5px solid #334155;
-      margin-top: 28px;
-      padding-top: 3px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: #334155;
-    }
-
-    /* ─── Watermark ─── */
-    .watermark {
-      position: fixed;
+    .watermark-bg {
+      position: absolute;
       top: 50%;
       left: 50%;
-      transform: translate(-50%, -50%) rotate(-35deg);
-      font-size: 5.5rem;
-      font-weight: 900;
-      color: rgba(79, 70, 229, 0.035);
-      letter-spacing: 10px;
-      text-transform: uppercase;
+      transform: translate(-50%, -50%);
+      width: 85mm;
+      opacity: 0.14;
       pointer-events: none;
       z-index: 0;
-      white-space: nowrap;
     }
-
-    /* ─── Print Stamp ─── */
-    .print-stamp {
+    .watermark-bg img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .car-image-box {
+      width: 98mm;
+      height: 68mm;
+      border: 1.5px solid #000000;
+      background: #ffffff;
+      padding: 2px;
+      position: relative;
+      z-index: 1;
+    }
+    .manager-box {
+      width: 75mm;
       text-align: center;
-      font-size: 0.62rem;
-      color: #94a3b8;
-      margin-top: 6px;
+      position: relative;
+      z-index: 1;
+      padding-top: 15mm;
+    }
+    .manager-title {
+      font-size: 16pt;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+    .manager-name {
+      font-size: 16pt;
+      font-weight: bold;
     }
 
-    /* ─── Screen-only toolbar ─── */
+    /* Footer */
+    .footer-divider-top {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-top: 6px;
+      margin-bottom: 4px;
+    }
+    .legal-notice {
+      font-size: 7.5pt;
+      color: #00008b;
+      line-height: 1.35;
+      text-align: right;
+      padding: 0 2px;
+    }
+    .footer-divider-bottom {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-top: 4px;
+      margin-bottom: 4px;
+    }
+    .contact-line {
+      font-size: 8pt;
+      text-align: right;
+      direction: rtl;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 2px;
+    }
+
+    /* Screen-only controls */
     @media screen {
+      body {
+        background: #f1f5f9;
+        padding: 20px;
+      }
+      .cert-container {
+        background: #ffffff;
+        padding: 25px 25px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+        border-radius: 4px;
+        margin-top: 50px;
+      }
       .no-print-toolbar {
-        position: fixed; top: 0; left: 0; right: 0; z-index: 999;
-        background: linear-gradient(135deg, #4f46e5, #7c3aed);
-        color: #fff; padding: 10px 20px;
-        display: flex; align-items: center; justify-content: space-between;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        background: #1e293b;
+        color: #ffffff;
+        padding: 10px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 9999;
       }
       .no-print-toolbar button {
-        background: #fff; color: #4f46e5; border: none;
-        padding: 8px 22px; border-radius: 6px; font-weight: 700;
-        font-size: 0.92rem; cursor: pointer; transition: all 0.2s;
+        padding: 8px 18px;
+        font-weight: bold;
+        cursor: pointer;
+        border-radius: 6px;
+        border: none;
       }
-      .no-print-toolbar button:hover { transform: scale(1.04); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
-      .report-page { margin-top: 60px; padding: 15px; }
+      .btn-print {
+        background: #2563eb;
+        color: #ffffff;
+      }
+      .btn-close {
+        background: #475569;
+        color: #ffffff;
+      }
     }
-
     @media print {
-      .no-print-toolbar { display: none !important; }
-      .report-page { margin-top: 0; }
-      html, body {
-        height: 100%;
-        overflow: hidden;
+      .no-print-toolbar {
+        display: none !important;
+      }
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .cert-container {
+        width: 100%;
+        margin: 0;
+        padding: 0;
       }
     }
   </style>
 </head>
 <body>
-  <div class="watermark">TAQEGA</div>
-
   <div class="no-print-toolbar">
-    <div style="font-size:1rem; font-weight:700;">🖨️ ڕاپۆرتی پشکنینی ئۆتۆمبێل — Record #${r.id} (A4 One Page)</div>
+    <div style="font-size:12pt; font-weight:bold;">🖨️ پسوولەی پشکنینی ئوتومبێل (دەرچووە) — ژمارە: ${autoNo}</div>
     <div style="display:flex; gap:10px;">
-      <button onclick="window.print()">🖨️ Print Now (چاپکردن)</button>
-      <button onclick="window.close()" style="background:rgba(255,255,255,0.15); color:#fff;">✕ Close</button>
+      <button class="btn-print" onclick="window.print()">🖨️ ئێستا چاپ بکە (Print)</button>
+      <button class="btn-close" onclick="window.close()">✕ داخستن</button>
     </div>
   </div>
 
-  <div class="report-page">
-    <!-- ═══ HEADER ═══ -->
-    <div class="report-header">
-      <div class="header-brand">
-        <div class="header-logo">🚗<br>SYS</div>
-        <div>
-          <div class="header-title">Vehicle Inspection Report</div>
-          <div class="header-subtitle">ڕاپۆرتی پشکنینی ئۆتۆمبێل — تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل</div>
+  <div class="cert-container">
+    <!-- Header -->
+    <div class="cert-header">
+      <div class="header-logo">
+        <img src="${logo}" alt="Logo" />
+      </div>
+      <div class="header-titles">
+        <div class="title-blue">کۆمپانیاى چه‌رمۆی چه‌مچه‌ماڵ</div>
+        <div class="title-tomato">بۆ خزمه‌تگوزاری و پشكنینی ئوتومبێل / بازرگانی گشتی / سنوردار</div>
+      </div>
+    </div>
+
+    <div class="header-divider"></div>
+
+    <!-- Subheader: Barcode & Inspection Attempt -->
+    <div class="cert-subheader">
+      <div class="barcode-section">
+        <div class="barcode-box">
+          <div class="barcode-svg">
+            ${barcodeSvg}
+          </div>
+          <div class="barcode-text">*${barcode}*</div>
+        </div>
+        <div class="barcode-meta">
+          <span>${dateInto}</span>
+          <span>${nowStr}</span>
+          <span>${uuser}</span>
         </div>
       </div>
-      <div class="header-meta">
-        <div class="record-id">#${r.id}</div>
-        <div>📅 ${dateStr}</div>
-        <div>🖨️ ${printTime}</div>
+
+      <div class="attempt-box">
+        <span>هەوڵى پشکنین</span>
+        <span>:</span>
+        <span style="color:#0284c7;">${nPshknin}</span>
+        <span>:</span>
+        <span style="color:#16a34a;">${result}</span>
       </div>
     </div>
 
-    <!-- ═══ VEHICLE & INSPECTION DATA (1-Row Clean Grid) ═══ -->
-    <div class="section-title">🚗 Vehicle & Inspection Details — زانیاری ئۆتۆمبێل و پشکنین</div>
-    <div class="data-grid">
-      <div class="data-cell">
-        <span class="data-label">Car No / ژمارە</span>
-        <span class="data-value highlight">${escapeHtml(r.carNo || '—')}</span>
+    <!-- Table 1: Vehicle Banner -->
+    <table class="cert-table">
+      <tr>
+        <th class="th-gray" style="width: 16%;">ژمارەى ئوتومبێل</th>
+        <td class="td-red-auto" style="width: 18%;">${autoNo}</td>
+        <td class="td-red-bold" style="width: 15%;">${bash}</td>
+        <td class="td-red-bold" style="width: 16%;">${plet}</td>
+        <th class="th-gray" style="width: 16%;">گرووپی ئوتومبێل</th>
+        <td class="td-value" style="width: 19%;">${carGroup}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">جۆرى ئوتومبێل</th>
+        <td colspan="5" class="td-value" style="font-size:12pt; text-align:right; padding-right:12px;">${carType}</td>
+      </tr>
+    </table>
+
+    <!-- Table 2: 2-Column Specifications Grid -->
+    <table class="cert-table">
+      <tr>
+        <!-- Left Column -->
+        <th class="th-gray" style="width: 18%;">بەروارى پشکنین</th>
+        <td class="td-value" style="width: 32%;">${dateInto}</td>
+        <!-- Right Column -->
+        <th class="th-gray" style="width: 18%;">ناوى شۆفێر</th>
+        <td class="td-value" style="width: 32%;">${driverName}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">مۆدێلى ئوتومبێل</th>
+        <td class="td-value">${model}</td>
+        <th class="th-gray">گێڕى ئوتومبێل</th>
+        <td class="td-value">${gear}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">جۆرى سوتەمەنى</th>
+        <td class="td-value">${fuel}</td>
+        <th class="th-gray">ڕەنگی ئوتومبێل</th>
+        <td class="td-value">${color}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">ژمارەى سلندەر</th>
+        <td class="td-value">${celender}</td>
+        <th class="th-gray">ژمارەى شاسی</th>
+        <td class="td-chassis">${chassis}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">کیلۆمەترى ئێستای</th>
+        <td class="td-value">${ff}</td>
+        <th class="th-gray">ژمارەى مۆبایل</th>
+        <td class="td-value">${mobile}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">بەکاردێت تا بەروارى</th>
+        <td class="td-value" style="color:#b91c1c;">${dateEx}</td>
+        <th class="th-gray">ناونیشان</th>
+        <td class="td-value">${address}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">نرخى پشکنین</th>
+        <td class="td-value">${ee}</td>
+        <th class="th-gray">ژمارەى قورسی پشکنین</th>
+        <td class="td-value">${bb}</td>
+      </tr>
+    </table>
+
+    <!-- Condition / Legal Validity Box -->
+    <div class="condition-box">
+      <div class="condition-row1">
+        مەرجەکانى توند و تۆڵی تەواوە ، ئەم پشکنینە کارى پێدەکرێت بۆ ماوەى یەک ساڵ لە بەروارى دەرچوونیەوە
       </div>
-      <div class="data-cell">
-        <span class="data-label">(پارێزگا یان شوێن)</span>
-        <span class="data-value highlight">${escapeHtml(r.plet || '—')}</span>
-      </div>
-      <div class="data-cell">
-        <span class="data-label">(بەشی ئۆتۆمبێل)</span>
-        <span class="data-value">${escapeHtml(r.bash || '—')}</span>
-      </div>
-      <div class="data-cell">
-        <span class="data-label">Date / بەروار</span>
-        <span class="data-value">${dateShort}</span>
+      <div class="condition-row2">
+        ${nNote ? '<strong>تێبینی:</strong> ' + nNote : ''}
       </div>
     </div>
 
-    <div class="data-grid" style="grid-template-columns: 1fr 1fr;">
-      <div class="data-cell">
-        <span class="data-label">(پشکنینی)</span>
-        <span class="data-value">${escapeHtml(r.N_pshknin || '—')}</span>
+    <!-- Lower Section: Vehicle Image + Watermark + Manager Signature -->
+    <div class="lower-section">
+      <div class="watermark-bg">
+        <img src="${watermark}" alt="Watermark" />
       </div>
-      <div class="data-cell">
-        <span class="data-label">Recorded By / تۆمارکەر</span>
-        <span class="data-value">${escapeHtml(r.uuser || '—')}</span>
+
+      <div class="car-image-box">
+        ${photoHtml}
       </div>
-    </div>
 
-    <!-- ═══ VEHICLE PHOTO ═══ -->
-    <div class="section-title">📸 Vehicle Photo — وێنەی ئۆتۆمبێل (GPS Stamped)</div>
-    <div class="photo-section">
-      ${photoHtml}
-      <div class="photo-caption">Captured with GPS geolocation & timestamp watermark</div>
-    </div>
-
-    <!-- ═══ SIGNATURES ═══ -->
-    <div class="report-footer">
-      <div class="footer-signatures">
-        <div class="sig-box">
-          <div class="sig-line">Inspector Signature<br>واژووی پشکنەر</div>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line">Operator Signature<br>واژووی تۆمارکەر</div>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line">Manager Approval<br>پەسەندکردنی بەڕێوەبەر</div>
-        </div>
+      <div class="manager-box">
+        <div class="manager-title">بەڕێوەبەر</div>
+        <div class="manager-name">هێمن هۆشیار كریم</div>
       </div>
     </div>
 
-    <div class="print-stamp" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; font-size:0.75rem; color:#64748b; border-top:1px dashed #cbd5e1; padding-top:0.6rem; margin-top:1rem;">
-      <div>Car Records System — Taqega Database — Page 1 of 1 — ${printTime}</div>
-      <div style="direction:rtl; font-weight:600;">دیزاین و پەرەپێدان: نەژاد قادر محمد — هاتووچۆی سلێمانی</div>
+    <!-- Footer -->
+    <div class="footer-divider-top"></div>
+    <div class="legal-notice">
+      تێینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+    </div>
+    <div class="footer-divider-bottom"></div>
+    <div class="contact-line">
+      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
     </div>
   </div>
 </body>
 </html>`;
 
-      const printWindow = window.open('', '_blank', 'width=900,height=700');
-      printWindow.document.write(reportHTML);
-      printWindow.document.close();
+    const printWin = window.open('', '_blank', 'width=1000,height=900');
+    if (!printWin) {
+      alert('⚠️ وێبگەڕەکەت ڕێگری لە کردنەوەی پەنجەرەی چاپ گرتووە (Pop-up Blocked). تکایە ڕێگە بدە.');
+      return;
+    }
+    printWin.document.open();
+    printWin.document.write(certHtml);
+    printWin.document.close();
+    printWin.focus();
+  };
 
+  window.printCarDetailsFromForm = async function() {
+    const carNoInput = document.getElementById('cd-carNo');
+    const carNo = carNoInput ? String(carNoInput.value).trim().toUpperCase() : '';
+    if (!carNo) {
+      alert('⚠️ تکایە سەرەتا ژمارەی ئۆتۆمبێل بنووسە یان هەڵیبژێرە!');
+      if (carNoInput) carNoInput.focus();
+      return;
+    }
+
+    const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+    const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
+    const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+    const result = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
+    const recId = document.getElementById('cd-recordId') ? document.getElementById('cd-recordId').value.trim() : '';
+
+    if (result && result !== 'دەرچووە') {
+      const proceed = confirm(`⚠️ ئاگاداری: ئەنجامی ئەم پشکنینە بریتییە لە (${result}).\nئەم وەرەقەیە تایبەتە بە ئۆتۆمبێلە (دەرچووەکان).\n\nئایا دەتەوێت هەر بەم شێوازە پسوولەکە چاپ بکەیت؟`);
+      if (!proceed) return;
+    }
+
+    const btn = document.getElementById('btn-print-car-details');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳ چاوەڕوانبە... هێنانی داتا</span>';
+    }
+
+    try {
+      let recordUrl = `${getApiBase()}/api/car-record?`;
+      if (recId) {
+        recordUrl += `id=${encodeURIComponent(recId)}`;
+      } else {
+        recordUrl += `carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(N_pshknin)}`;
+      }
+
+      const res = await fetch(recordUrl);
+      let record = {};
+      if (res.ok) {
+        record = await res.json();
+      }
+
+      record.carNo = carNo || record.carNo;
+      record.bash = bash || record.bash;
+      record.plet = plet || record.plet;
+      record.N_pshknin = N_pshknin || record.N_pshknin;
+      record.driver_name = (document.getElementById('cd-driverName') && document.getElementById('cd-driverName').value.trim()) || record.driver_name;
+      record.mobile = (document.getElementById('cd-mobile') && document.getElementById('cd-mobile').value.trim()) || record.mobile;
+      record.address = (document.getElementById('cd-address') && document.getElementById('cd-address').value.trim()) || record.address;
+      record.chassis = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.chassis;
+      record.color = (document.getElementById('cd-color') && document.getElementById('cd-color').value.trim()) || record.color;
+      record.gear = (document.getElementById('cd-gearType') && document.getElementById('cd-gearType').value.trim()) || record.gear;
+      record.fuel = (document.getElementById('cd-fuelType') && document.getElementById('cd-fuelType').value.trim()) || record.fuel;
+      record.pistons = (document.getElementById('cd-pistons') && document.getElementById('cd-pistons').value.trim()) || record.pistons;
+      record.price = (document.getElementById('cd-inspectionPrice') && document.getElementById('cd-inspectionPrice').value.trim()) || record.price;
+      record.result = result || record.result || 'دەرچووە';
+      record.bar_ = (document.getElementById('cd-barcode') && document.getElementById('cd-barcode').value.trim()) || record.bar_;
+      record.Nnote = (document.getElementById('cd-notes') && document.getElementById('cd-notes').value.trim()) || record.Nnote;
+      record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
+      record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
+      record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
+      record.uuser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || record.uuser || state.currentUser || 'Operator';
+
+      window.printPassedInspectionCertificate(record);
     } catch (err) {
-      alert('Error loading record for print: ' + err.message);
+      alert('❌ هەڵە لە ئامادەکردنی پرنت: ' + err.message);
     } finally {
-      if (btn) { btn.innerHTML = '🖨️ <span>Print</span>'; btn.disabled = false; }
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  };
+
+  window.__printCarReport = async function(recordId) {
+    const btn = event && event.target ? event.target.closest('button') : null;
+    if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
+
+    try {
+      const res = await fetch(getApiBase() + '/api/car-record?id=' + recordId);
+      if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
+      const r = await res.json();
+
+      window.printPassedInspectionCertificate(r);
+    } catch (err) {
+      alert('❌ هەڵە لە بارکردنی تۆمار بۆ چاپ: ' + err.message);
+    } finally {
+      if (btn) { btn.innerHTML = '🖨️ <span>چاپ</span>'; btn.disabled = false; }
     }
   };
 
@@ -2756,21 +3359,99 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dfCccMenu) return;
     const nQ = normalizeKurdish(filterText);
   const pletList = [
-    "هەولێر", "سلێمانى", "سلێمانی", "دهۆک", "هەڵەبجە", "کرکوک", "کەرکوک", "کاتى هەولێر", "کاتی هەولێر",
-    "کاتى سلێمانى", "کاتی سلێمانی", "کاتى دهۆک", "کاتی دهۆک", "کاتى هەڵەبجە", "کاتی هەڵەبجە", "نینوى", "نەینەوا",
-    "الاردن تصدیر", "الانبار", "البصرة", "القادسية", "القادسیة", "النجف", "انبار", "بابل", "بازگانی و پیشەسازی",
-    "بازرگانی و پیشەسازی", "بصرة", "بغداد", "بێ ژمارە", "بێ سەرەتا", "بەرگری شارستانی", "بەرگری و شارستانی گەرمیان",
-    "بەرگری و فریاکەوتن", "پۆلیسی دارستان", "تەندروستی", "پەروەردە", "پۆلیس", "پۆلیسی نەوت گاز", "پۆلیسی نەوت و گاز",
-    "خوێندنی باڵا", "داد", "دارایی", "دەزگای مین", "ديالى", "دیالى", "دیالى فحص مؤقت", "ژمارەى بیانی", "ژمارەی بیانی",
-    "ڕۆشنبیری", "ڕێکخراوەکان", "ڕەگەزنامە", "زیقار", "شارەوانى و گەشت و گوزار", "شارەوانی و گەشتوگوزار", "صلاح الدین",
-    "فحص مؤقت  مثنى", "فحص موقت البصرة", "فحص موقت النجف", "فحص موقت ديالى", "فحص موقت دیالى", "فحص موقت كركوك",
-    "فحص موقت کرکوک", "فحص موقت نينوى", "فحص موقت نینوى", "فحص مؤقت الانبار", "فحص مؤقت انبار", "فحص مؤقت بابل",
-    "فحص مؤقت بغداد", "فحص مؤقت زیقار", "فحص مؤقت صلاح الدین", "فحص مؤقت قادسیة", "فحص مؤقت کربلاء",
-    "فحص مؤقت میسان", "فحص مؤقت نینوى", "فحص مؤقت واسط", "کارەبا", "کربلاء", "کەربەلا", "کشتوکاڵ",
-    "کشتوکاڵ و سەرچاوەکانى ئاو", "کشتوکاڵ و سەرچاوەکانی ئاو", "گواستنەوە و گەیاندن", "مثنى", "میسان", "ناوخؤ", "ناوخۆ",
-    "هاتووچۆ", "واست", "واسط", "وەزارەتی پێشمەرگە", "ئاوەدان کردنەوە", "ئاوەدانکردنەوە", "ئەوروپی", "تصدیر الامارات",
-    "مافی مرۆڤ", "وەزیران", "پلان دانان", "دەستەی ژینگە", "ئاکرێ", "ئامێدی", "بەردەڕەش", "دەربەندیخان", "ڕانیە", "زاخۆ",
-    "شەقڵاوە", "شەنگال", "کەلار", "کۆیە", "قەڵادزێ", "مەخمور"
+    "الاردن تصدیر",
+    "الانبار",
+    "البصرة",
+    "القادسية",
+    "النجف",
+    "انبار",
+    "بابل",
+    "بازگانی و پیشەسازی",
+    "بصرة",
+    "بغداد",
+    "بێ ژمارە",
+    "بێ سەرەتا",
+    "بەرگری شارستانی",
+    "بەرگری و شارستانی گەرمیان",
+    "بەرگری و فریاکەوتن",
+    "پۆلیسی دارستان",
+    "تەندروستی",
+    "پەروەردە",
+    "پۆلیس",
+    "پۆلیسی نەوت گاز",
+    "خوێندنی باڵا",
+    "داد",
+    "دارایی",
+    "دەزگای مین",
+    "دهۆک",
+    "ديالى",
+    "دیالى فحص مؤقت",
+    "ژمارەى بیانی",
+    "ڕۆشنبیری",
+    "ڕێکخراوەکان",
+    "ڕەگەزنامە",
+    "زیقار",
+    "سلێمانى",
+    "شارەوانى و گەشت و گوزار",
+    "صلاح الدین",
+    "فحص مؤقت  مثنى",
+    "فحص موقت البصرة",
+    "فحص موقت النجف",
+    "فحص موقت ديالى",
+    "فحص موقت كركوك",
+    "فحص موقت نينوى",
+    "فحص مؤقت الانبار",
+    "فحص مؤقت انبار",
+    "فحص مؤقت بابل",
+    "فحص مؤقت بغداد",
+    "فحص مؤقت زیقار",
+    "فحص مؤقت صلاح الدین",
+    "فحص مؤقت قادسیة",
+    "فحص مؤقت کربلاء",
+    "فحص مؤقت میسان",
+    "فحص مؤقت نینوى",
+    "فحص مؤقت واسط",
+    "كارەبا",
+    "كربلاء",
+    "كاتی دهۆک",
+    "كاتی سلێمانى",
+    "كاتی هەولێر",
+    "كرکوک",
+    "کشتوکاڵ",
+    "كشتوکاڵ و سەرچاوەکانى ئاو",
+    "گواستنەوە و گەیاندن",
+    "مثنى",
+    "میسان",
+    "ناوخؤ",
+    "نینوى",
+    "هاتووچۆ",
+    "هەڵەبجە",
+    "ههولێر",
+    "واست",
+    "وەزارەتی پێشمەرگە",
+    "ئاوەدان کردنەوە",
+    "ئەوروپی",
+    "کاتى هەڵەبجە",
+    "بازرگانی و پیشەسازی",
+    "پۆلیسی نەوت و گاز",
+    "ناوخۆ",
+    "تصدیر الامارات",
+    "مافی مرۆڤ",
+    "وەزیران",
+    "پلان دانان",
+    "دەستەی ژینگە",
+    "ئاکرێ",
+    "ئامێدی",
+    "بەردەڕەش",
+    "دەربەندیخان",
+    "ڕانیە",
+    "زاخۆ",
+    "شەقڵاوە",
+    "شەنگال",
+    "کەلار",
+    "کۆیە",
+    "قەڵادزێ",
+    "مەخمور"
   ];
 
     const filtered = filterText
@@ -3480,7 +4161,7 @@ document.addEventListener('DOMContentLoaded', () => {
           try {
             const testRes = await fetch(getApiBase() + '/api/setup-status?t=' + Date.now());
             if (testRes.ok) {
-              window.location.reload();
+              window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
               return;
             }
           } catch(e) {}
@@ -3488,7 +4169,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (reloadAttempts < 25) {
             setTimeout(checkAndReload, 800);
           } else {
-            window.location.reload();
+            window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
           }
         };
         setTimeout(checkAndReload, 2500);

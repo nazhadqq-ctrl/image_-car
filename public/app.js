@@ -2492,6 +2492,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cdDateEl) cdDateEl.value = new Date().toISOString().slice(0, 10);
         
         loadCarRecords();
+        
+        // لەکاتی سەرکەوتنی نوێکردنەوە لە CAR_ و دەرچوونی ئۆتۆمبێل، پێشنیاری چاپکردنی پسوولەی دەرچووە بکە
+        const curResult = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
+        if (curResult === 'دەرچووە' || !curResult) {
+          if (confirm('✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ پاشەکەوتکران!\n\nئایا دەتەوێت ئێستا وەرەقەی پشکنین (پسوولەی دەرچووە) چاپ بکەیت؟')) {
+            if (window.printCarDetailsFromForm) window.printCarDetailsFromForm();
+          }
+        } else {
+          alert('✅ زانیارییەکانی ئەم ئۆتۆمبێلە بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە.');
+        }
+
         if (carNoInput) carNoInput.focus();
       } else {
         alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
@@ -2532,6 +2543,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnSaveCarDetails = document.getElementById('btn-save-car-details');
   if (btnSaveCarDetails) {
     btnSaveCarDetails.addEventListener('click', handleCarDetailsSave);
+  }
+  const btnPrintCarDetails = document.getElementById('btn-print-car-details');
+  if (btnPrintCarDetails) {
+    btnPrintCarDetails.addEventListener('click', () => {
+      if (window.printCarDetailsFromForm) window.printCarDetailsFromForm();
+    });
   }
   const carDetailsForm = document.getElementById('car-details-form');
   if (carDetailsForm) {
@@ -2580,362 +2597,675 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  //  🖨️ PROFESSIONAL PRINT REPORT — Car Entry Inspection Report
+  //  🖨️ CAR INSPECTION CERTIFICATE (RDLC EXACT REPLICA)
+  //  Dedicated for Passed Inspection ('دەرچووە') & All CAR_ Data
   // ═══════════════════════════════════════════════════════════════
-  window.__printCarReport = async function(recordId) {
-    // Show loading feedback
-    const btn = event && event.target ? event.target.closest('button') : null;
-    if (btn) { btn.innerHTML = '⏳ Loading...'; btn.disabled = true; }
 
-    try {
-      const res = await fetch(getApiBase() + '/api/car-record?id=' + recordId);
-      if (!res.ok) throw new Error('Record not found');
-      const r = await res.json();
+  function generateCode128Svg(code) {
+    const patterns = [
+      "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213",
+      "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132",
+      "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211",
+      "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+      "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331",
+      "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111",
+      "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214",
+      "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+      "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141",
+      "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141",
+      "114131", "311141", "411131", "211412", "211214", "211232", "2331112"
+    ];
+    const startCode = 104;
+    const stopCode = 106;
+    const values = [startCode];
+    let checksum = startCode;
+    const safeCode = String(code || '0000000000').trim();
+    for (let i = 0; i < safeCode.length; i++) {
+      const val = safeCode.charCodeAt(i) - 32;
+      values.push(val);
+      checksum += val * (i + 1);
+    }
+    values.push(checksum % 103);
+    values.push(stopCode);
+    let patternStr = "";
+    for (const v of values) patternStr += patterns[v] || "";
+    let x = 0;
+    const barWidth = 2;
+    const height = 40;
+    let rects = "";
+    let isBar = true;
+    for (let i = 0; i < patternStr.length; i++) {
+      const width = parseInt(patternStr[i], 10) * barWidth;
+      if (isBar) {
+        rects += `<rect x="${x}" y="0" width="${width}" height="${height}" fill="#000000" />`;
+      }
+      x += width;
+      isBar = !isBar;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x} ${height}" style="width:100%; height:38px; display:block;">${rects}</svg>`;
+  }
 
-      const dateStr = r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB', {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-      }) : '—';
-      const dateShort = r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB') : '—';
-      const printTime = new Date().toLocaleString('en-GB', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      });
+  window.printPassedInspectionCertificate = function(r) {
+    if (!r) return;
+    const logo = (window.CERT_ASSETS && window.CERT_ASSETS.logo) ? window.CERT_ASSETS.logo : '/logocharmoo1.jpg';
+    const watermark = (window.CERT_ASSETS && window.CERT_ASSETS.watermark) ? window.CERT_ASSETS.watermark : '/Screenshot20240821070132.png';
 
-      const photoHtml = r.pic
-        ? `<img src="${r.pic}" style="max-width:100%; max-height:220px; object-fit:contain; border-radius:6px; border:1.5px solid #cbd5e1; display:inline-block;" />`
-        : `<div style="width:100%; height:120px; background:#f1f5f9; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:0.95rem; border:1.5px dashed #cbd5e1;">📷 No photo available</div>`;
+    const barcode = r.bar_ || '0000000000';
+    const autoNo = r.carNo || '';
+    const bash = r.bash || '';
+    const plet = r.plet || '';
+    const carGroup = r.lab_name || r.Car_group || 'تاقیگەی ناوەندی';
+    const carType = r.car_type || ((autoNo ? autoNo + ' ' : '') + bash + ' ' + plet);
 
-      const reportHTML = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+    const driverName = r.driver_name || '—';
+    const gear = r.gear || 'ئۆتۆماتیک';
+    const color = r.color || '—';
+    const chassis = r.chassis || '—';
+    const mobile = r.mobile || '—';
+    const address = r.address || '—';
+    const bb = r.id || '1';
+
+    const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const model = r.Model || (r.expire_date ? String(r.expire_date).slice(0, 4) : '—');
+    const fuel = r.fuel || 'بەنزین';
+    const celender = r.pistons || '4';
+    const ff = r.FF || '0';
+    const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (function(){
+      const d = new Date(dateInto);
+      d.setFullYear(d.getFullYear() + 1);
+      return d.toISOString().slice(0, 10);
+    })();
+    const ee = r.price || '30000';
+    const result = r.result || 'دەرچووە';
+    const nPshknin = r.N_pshknin || 'یەکەم';
+    const nNote = r.Nnote || '';
+    const uuser = r.uuser || r.inspector_name || 'Operator';
+    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+    const barcodeSvg = generateCode128Svg(barcode);
+
+    const photoHtml = r.pic
+      ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
+      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#6b7280; font-size:13pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+
+    const certHtml = `<!DOCTYPE html>
+<html lang="ku" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <title>Car Inspection Report — #${r.id}</title>
+  <title>پسوولەی پشکنینی ئوتومبێل - ${autoNo}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-
-    @font-face {
-      font-family: 'NRT Reg';
-      src: local('NRT Reg'), local('NRT-Regular'), local('NRT Regular'), local('NRT');
-      font-weight: 400;
-      font-style: normal;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
     @page {
       size: A4 portrait;
       margin: 8mm 10mm 6mm 10mm;
     }
-
-    html, body {
-      height: 100%;
-      background: #fff;
-      color: #0f172a;
-      font-family: 'NRT Reg', 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #ffffff;
+      color: #000000;
+      font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
+      font-size: 11pt;
+      line-height: 1.25;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
-      font-size: 10pt;
-      line-height: 1.3;
+      direction: rtl;
     }
-
-    /* ─── Single Page Container ─── */
-    .report-page {
-      max-width: 190mm;
+    .cert-container {
+      width: 190mm;
       margin: 0 auto;
-      padding: 0;
-      page-break-inside: avoid;
-      break-inside: avoid;
+      position: relative;
     }
-
-    /* ─── Header ─── */
-    .report-header {
+    
+    /* Header */
+    .cert-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 2.5px solid #4f46e5;
-      padding-bottom: 8px;
-      margin-bottom: 10px;
-    }
-    .header-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      padding-bottom: 6px;
     }
     .header-logo {
-      width: 44px; height: 44px;
-      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      color: #fff; font-weight: 800; font-size: 0.6rem;
-      letter-spacing: 1px; text-transform: uppercase;
-      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
-    }
-    .header-title {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: #0f172a;
-      line-height: 1.1;
-    }
-    .header-subtitle {
-      font-size: 0.8rem;
-      color: #475569;
-      font-weight: 600;
-      margin-top: 2px;
-    }
-    .header-meta {
-      text-align: left;
-      font-size: 0.72rem;
-      color: #64748b;
-    }
-    .header-meta .record-id {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: #4f46e5;
-      letter-spacing: 0.5px;
-    }
-
-    /* ─── Section Titles ─── */
-    .section-title {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: #4f46e5;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin: 8px 0 4px 0;
-      padding-bottom: 3px;
-      border-bottom: 1.5px solid #e0e7ff;
+      width: 42mm;
+      height: 34mm;
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: flex-start;
     }
-
-    /* ─── Compact Data Grid ─── */
-    .data-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 0;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      overflow: hidden;
+    .header-logo img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .header-titles {
+      flex: 1;
+      text-align: center;
+      padding-right: 10px;
+    }
+    .title-blue {
+      font-size: 21pt;
+      font-weight: bold;
+      color: #0000ff;
       margin-bottom: 4px;
     }
-    .data-cell {
-      padding: 6px 10px;
-      border-bottom: 1px solid #f1f5f9;
-      border-right: 1px solid #f1f5f9;
+    .title-tomato {
+      font-size: 14pt;
+      font-weight: bold;
+      color: #ff6347;
+    }
+    .header-divider {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-bottom: 6px;
+    }
+
+    /* Sub Header: Barcode & Attempt Box */
+    .cert-subheader {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .barcode-section {
+      width: 48%;
       display: flex;
       flex-direction: column;
-      gap: 1px;
-      background: #fafafa;
     }
-    .data-cell:last-child {
-      border-right: none;
+    .barcode-box {
+      border: 1px solid #000000;
+      padding: 3px 6px;
+      text-align: center;
+      background: #ffffff;
     }
-    .data-label {
-      font-size: 0.62rem;
-      font-weight: 700;
-      color: #64748b;
-      text-transform: uppercase;
+    .barcode-text {
+      font-size: 13pt;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin-top: 1px;
+      font-family: 'Courier New', monospace;
+    }
+    .barcode-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      color: #000000;
+      margin-top: 3px;
+      padding: 0 2px;
+      font-family: 'Courier New', monospace;
+    }
+
+    .attempt-box {
+      border: 1px solid #000000;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      font-size: 12pt;
+      font-weight: bold;
+      height: 44px;
+      min-width: 42%;
+      background: #ffffff;
+    }
+
+    /* Tables */
+    table.cert-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 6px;
+      border: 1.5px solid #000000;
+    }
+    table.cert-table td, table.cert-table th {
+      border: 1px solid #000000;
+      padding: 4px 6px;
+      vertical-align: middle;
+    }
+    .th-gray {
+      background-color: #d1d5db !important;
+      font-weight: bold;
+      color: #000000;
+      text-align: center;
+      font-size: 11pt;
+    }
+    .td-red-bold {
+      color: #dc2626 !important;
+      font-weight: bold;
+      text-align: center;
+      font-size: 14pt;
+    }
+    .td-red-auto {
+      color: #dc2626 !important;
+      font-weight: bold;
+      font-size: 16pt;
+      letter-spacing: 1px;
+      font-family: 'Courier New', monospace;
+      text-align: center;
+    }
+    .td-value {
+      font-size: 11.5pt;
+      font-weight: bold;
+      text-align: center;
+      color: #000000;
+    }
+    .td-chassis {
+      font-size: 13.5pt;
+      font-weight: bold;
+      text-align: center;
+      color: #000000;
+      font-family: 'Courier New', monospace;
       letter-spacing: 0.5px;
     }
-    .data-value {
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: #0f172a;
+
+    /* Condition Box */
+    .condition-box {
+      border: 1.5px solid #000000;
+      margin-bottom: 8px;
     }
-    .data-value.highlight {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #4f46e5;
+    .condition-row1 {
+      border-bottom: 1px solid #000000;
+      padding: 5px 8px;
+      font-size: 11.5pt;
+      font-weight: bold;
+      text-align: right;
+    }
+    .condition-row2 {
+      padding: 5px 8px;
+      font-size: 11pt;
+      min-height: 28px;
+      text-align: right;
     }
 
-    /* ─── Photo Section (Controlled Max Height for 1-Page Fit) ─── */
-    .photo-section {
-      margin-top: 6px;
-      text-align: center;
+    /* Lower Section */
+    .lower-section {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-top: 4px;
+      margin-bottom: 8px;
+      min-height: 70mm;
     }
-    .photo-caption {
-      font-size: 0.68rem;
-      color: #64748b;
-      margin-top: 3px;
-      font-style: italic;
-    }
-
-    /* ─── Signatures ─── */
-    .report-footer {
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1.5px solid #cbd5e1;
-      page-break-inside: avoid;
-    }
-    .footer-signatures {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 20px;
-      width: 100%;
-    }
-    .sig-box {
-      text-align: center;
-    }
-    .sig-box .sig-line {
-      border-top: 1.5px solid #334155;
-      margin-top: 28px;
-      padding-top: 3px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: #334155;
-    }
-
-    /* ─── Watermark ─── */
-    .watermark {
-      position: fixed;
+    .watermark-bg {
+      position: absolute;
       top: 50%;
       left: 50%;
-      transform: translate(-50%, -50%) rotate(-35deg);
-      font-size: 5.5rem;
-      font-weight: 900;
-      color: rgba(79, 70, 229, 0.035);
-      letter-spacing: 10px;
-      text-transform: uppercase;
+      transform: translate(-50%, -50%);
+      width: 85mm;
+      opacity: 0.14;
       pointer-events: none;
       z-index: 0;
-      white-space: nowrap;
     }
-
-    /* ─── Print Stamp ─── */
-    .print-stamp {
+    .watermark-bg img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .car-image-box {
+      width: 98mm;
+      height: 68mm;
+      border: 1.5px solid #000000;
+      background: #ffffff;
+      padding: 2px;
+      position: relative;
+      z-index: 1;
+    }
+    .manager-box {
+      width: 75mm;
       text-align: center;
-      font-size: 0.62rem;
-      color: #94a3b8;
-      margin-top: 6px;
+      position: relative;
+      z-index: 1;
+      padding-top: 15mm;
+    }
+    .manager-title {
+      font-size: 16pt;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+    .manager-name {
+      font-size: 16pt;
+      font-weight: bold;
     }
 
-    /* ─── Screen-only toolbar ─── */
+    /* Footer */
+    .footer-divider-top {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-top: 6px;
+      margin-bottom: 4px;
+    }
+    .legal-notice {
+      font-size: 7.5pt;
+      color: #00008b;
+      line-height: 1.35;
+      text-align: right;
+      padding: 0 2px;
+    }
+    .footer-divider-bottom {
+      width: 100%;
+      height: 1.5px;
+      background: #000000;
+      margin-top: 4px;
+      margin-bottom: 4px;
+    }
+    .contact-line {
+      font-size: 8pt;
+      text-align: right;
+      direction: rtl;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 2px;
+    }
+
+    /* Screen-only controls */
     @media screen {
+      body {
+        background: #f1f5f9;
+        padding: 20px;
+      }
+      .cert-container {
+        background: #ffffff;
+        padding: 25px 25px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+        border-radius: 4px;
+        margin-top: 50px;
+      }
       .no-print-toolbar {
-        position: fixed; top: 0; left: 0; right: 0; z-index: 999;
-        background: linear-gradient(135deg, #4f46e5, #7c3aed);
-        color: #fff; padding: 10px 20px;
-        display: flex; align-items: center; justify-content: space-between;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        background: #1e293b;
+        color: #ffffff;
+        padding: 10px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 9999;
       }
       .no-print-toolbar button {
-        background: #fff; color: #4f46e5; border: none;
-        padding: 8px 22px; border-radius: 6px; font-weight: 700;
-        font-size: 0.92rem; cursor: pointer; transition: all 0.2s;
+        padding: 8px 18px;
+        font-weight: bold;
+        cursor: pointer;
+        border-radius: 6px;
+        border: none;
       }
-      .no-print-toolbar button:hover { transform: scale(1.04); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
-      .report-page { margin-top: 60px; padding: 15px; }
+      .btn-print {
+        background: #2563eb;
+        color: #ffffff;
+      }
+      .btn-close {
+        background: #475569;
+        color: #ffffff;
+      }
     }
-
     @media print {
-      .no-print-toolbar { display: none !important; }
-      .report-page { margin-top: 0; }
-      html, body {
-        height: 100%;
-        overflow: hidden;
+      .no-print-toolbar {
+        display: none !important;
+      }
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .cert-container {
+        width: 100%;
+        margin: 0;
+        padding: 0;
       }
     }
   </style>
 </head>
 <body>
-  <div class="watermark">TAQEGA</div>
-
   <div class="no-print-toolbar">
-    <div style="font-size:1rem; font-weight:700;">🖨️ ڕاپۆرتی پشکنینی ئۆتۆمبێل — Record #${r.id} (A4 One Page)</div>
+    <div style="font-size:12pt; font-weight:bold;">🖨️ پسوولەی پشکنینی ئوتومبێل (دەرچووە) — ژمارە: ${autoNo}</div>
     <div style="display:flex; gap:10px;">
-      <button onclick="window.print()">🖨️ Print Now (چاپکردن)</button>
-      <button onclick="window.close()" style="background:rgba(255,255,255,0.15); color:#fff;">✕ Close</button>
+      <button class="btn-print" onclick="window.print()">🖨️ ئێستا چاپ بکە (Print)</button>
+      <button class="btn-close" onclick="window.close()">✕ داخستن</button>
     </div>
   </div>
 
-  <div class="report-page">
-    <!-- ═══ HEADER ═══ -->
-    <div class="report-header">
-      <div class="header-brand">
-        <div class="header-logo">🚗<br>SYS</div>
-        <div>
-          <div class="header-title">Vehicle Inspection Report</div>
-          <div class="header-subtitle">ڕاپۆرتی پشکنینی ئۆتۆمبێل — تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل</div>
+  <div class="cert-container">
+    <!-- Header -->
+    <div class="cert-header">
+      <div class="header-logo">
+        <img src="${logo}" alt="Logo" />
+      </div>
+      <div class="header-titles">
+        <div class="title-blue">کۆمپانیاى چه‌رمۆی چه‌مچه‌ماڵ</div>
+        <div class="title-tomato">بۆ خزمه‌تگوزاری و پشكنینی ئوتومبێل / بازرگانی گشتی / سنوردار</div>
+      </div>
+    </div>
+
+    <div class="header-divider"></div>
+
+    <!-- Subheader: Barcode & Inspection Attempt -->
+    <div class="cert-subheader">
+      <div class="barcode-section">
+        <div class="barcode-box">
+          <div class="barcode-svg">
+            ${barcodeSvg}
+          </div>
+          <div class="barcode-text">*${barcode}*</div>
+        </div>
+        <div class="barcode-meta">
+          <span>${dateInto}</span>
+          <span>${nowStr}</span>
+          <span>${uuser}</span>
         </div>
       </div>
-      <div class="header-meta">
-        <div class="record-id">#${r.id}</div>
-        <div>📅 ${dateStr}</div>
-        <div>🖨️ ${printTime}</div>
+
+      <div class="attempt-box">
+        <span>هەوڵى پشکنین</span>
+        <span>:</span>
+        <span style="color:#0284c7;">${nPshknin}</span>
+        <span>:</span>
+        <span style="color:#16a34a;">${result}</span>
       </div>
     </div>
 
-    <!-- ═══ VEHICLE & INSPECTION DATA (1-Row Clean Grid) ═══ -->
-    <div class="section-title">🚗 Vehicle & Inspection Details — زانیاری ئۆتۆمبێل و پشکنین</div>
-    <div class="data-grid">
-      <div class="data-cell">
-        <span class="data-label">Car No / ژمارە</span>
-        <span class="data-value highlight">${escapeHtml(r.carNo || '—')}</span>
+    <!-- Table 1: Vehicle Banner -->
+    <table class="cert-table">
+      <tr>
+        <th class="th-gray" style="width: 16%;">ژمارەى ئوتومبێل</th>
+        <td class="td-red-auto" style="width: 18%;">${autoNo}</td>
+        <td class="td-red-bold" style="width: 15%;">${bash}</td>
+        <td class="td-red-bold" style="width: 16%;">${plet}</td>
+        <th class="th-gray" style="width: 16%;">گرووپی ئوتومبێل</th>
+        <td class="td-value" style="width: 19%;">${carGroup}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">جۆرى ئوتومبێل</th>
+        <td colspan="5" class="td-value" style="font-size:12pt; text-align:right; padding-right:12px;">${carType}</td>
+      </tr>
+    </table>
+
+    <!-- Table 2: 2-Column Specifications Grid -->
+    <table class="cert-table">
+      <tr>
+        <!-- Left Column -->
+        <th class="th-gray" style="width: 18%;">بەروارى پشکنین</th>
+        <td class="td-value" style="width: 32%;">${dateInto}</td>
+        <!-- Right Column -->
+        <th class="th-gray" style="width: 18%;">ناوى شۆفێر</th>
+        <td class="td-value" style="width: 32%;">${driverName}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">مۆدێلى ئوتومبێل</th>
+        <td class="td-value">${model}</td>
+        <th class="th-gray">گێڕى ئوتومبێل</th>
+        <td class="td-value">${gear}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">جۆرى سوتەمەنى</th>
+        <td class="td-value">${fuel}</td>
+        <th class="th-gray">ڕەنگی ئوتومبێل</th>
+        <td class="td-value">${color}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">ژمارەى سلندەر</th>
+        <td class="td-value">${celender}</td>
+        <th class="th-gray">ژمارەى شاسی</th>
+        <td class="td-chassis">${chassis}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">کیلۆمەترى ئێستای</th>
+        <td class="td-value">${ff}</td>
+        <th class="th-gray">ژمارەى مۆبایل</th>
+        <td class="td-value">${mobile}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">بەکاردێت تا بەروارى</th>
+        <td class="td-value" style="color:#b91c1c;">${dateEx}</td>
+        <th class="th-gray">ناونیشان</th>
+        <td class="td-value">${address}</td>
+      </tr>
+      <tr>
+        <th class="th-gray">نرخى پشکنین</th>
+        <td class="td-value">${ee}</td>
+        <th class="th-gray">ژمارەى قورسی پشکنین</th>
+        <td class="td-value">${bb}</td>
+      </tr>
+    </table>
+
+    <!-- Condition / Legal Validity Box -->
+    <div class="condition-box">
+      <div class="condition-row1">
+        مەرجەکانى توند و تۆڵی تەواوە ، ئەم پشکنینە کارى پێدەکرێت بۆ ماوەى یەک ساڵ لە بەروارى دەرچوونیەوە
       </div>
-      <div class="data-cell">
-        <span class="data-label">(پارێزگا یان شوێن)</span>
-        <span class="data-value highlight">${escapeHtml(r.plet || '—')}</span>
-      </div>
-      <div class="data-cell">
-        <span class="data-label">(بەشی ئۆتۆمبێل)</span>
-        <span class="data-value">${escapeHtml(r.bash || '—')}</span>
-      </div>
-      <div class="data-cell">
-        <span class="data-label">Date / بەروار</span>
-        <span class="data-value">${dateShort}</span>
+      <div class="condition-row2">
+        ${nNote ? '<strong>تێبینی:</strong> ' + nNote : ''}
       </div>
     </div>
 
-    <div class="data-grid" style="grid-template-columns: 1fr 1fr;">
-      <div class="data-cell">
-        <span class="data-label">(پشکنینی)</span>
-        <span class="data-value">${escapeHtml(r.N_pshknin || '—')}</span>
+    <!-- Lower Section: Vehicle Image + Watermark + Manager Signature -->
+    <div class="lower-section">
+      <div class="watermark-bg">
+        <img src="${watermark}" alt="Watermark" />
       </div>
-      <div class="data-cell">
-        <span class="data-label">Recorded By / تۆمارکەر</span>
-        <span class="data-value">${escapeHtml(r.uuser || '—')}</span>
+
+      <div class="car-image-box">
+        ${photoHtml}
       </div>
-    </div>
 
-    <!-- ═══ VEHICLE PHOTO ═══ -->
-    <div class="section-title">📸 Vehicle Photo — وێنەی ئۆتۆمبێل (GPS Stamped)</div>
-    <div class="photo-section">
-      ${photoHtml}
-      <div class="photo-caption">Captured with GPS geolocation & timestamp watermark</div>
-    </div>
-
-    <!-- ═══ SIGNATURES ═══ -->
-    <div class="report-footer">
-      <div class="footer-signatures">
-        <div class="sig-box">
-          <div class="sig-line">Inspector Signature<br>واژووی پشکنەر</div>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line">Operator Signature<br>واژووی تۆمارکەر</div>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line">Manager Approval<br>پەسەندکردنی بەڕێوەبەر</div>
-        </div>
+      <div class="manager-box">
+        <div class="manager-title">بەڕێوەبەر</div>
+        <div class="manager-name">هێمن هۆشیار كریم</div>
       </div>
     </div>
 
-    <div class="print-stamp" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; font-size:0.75rem; color:#64748b; border-top:1px dashed #cbd5e1; padding-top:0.6rem; margin-top:1rem;">
-      <div>Car Records System — Taqega Database — Page 1 of 1 — ${printTime}</div>
-      <div style="direction:rtl; font-weight:600;">دیزاین و پەرەپێدان: نەژاد قادر محمد — هاتووچۆی سلێمانی</div>
+    <!-- Footer -->
+    <div class="footer-divider-top"></div>
+    <div class="legal-notice">
+      تێینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+    </div>
+    <div class="footer-divider-bottom"></div>
+    <div class="contact-line">
+      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
     </div>
   </div>
 </body>
 </html>`;
 
-      const printWindow = window.open('', '_blank', 'width=900,height=700');
-      printWindow.document.write(reportHTML);
-      printWindow.document.close();
+    const printWin = window.open('', '_blank', 'width=1000,height=900');
+    if (!printWin) {
+      alert('⚠️ وێبگەڕەکەت ڕێگری لە کردنەوەی پەنجەرەی چاپ گرتووە (Pop-up Blocked). تکایە ڕێگە بدە.');
+      return;
+    }
+    printWin.document.open();
+    printWin.document.write(certHtml);
+    printWin.document.close();
+    printWin.focus();
+  };
 
+  window.printCarDetailsFromForm = async function() {
+    const carNoInput = document.getElementById('cd-carNo');
+    const carNo = carNoInput ? String(carNoInput.value).trim().toUpperCase() : '';
+    if (!carNo) {
+      alert('⚠️ تکایە سەرەتا ژمارەی ئۆتۆمبێل بنووسە یان هەڵیبژێرە!');
+      if (carNoInput) carNoInput.focus();
+      return;
+    }
+
+    const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+    const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
+    const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+    const result = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
+    const recId = document.getElementById('cd-recordId') ? document.getElementById('cd-recordId').value.trim() : '';
+
+    if (result && result !== 'دەرچووە') {
+      const proceed = confirm(`⚠️ ئاگاداری: ئەنجامی ئەم پشکنینە بریتییە لە (${result}).\nئەم وەرەقەیە تایبەتە بە ئۆتۆمبێلە (دەرچووەکان).\n\nئایا دەتەوێت هەر بەم شێوازە پسوولەکە چاپ بکەیت؟`);
+      if (!proceed) return;
+    }
+
+    const btn = document.getElementById('btn-print-car-details');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳ چاوەڕوانبە... هێنانی داتا</span>';
+    }
+
+    try {
+      let recordUrl = `${getApiBase()}/api/car-record?`;
+      if (recId) {
+        recordUrl += `id=${encodeURIComponent(recId)}`;
+      } else {
+        recordUrl += `carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(N_pshknin)}`;
+      }
+
+      const res = await fetch(recordUrl);
+      let record = {};
+      if (res.ok) {
+        record = await res.json();
+      }
+
+      record.carNo = carNo || record.carNo;
+      record.bash = bash || record.bash;
+      record.plet = plet || record.plet;
+      record.N_pshknin = N_pshknin || record.N_pshknin;
+      record.driver_name = (document.getElementById('cd-driverName') && document.getElementById('cd-driverName').value.trim()) || record.driver_name;
+      record.mobile = (document.getElementById('cd-mobile') && document.getElementById('cd-mobile').value.trim()) || record.mobile;
+      record.address = (document.getElementById('cd-address') && document.getElementById('cd-address').value.trim()) || record.address;
+      record.chassis = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.chassis;
+      record.color = (document.getElementById('cd-color') && document.getElementById('cd-color').value.trim()) || record.color;
+      record.gear = (document.getElementById('cd-gearType') && document.getElementById('cd-gearType').value.trim()) || record.gear;
+      record.fuel = (document.getElementById('cd-fuelType') && document.getElementById('cd-fuelType').value.trim()) || record.fuel;
+      record.pistons = (document.getElementById('cd-pistons') && document.getElementById('cd-pistons').value.trim()) || record.pistons;
+      record.price = (document.getElementById('cd-inspectionPrice') && document.getElementById('cd-inspectionPrice').value.trim()) || record.price;
+      record.result = result || record.result || 'دەرچووە';
+      record.bar_ = (document.getElementById('cd-barcode') && document.getElementById('cd-barcode').value.trim()) || record.bar_;
+      record.Nnote = (document.getElementById('cd-notes') && document.getElementById('cd-notes').value.trim()) || record.Nnote;
+      record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
+      record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
+      record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
+      record.uuser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || record.uuser || state.currentUser || 'Operator';
+
+      window.printPassedInspectionCertificate(record);
     } catch (err) {
-      alert('Error loading record for print: ' + err.message);
+      alert('❌ هەڵە لە ئامادەکردنی پرنت: ' + err.message);
     } finally {
-      if (btn) { btn.innerHTML = '🖨️ <span>Print</span>'; btn.disabled = false; }
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  };
+
+  window.__printCarReport = async function(recordId) {
+    const btn = event && event.target ? event.target.closest('button') : null;
+    if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
+
+    try {
+      const res = await fetch(getApiBase() + '/api/car-record?id=' + recordId);
+      if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
+      const r = await res.json();
+
+      window.printPassedInspectionCertificate(r);
+    } catch (err) {
+      alert('❌ هەڵە لە بارکردنی تۆمار بۆ چاپ: ' + err.message);
+    } finally {
+      if (btn) { btn.innerHTML = '🖨️ <span>چاپ</span>'; btn.disabled = false; }
     }
   };
 
