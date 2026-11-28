@@ -2230,63 +2230,124 @@ document.addEventListener('DOMContentLoaded', () => {
     scannerCarForm.addEventListener('submit', handleScannerSave);
   }
 
-  // ─── CAR DETAILS FORM SUBMIT (#car-details-form & #btn-save-car-details) ───
-  async function handleCarDetailsSave(e) {
+  // ─── CAR DETAILS: SEARCH EXISTING CAR RECORD (گەڕان بۆ ئۆتۆمبێل پێش ئەپدەیت) ───
+  async function handleCarDetailsSearch(e) {
     if (e) e.preventDefault();
-
-    const carNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
+    const carNoInput = document.getElementById('cd-carNo');
+    const carNo = carNoInput ? carNoInput.value.trim() : '';
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
-    const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
-    const pic = state.uploadedImageBase64 || null;
-    const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+    const statusBadge = document.getElementById('cd-search-status-badge');
 
-    // مەرجی یەکەم: ئەگەر (ژمارە + بەش + ناوی پارێزگا + پشکنینی + وێنەی گیراو) بەتاڵ بوو، کارەکە ڕابگرە
-    if (!carNo || !bash || !plet || !N_pshknin || !pic) {
-      const missing = [];
-      if (!carNo) missing.push('ژمارەی ئۆتۆمبێل');
-      if (!bash) missing.push('بەش');
-      if (!plet) missing.push('ناوی پارێزگا');
-      if (!N_pshknin) missing.push('پشکنینی');
-      if (!pic) missing.push('وێنەی گیراو');
-
-      alert('⚠️ ڕاگرتن: پێویستە هەموو ئەم خانانە دیاریبکرێن و پڕبکرێنەوە:\n\n• ' + missing.join('\n• '));
+    if (!carNo) {
+      alert('تکایە سەرەتا ژمارەی ئۆتۆمبێل لە خانەی [ژمارەی ئۆتۆمبێل] بنووسە پاشان گەڕان لێبدە!');
+      if (carNoInput) carNoInput.focus();
       return;
     }
 
-    // مەرجی دووەم: پشکنینی دووبارە
-    if (Array.isArray(state.todayCarRecords)) {
-      const isClientDup = state.todayCarRecords.some(r =>
-        String(r.carNo || '').trim().toUpperCase() === carNo.toUpperCase() &&
-        String(r.bash || '').trim() === bash &&
-        String(r.plet || '').trim() === plet &&
-        String(r.N_pshknin || '').trim() === N_pshknin &&
-        String(r.date_into || '').slice(0, 10) === date_into
-      );
+    const searchBtn = document.getElementById('btn-search-car');
+    const origBtnHtml = searchBtn ? searchBtn.innerHTML : '';
+    if (searchBtn) {
+      searchBtn.disabled = true;
+      searchBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> گەڕان...';
+      if (window.lucide) lucide.createIcons();
+    }
 
-      if (isClientDup) {
-        alert('ئەم وێنەیە پێشتر تۆمار کراوە');
-        const cdf = document.getElementById('car-details-form');
-        if (cdf) cdf.reset();
-        state.uploadedImageBase64 = null;
-        const previewWrap = document.getElementById('capture-preview-wrap');
-        const openCameraBtn = document.getElementById('open-camera-btn');
-        if (previewWrap) previewWrap.style.display = 'none';
-        if (openCameraBtn) openCameraBtn.style.display = 'flex';
-        return;
+    try {
+      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
+      const res = await authFetch(qUrl);
+      const data = await res.json();
+
+      if (data.success && data.record) {
+        const rec = data.record;
+        const recIdEl = document.getElementById('cd-recordId');
+        if (recIdEl) recIdEl.value = rec.id || '';
+
+        // Fill form fields
+        if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
+        if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
+        if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
+        if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
+        if (rec.driver_name && document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name;
+        if (rec.mobile && document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile;
+        if (rec.address && document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address;
+        if (rec.chassis && document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.chassis;
+        if (rec.color && document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color;
+        if (rec.gear && document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear;
+        if (rec.fuel && document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel;
+        if (rec.pistons && document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons;
+        if (rec.inspector_name && document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name;
+        if (rec.price && document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price;
+        if (rec.result && document.getElementById('cd-inspectionResult')) document.getElementById('cd-inspectionResult').value = rec.result;
+        if (rec.bar_ && document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = rec.bar_;
+        if (rec.Nnote && document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote;
+        if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
+        if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name;
+
+        if (statusBadge) {
+          statusBadge.style.display = 'flex';
+          statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
+          statusBadge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
+          statusBadge.style.color = '#34d399';
+          statusBadge.innerHTML = `<span>✅ تۆماری ئۆتۆمبێل دۆزرایەوە (تۆماری #${rec.id}) ${rec.hasPic ? '• وێنەی تۆمارکراوی هەیە 📷' : ''}</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
+        alert(`✅ تۆماری ئۆتۆمبێلی ژمارە (${carNo}) بە سەرکەوتوویی دۆزرایەوە!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\n\nئێستا دەتوانیت زانیارییەکانی تر بنووسیت و کلیكی (پاشەکەوتکردن) بکەیت بۆ ئەپدەیتکردنی.`);
+      } else {
+        const recIdEl = document.getElementById('cd-recordId');
+        if (recIdEl) recIdEl.value = '';
+
+        if (statusBadge) {
+          statusBadge.style.display = 'flex';
+          statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
+          statusBadge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+          statusBadge.style.color = '#f87171';
+          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێکی پێشوو بۆ ئەم ئۆتۆمبێلە نەدۆزرایەوە! سەرەتا لە تابلێت وێنەکەی تۆمار بکە.</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
+        alert(`⚠️ هیچ تۆمارێکی پێشوو یان وێنە بۆ ئۆتۆمبێلی ژمارە (${carNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە.`);
       }
+    } catch (err) {
+      alert('❌ هەڵە لە پەیوەندی بە سێرڤەر: ' + err.message);
+    } finally {
+      if (searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.innerHTML = origBtnHtml;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  }
+
+  // ─── CAR DETAILS FORM UPDATE (#car-details-form & #btn-save-car-details) ───
+  async function handleCarDetailsSave(e) {
+    if (e) e.preventDefault();
+
+    const carNoInput = document.getElementById('cd-carNo');
+    const carNo = carNoInput ? carNoInput.value.trim() : '';
+    const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
+    const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
+    const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
+    const date_into = document.getElementById('cd-date_') ? document.getElementById('cd-date_').value.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const recIdEl = document.getElementById('cd-recordId');
+    const id = recIdEl && recIdEl.value ? parseInt(recIdEl.value) : null;
+
+    // مەرج: ژمارەی ئۆتۆمبێل دەبێت پڕکرابێتەوە
+    if (!carNo) {
+      alert('⚠️ تکایە سەرەتا ژمارەی ئۆتۆمبێل بنووسە!');
+      if (carNoInput) carNoInput.focus();
+      return;
     }
 
     const payload = {
+      id: id || undefined,
       carNo,
-      bash,
-      plet,
-      pic: state.uploadedImageBase64 || null,
-      date_into: document.getElementById('cd-date_') ? document.getElementById('cd-date_').value : new Date().toISOString().slice(0, 10),
-      Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
-      uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-      bar_: capturedGPS ? (capturedGPS.placeName || `GPS: ${capturedGPS.lat}, ${capturedGPS.lng}`) : null,
-      N_pshknin,
+      bash: bash || null,
+      plet: plet || null,
+      N_pshknin: N_pshknin || null,
+      date_into,
       driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
       mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
       address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
@@ -2298,60 +2359,59 @@ document.addEventListener('DOMContentLoaded', () => {
       inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
       price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
       result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
+      bar_: document.getElementById('cd-barcode') ? document.getElementById('cd-barcode').value.trim() : null,
+      Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
       expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
-      lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null
+      lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
+      uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند'
     };
 
     const submitBtn = document.getElementById('btn-save-car-details') || (document.getElementById('car-details-form') ? document.getElementById('car-details-form').querySelector('button[type="submit"]') : null);
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ کەمێک چاوەڕوانبە... پاشەکەوتکردن</span>';
+      submitBtn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> <span>⏳ چاوەڕوانبە... نوێکردنەوە لە CAR_</span>';
       if (window.lucide) lucide.createIcons();
     }
 
     try {
       const res = await authFetch('/api/car-records', {
-        method: 'POST',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
 
       if (data.success) {
-        alert('✅ زانیارییەکان بە سەرکەوتوویی پاشەکەوت کران!');
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە خشتەی (CAR_) دا ئەپدەیت (نوێکرانەوە) کران بۆ ئۆتۆمبێلی ژمارە: ${carNo}!`);
         state.lastCarRecord = payload;
         
-        // پاراستنی تەواوی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین تا نەگۆڕدرێن
+        // پاراستنی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین تا نەگۆڕدرێن
         const savedBash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value : '';
         const savedPlet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value : '';
         const savedPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value : '';
 
-        // تەنها پاککردنەوەی خانە تایبەتەکانی ئۆتۆمبێل (ژمارە، شاسی، شۆفێر، تێبینی...)
-        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes'].forEach(id => {
+        // تەنها پاککردنەوەی خانە تایبەتەکانی ئۆتۆمبێل (ژمارە، شاسی، شۆفێر، مۆبایل، بارکۆد، تێبینی...)
+        ['cd-carNo', 'cd-chassis', 'cd-barcode', 'cd-driverName', 'cd-mobile', 'cd-notes', 'cd-recordId'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.value = '';
         });
+
+        const statusBadge = document.getElementById('cd-search-status-badge');
+        if (statusBadge) statusBadge.style.display = 'none';
 
         // دڵنیابوونەوە لە مانەوەی هەڵبژاردنەکانی کۆمبۆبۆکس وەک خۆی
         if (savedBash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = savedBash;
         if (savedPlet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = savedPlet;
         if (savedPshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = savedPshknin;
 
-        state.uploadedImageBase64 = null;
-        
-        const previewWrap = document.getElementById('capture-preview-wrap');
-        const openCameraBtn = document.getElementById('open-camera-btn');
-        if (previewWrap) previewWrap.style.display = 'none';
-        if (openCameraBtn) openCameraBtn.style.display = 'flex';
-        
         // Re-initialize default dates
         const cdDateEl = document.getElementById('cd-date_');
         if (cdDateEl) cdDateEl.value = new Date().toISOString().slice(0, 10);
         
         loadCarRecords();
       } else {
-        alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + (data.error || 'Unknown error'));
+        alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
       }
     } catch (err) {
       alert('❌ هەڵەی ڕاژەکار یان هێڵ: ' + err.message);
@@ -2362,6 +2422,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.lucide) lucide.createIcons();
       }
     }
+  }
+
+  const btnSearchCar = document.getElementById('btn-search-car');
+  if (btnSearchCar) {
+    btnSearchCar.addEventListener('click', handleCarDetailsSearch);
+  }
+  const cdCarNoInput = document.getElementById('cd-carNo');
+  if (cdCarNoInput) {
+    cdCarNoInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleCarDetailsSearch();
+      }
+    });
   }
 
   const btnSaveCarDetails = document.getElementById('btn-save-car-details');
