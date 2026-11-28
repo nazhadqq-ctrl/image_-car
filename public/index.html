@@ -331,6 +331,8 @@
               style="text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; direction: ltr; text-align: left;"
               oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
           </div>
+          <!-- Status badge for car search & matching in scanner form -->
+          <div id="car-search-status-badge" style="display: none; grid-column: 1 / -1; margin: 0.25rem 0 0.5rem; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.88rem; font-weight: 700; align-items: center; justify-content: space-between; direction: rtl; transition: all 0.3s ease;"></div>
           <div class="form-group">
             <label>بەش</label>
             <select id="car-bash" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 500;">
@@ -892,12 +894,16 @@
             </div>
           </div>
 
+          <!-- دڵنیایی ڕاکێشانی داتا و تەواوبوونی مەرجەکان (ژمارە + بەش + پارێزگا + بەرواری ئەمڕۆ) -->
+          <div id="cd-conditions-assurance-badge" style="display: none; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; margin-bottom: 0.4rem; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.88rem; font-weight: 700; line-height: 1.5; direction: rtl; transition: all 0.3s ease;">
+          </div>
+
           <div class="form-group" style="margin-top: 0.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
             <button type="button" id="btn-save-car-details" class="btn btn-primary" style="flex: 2; min-width: 220px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border-color: #10b981;">
               <i data-lucide="refresh-cw"></i>
               <span>پاشەکەوتکردن (نوێکردنەوە لە خشتەی CAR_)</span>
             </button>
-            <button type="button" id="btn-print-car-details" class="btn" style="flex: 1; min-width: 190px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: #fff; font-weight: bold; border: 1px solid #2563eb; display: flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 4px 14px rgba(37,99,235,0.35); cursor: pointer;">
+            <button type="button" id="btn-print-car-details" class="btn" style="flex: 1; min-width: 190px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: #fff; font-weight: bold; border: 1px solid #2563eb; display: flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 4px 14px rgba(37,99,235,0.35); cursor: pointer;" title="چاپکردنی پسوولەی پشکنین بە مەرجی (ژمارە + بەش + پارێزگا + ئەمڕۆ)">
               <i data-lucide="printer"></i>
               <span>🖨️ چاپکردنی پسوولە (دەرچووە)</span>
             </button>
