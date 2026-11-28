@@ -3765,7 +3765,7 @@ document.addEventListener('DOMContentLoaded', () => {
           try {
             const testRes = await fetch(getApiBase() + '/api/setup-status?t=' + Date.now());
             if (testRes.ok) {
-              window.location.reload();
+              window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
               return;
             }
           } catch(e) {}
@@ -3773,7 +3773,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (reloadAttempts < 25) {
             setTimeout(checkAndReload, 800);
           } else {
-            window.location.reload();
+            window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
           }
         };
         setTimeout(checkAndReload, 2500);
