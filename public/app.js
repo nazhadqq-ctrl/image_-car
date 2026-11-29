@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.APP_CONFIG && window.APP_CONFIG.serverUrl) {
       return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
     }
-    return 'http://62.201.232.190:3002';
+    return 'http://185.181.111.17:3002';
   }
 
   const state = {
@@ -682,7 +682,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (document.getElementById('cfg-server-ip') && data.serverHost && data.serverHost !== 'Protected-Server' && !document.getElementById('cfg-server-ip').value) {
         document.getElementById('cfg-server-ip').value = data.serverHost || '';
         document.getElementById('cfg-database').value = data.dbName || '';
-        document.getElementById('cfg-user').value = data.user || 'sa';
+        document.getElementById('cfg-user').value = data.user || 'ASA';
         document.getElementById('cfg-port').value = data.port || 1433;
         winAuthCheckbox.checked = !!data.windowsAuth;
       }
@@ -700,15 +700,15 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       // Offline fallback: Populate with known default configuration
       const fallbackSql = (window.APP_CONFIG && window.APP_CONFIG.sqlServer) || {
-        server: '62.201.232.190',
-        database: 'Taqega',
-        user: 'sa',
+        server: '185.181.111.17',
+        database: 'image_coart',
+        user: 'ASA',
         port: 1433
       };
       if (document.getElementById('cfg-server-ip') && !document.getElementById('cfg-server-ip').value) {
-        document.getElementById('cfg-server-ip').value = fallbackSql.server || '62.201.232.190';
-        document.getElementById('cfg-database').value = fallbackSql.database || 'Taqega';
-        document.getElementById('cfg-user').value = fallbackSql.user || 'sa';
+        document.getElementById('cfg-server-ip').value = fallbackSql.server || '185.181.111.17';
+        document.getElementById('cfg-database').value = fallbackSql.database || 'image_coart';
+        document.getElementById('cfg-user').value = fallbackSql.user || 'ASA';
         document.getElementById('cfg-port').value = fallbackSql.port || 1433;
       }
       if (sqlStatusBanner) {
@@ -768,7 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cfg-server-name').value = '';
     document.getElementById('cfg-server-ip').value = '';
     document.getElementById('cfg-database').value = '';
-    document.getElementById('cfg-user').value = 'sa';
+    document.getElementById('cfg-user').value = 'ASA';
     document.getElementById('cfg-password').value = '';
     document.getElementById('cfg-port').value = '1433';
     winAuthCheckbox.checked = false;
@@ -1100,7 +1100,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ══════════════════════════════════════════════════════════════════
   // ALIGN WITH TABLE [AA] & C4KURD ENCODING (FOR RDLC REPORT ACCURACY)
-  // هاوتاکردنی تەواوەتی لەگەڵ خشتەی AA لە داتابەیسی تاقیگە (Taqega)
+  // هاوتاکردنی تەواوەتی لەگەڵ خشتەی AA لە داتابەیسی تاقیگە (image_coart)
   // ══════════════════════════════════════════════════════════════════
   function alignWithAATable(text) {
     if (!text || typeof text !== 'string') return '';

@@ -156,21 +156,21 @@ function clearFailedLogin(clientIp) {
 
 // Default Config Structure (Stored in local config.json on the server/client)
 let dbConfig = {
-  server: '62.201.232.190',
-  database: 'Taqega',
-  user: 'sa',
-  password: 'Nazhad@5759',
+  server: '185.181.111.17',
+  database: 'image_coart',
+  user: 'ASA',
+  password: 'Nazhad9999',
   port: 1433,
   windowsAuth: false,
   setupCompleted: true,
   savedServers: [
     {
       id: 'srv-185-181-111-17',
-      name: '62.201.232.190 (Taqega)',
-      server: '62.201.232.190',
-      database: 'Taqega',
-      user: 'sa',
-      password: 'Nazhad@5759',
+      name: '185.181.111.17 (image_coart)',
+      server: '185.181.111.17',
+      database: 'image_coart',
+      user: 'ASA',
+      password: 'Nazhad9999',
       port: 1433,
       windowsAuth: false
     }
@@ -250,16 +250,16 @@ async function initSqlServer(config) {
     try { await sql.close(); } catch (e) {}
 
     const rawServer = config.server || process.env.DB_SERVER;
-    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '62.201.232.190';
+    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '185.181.111.17';
 
     const rawDb = config.database || process.env.DB_DATABASE;
-    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : 'Taqega';
+    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : 'image_coart';
 
     const rawUser = config.user || process.env.DB_USER;
-    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : 'sa';
+    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : 'ASA';
 
     const rawPass = config.password || process.env.DB_PASSWORD;
-    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : 'Nazhad@5759';
+    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : 'Nazhad9999';
 
     const connConfig = {
       server: finalServer,
@@ -318,6 +318,8 @@ async function initSqlServer(config) {
       ELSE
       BEGIN
           -- Add new columns to existing table safely if they don't exist
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'DD')
+              ALTER TABLE dbo.CAR_ ADD [DD] [datetime] NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'N_pshknin')
               ALTER TABLE dbo.CAR_ ADD [N_pshknin] [nvarchar](50) NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'bar_')
@@ -384,6 +386,45 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
           ELSE
               ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
+
+          IF NOT EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = 'admin')
+          BEGIN
+              INSERT INTO dbo.image_user (User_, password, permetion, on_off)
+              VALUES ('admin', 'Na2652014Va', 'Admin', 'on');
+          END
+      END
+
+      IF OBJECT_ID(N'dbo.AZ', N'U') IS NULL
+      BEGIN
+          CREATE TABLE dbo.AZ (
+              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+              [Psulla] [int] NULL,
+              [auto_no] [nvarchar](50) NULL,
+              [bash] [nvarchar](50) NULL,
+              [plet] [nvarchar](50) NULL,
+              [Name_] [nvarchar](150) NULL,
+              [Date_] [date] NULL,
+              [car_type] [nvarchar](250) NULL,
+              [Gear] [nvarchar](50) NULL,
+              [color] [nvarchar](150) NULL,
+              [shassy] [nvarchar](50) NULL,
+              [resulat] [nvarchar](50) NULL,
+              [date_insert] [datetime] NULL,
+              [AA] [nvarchar](50) NULL,
+              [BB] [nvarchar](50) NULL,
+              [DD] [nvarchar](50) NULL,
+              [FF] [nvarchar](50) NULL,
+              [mobile] [nvarchar](14) NULL,
+              [Car_group] [nvarchar](150) NULL,
+              [Feull] [nvarchar](20) NULL,
+              [Model] [nvarchar](4) NULL,
+              [celender] [nvarchar](4) NULL,
+              [N_pshknin] [nvarchar](50) NULL,
+              [NNote_] [nvarchar](100) NULL,
+              [Barcod] [nvarchar](50) NULL,
+              [date_ex] [date] NULL,
+              [adress] [nvarchar](50) NULL
+          );
       END
 
       IF OBJECT_ID(N'dbo.BB', N'U') IS NULL
@@ -798,9 +839,9 @@ const server = http.createServer((req, res) => {
       }
 
       try {
-        dbConfig.server = String(data.server || '62.201.232.190').trim();
-        dbConfig.database = String(data.database || 'Taqega').trim();
-        dbConfig.user = String(data.user || 'sa').trim();
+        dbConfig.server = String(data.server || '185.181.111.17').trim();
+        dbConfig.database = String(data.database || 'image_coart').trim();
+        dbConfig.user = String(data.user || 'ASA').trim();
         if (data.password !== undefined && data.password !== '') {
           dbConfig.password = String(data.password);
         }
@@ -1580,7 +1621,8 @@ const server = http.createServer((req, res) => {
                 car_type = CASE WHEN @car_type IS NOT NULL THEN @car_type ELSE car_type END,
                 Car_group = CASE WHEN @Car_group IS NOT NULL THEN @Car_group ELSE Car_group END,
                 Model = CASE WHEN @Model IS NOT NULL THEN @Model ELSE Model END,
-                qamara = CASE WHEN @qamara IS NOT NULL THEN @qamara ELSE qamara END
+                qamara = CASE WHEN @qamara IS NOT NULL THEN @qamara ELSE qamara END,
+                DD = ISNULL(DD, GETDATE())
               WHERE id = @targetId;
             `);
 
@@ -1628,13 +1670,13 @@ const server = http.createServer((req, res) => {
               carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
               driver_name, mobile, address, chassis, color, gear, fuel, pistons,
               inspector_name, price, result, expire_date, lab_name,
-              car_type, Car_group, Model, qamara
+              car_type, Car_group, Model, qamara, DD
             )
             VALUES (
               @carNo, @bash, @plet, @pic, @date_into, @Nnote, @uuser, @bar_, @N_pshknin,
               @driver_name, @mobile, @address, @chassis, @color, @gear, @fuel, @pistons,
               @inspector_name, @price, @result, @expire_date, @lab_name,
-              @car_type, @Car_group, @Model, @qamara
+              @car_type, @Car_group, @Model, @qamara, GETDATE()
             )
           `);
         } else {

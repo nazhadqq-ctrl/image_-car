@@ -50,7 +50,7 @@ echo ========================================================
 echo   SUCCESS! The Car Inspection App is running 24/7!
 echo.
 echo   Local Address on Server: http://localhost:3002
-echo   Network Address:         http://62.201.232.190:3002
+echo   Network Address:         http://185.181.111.17:3002
 echo ========================================================
 echo.
 pause

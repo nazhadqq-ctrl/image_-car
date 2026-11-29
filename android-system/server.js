@@ -1,3 +1,17 @@
+
+// ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
+function getLocalISODate(d = new Date()) {
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+}
+
+function getLocalISOTime(d = new Date()) {
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+}
+
 /* ═══════════════════════════════════════════════════════════════
    🚗 CAR RECORDS & INSPECTION SYSTEM — BACKEND SERVER
    👑 DESIGNED & DEVELOPED BY: NAZHAD Q. MAHAMMED
@@ -142,21 +156,21 @@ function clearFailedLogin(clientIp) {
 
 // Default Config Structure (Stored in local config.json on the server/client)
 let dbConfig = {
-  server: '62.201.232.190',
-  database: 'Taqega',
-  user: 'sa',
-  password: 'Nazhad@5759',
+  server: '185.181.111.17',
+  database: 'image_coart',
+  user: 'ASA',
+  password: 'Nazhad9999',
   port: 1433,
   windowsAuth: false,
   setupCompleted: true,
   savedServers: [
     {
       id: 'srv-185-181-111-17',
-      name: '62.201.232.190 (Taqega)',
-      server: '62.201.232.190',
-      database: 'Taqega',
-      user: 'sa',
-      password: 'Nazhad@5759',
+      name: '185.181.111.17 (image_coart)',
+      server: '185.181.111.17',
+      database: 'image_coart',
+      user: 'ASA',
+      password: 'Nazhad9999',
       port: 1433,
       windowsAuth: false
     }
@@ -236,16 +250,16 @@ async function initSqlServer(config) {
     try { await sql.close(); } catch (e) {}
 
     const rawServer = config.server || process.env.DB_SERVER;
-    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '62.201.232.190';
+    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '185.181.111.17';
 
     const rawDb = config.database || process.env.DB_DATABASE;
-    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : 'Taqega';
+    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : 'image_coart';
 
     const rawUser = config.user || process.env.DB_USER;
-    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : 'sa';
+    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : 'ASA';
 
     const rawPass = config.password || process.env.DB_PASSWORD;
-    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : 'Nazhad@5759';
+    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : 'Nazhad9999';
 
     const connConfig = {
       server: finalServer,
@@ -304,6 +318,8 @@ async function initSqlServer(config) {
       ELSE
       BEGIN
           -- Add new columns to existing table safely if they don't exist
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'DD')
+              ALTER TABLE dbo.CAR_ ADD [DD] [datetime] NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'N_pshknin')
               ALTER TABLE dbo.CAR_ ADD [N_pshknin] [nvarchar](50) NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'bar_')
@@ -370,6 +386,45 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
           ELSE
               ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
+
+          IF NOT EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = 'admin')
+          BEGIN
+              INSERT INTO dbo.image_user (User_, password, permetion, on_off)
+              VALUES ('admin', 'Na2652014Va', 'Admin', 'on');
+          END
+      END
+
+      IF OBJECT_ID(N'dbo.AZ', N'U') IS NULL
+      BEGIN
+          CREATE TABLE dbo.AZ (
+              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+              [Psulla] [int] NULL,
+              [auto_no] [nvarchar](50) NULL,
+              [bash] [nvarchar](50) NULL,
+              [plet] [nvarchar](50) NULL,
+              [Name_] [nvarchar](150) NULL,
+              [Date_] [date] NULL,
+              [car_type] [nvarchar](250) NULL,
+              [Gear] [nvarchar](50) NULL,
+              [color] [nvarchar](150) NULL,
+              [shassy] [nvarchar](50) NULL,
+              [resulat] [nvarchar](50) NULL,
+              [date_insert] [datetime] NULL,
+              [AA] [nvarchar](50) NULL,
+              [BB] [nvarchar](50) NULL,
+              [DD] [nvarchar](50) NULL,
+              [FF] [nvarchar](50) NULL,
+              [mobile] [nvarchar](14) NULL,
+              [Car_group] [nvarchar](150) NULL,
+              [Feull] [nvarchar](20) NULL,
+              [Model] [nvarchar](4) NULL,
+              [celender] [nvarchar](4) NULL,
+              [N_pshknin] [nvarchar](50) NULL,
+              [NNote_] [nvarchar](100) NULL,
+              [Barcod] [nvarchar](50) NULL,
+              [date_ex] [date] NULL,
+              [adress] [nvarchar](50) NULL
+          );
       END
 
       IF OBJECT_ID(N'dbo.BB', N'U') IS NULL
@@ -784,9 +839,9 @@ const server = http.createServer((req, res) => {
       }
 
       try {
-        dbConfig.server = String(data.server || '62.201.232.190').trim();
-        dbConfig.database = String(data.database || 'Taqega').trim();
-        dbConfig.user = String(data.user || 'sa').trim();
+        dbConfig.server = String(data.server || '185.181.111.17').trim();
+        dbConfig.database = String(data.database || 'image_coart').trim();
+        dbConfig.user = String(data.user || 'ASA').trim();
         if (data.password !== undefined && data.password !== '') {
           dbConfig.password = String(data.password);
         }
@@ -1252,7 +1307,7 @@ const server = http.createServer((req, res) => {
       }
 
       const Psulla = parsedPsulla;
-      const date_ = body.date_ || new Date().toISOString().slice(0, 10);
+      const date_ = body.date_ || getLocalISODate();
       const user_ = session ? session.username : (body.user_ || 'admin');
       const AA = String(body.AA || '').trim();
       const BBB = alignWithAATable(String(body.BBB || '').trim());
@@ -1307,7 +1362,7 @@ const server = http.createServer((req, res) => {
           success: true,
           count: insertedCount,
           Psulla,
-          message: `✅ ${insertedCount} کەموکوڕی بە سەرکەوتوویی لە خشتەی [dbo].[BB] پاشەکەوتکران (وەسڵ #${Psulla})`
+          message: `✅ ${insertedCount} کەموکوڕی بە سەرکەوتوویی لە سیستەم پاشەکەوتکران (وەسڵ #${Psulla})`
         }));
       } catch (batchErr) {
         console.error('defects-batch SQL error:', batchErr);
@@ -1335,7 +1390,7 @@ const server = http.createServer((req, res) => {
           records = result.recordset || [];
         } else {
           // Strict array filter for today's date only
-          const todayStr = new Date().toISOString().slice(0, 10);
+          const todayStr = getLocalISODate();
           records = defectsBBRecords.filter(r => {
             const d = r.date_ ? (typeof r.date_ === 'string' ? r.date_.slice(0, 10) : new Date(r.date_).toISOString().slice(0, 10)) : '';
             return d === todayStr;
@@ -1409,7 +1464,7 @@ const server = http.createServer((req, res) => {
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : '';
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : '';
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : '';
-        const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : new Date().toISOString().slice(0, 10);
+        const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : getLocalISODate();
 
         let picBuffer = null;
         if (pic && typeof pic === 'string' && pic.includes('base64,')) {
@@ -1439,6 +1494,30 @@ const server = http.createServer((req, res) => {
         }
 
         if (isSqlServerConnected && sql) {
+          // پشکنینی ڕێگری تەیبڵی AZ لە کاتی تۆمارکردنی ئۆتۆمبێل لە CAR_
+          try {
+            const azGuardReq = new sql.Request();
+            azGuardReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
+            azGuardReq.input('azBash', sql.NVarChar(50), cleanBash || null);
+            azGuardReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
+            const azGuardRes = await azGuardReq.query(`
+              SELECT TOP 1 id, Name_ FROM dbo.AZ
+              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
+                AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
+                AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+              ORDER BY id DESC;
+            `);
+            if (azGuardRes.recordset && azGuardRes.recordset.length > 0) {
+              res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+              return res.end(JSON.stringify({
+                success: false,
+                blockedByAz: true,
+                error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
+              }));
+            }
+          } catch (azGuardErr) {
+            console.warn('AZ Guard check in POST error:', azGuardErr);
+          }
           const checkReq = new sql.Request();
           checkReq.input('chkCarNo', sql.NVarChar(50), cleanCarNo);
           checkReq.input('chkBash', sql.NVarChar(30), cleanBash);
@@ -1446,23 +1525,39 @@ const server = http.createServer((req, res) => {
           checkReq.input('chkNPshknin', sql.NVarChar(50), cleanNPshknin);
           checkReq.input('chkDateInto', sql.Date, dateToCheck);
 
-          // گەڕان بۆ دۆزینەوەی تۆماری پێشوو لە تەیبڵی CAR_
+          // گەڕان بەپێی ٥ مەرجەکە بۆ دۆزینەوەی تۆماری هەمان پشکنین (یەکەم / دووەم / سێیەم) بۆ ئەمڕۆ
           const findExisting = await checkReq.query(`
             SELECT TOP 1 id, (CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END) AS hasPic FROM dbo.CAR_
             WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@chkCarNo, ' ', ''), '-', ''))
               AND (@chkBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@chkBash, ' ', ''), '-', ''))
               AND (@chkPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
+              AND CAST(date_into AS DATE) = CAST(@chkDateInto AS DATE)
+              AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkNPshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
             ORDER BY id DESC;
           `);
+
+          // دۆزینەوەی وێنەی ئۆتۆمبێل لە پشکنینەکانی پێشوو ئەگەر وێنەی نوێ نەگیرابوو
+          let inheritPicBuffer = null;
+          if (!picBuffer || picBuffer.length === 0) {
+            const findPicReq = await checkReq.query(`
+              SELECT TOP 1 pic FROM dbo.CAR_
+              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@chkCarNo, ' ', ''), '-', ''))
+                AND pic IS NOT NULL
+              ORDER BY id DESC;
+            `);
+            if (findPicReq.recordset && findPicReq.recordset.length > 0 && findPicReq.recordset[0].pic) {
+              inheritPicBuffer = findPicReq.recordset[0].pic;
+            }
+          }
 
           const existingRecord = (findExisting.recordset && findExisting.recordset.length > 0) ? findExisting.recordset[0] : null;
 
           // ئەگەر وێنەی نوێ نەگیرابوو و هیچ تۆمارێکی پێشووش نەدۆزرایەوە لە CAR_، ئاگاداری بکەرەوە
-          if ((!picBuffer || picBuffer.length === 0) && (!existingRecord || !existingRecord.hasPic)) {
+          if ((!picBuffer || picBuffer.length === 0) && (!existingRecord || !existingRecord.hasPic) && !inheritPicBuffer) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({ 
               success: false, 
-              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار نەکراوە!' 
+              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە سیستەم تۆمار نەکراوە!' 
             }));
           }
 
@@ -1526,7 +1621,8 @@ const server = http.createServer((req, res) => {
                 car_type = CASE WHEN @car_type IS NOT NULL THEN @car_type ELSE car_type END,
                 Car_group = CASE WHEN @Car_group IS NOT NULL THEN @Car_group ELSE Car_group END,
                 Model = CASE WHEN @Model IS NOT NULL THEN @Model ELSE Model END,
-                qamara = CASE WHEN @qamara IS NOT NULL THEN @qamara ELSE qamara END
+                qamara = CASE WHEN @qamara IS NOT NULL THEN @qamara ELSE qamara END,
+                DD = ISNULL(DD, GETDATE())
               WHERE id = @targetId;
             `);
 
@@ -1535,7 +1631,7 @@ const server = http.createServer((req, res) => {
               success: true, 
               updated: true, 
               id: existingRecord.id, 
-              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە خشتەی CAR_ تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!' 
+              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە سیستەم تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!' 
             }));
           }
 
@@ -1574,13 +1670,13 @@ const server = http.createServer((req, res) => {
               carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
               driver_name, mobile, address, chassis, color, gear, fuel, pistons,
               inspector_name, price, result, expire_date, lab_name,
-              car_type, Car_group, Model, qamara
+              car_type, Car_group, Model, qamara, DD
             )
             VALUES (
               @carNo, @bash, @plet, @pic, @date_into, @Nnote, @uuser, @bar_, @N_pshknin,
               @driver_name, @mobile, @address, @chassis, @color, @gear, @fuel, @pistons,
               @inspector_name, @price, @result, @expire_date, @lab_name,
-              @car_type, @Car_group, @Model, @qamara
+              @car_type, @Car_group, @Model, @qamara, GETDATE()
             )
           `);
         } else {
@@ -1625,7 +1721,7 @@ const server = http.createServer((req, res) => {
         }
 
         res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ success: true, message: 'Record inserted into CAR_ table successfully!' }));
+        return res.end(JSON.stringify({ success: true, message: 'تۆماری ئۆتۆمبێل بە سەرکەوتوویی پاشەکەوتکرا' }));
       } catch (insertErr) {
         console.error('Error inserting into CAR_', insertErr);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1654,6 +1750,33 @@ const server = http.createServer((req, res) => {
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
+      // پشکنینی ڕێگری لە تەیبڵی AZ پێش ئەپدەیت یان پاشەکەوتکردن
+      if (isSqlServerConnected && sql && cleanCarNo && cleanBash && cleanPlet) {
+        try {
+          const azCheckReq = new sql.Request();
+          azCheckReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
+          azCheckReq.input('azBash', sql.NVarChar(50), cleanBash || null);
+          azCheckReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
+          const azCheckRes = await azCheckReq.query(`
+            SELECT TOP 1 id, Name_ FROM dbo.AZ
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
+              AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
+              AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            ORDER BY id DESC;
+          `);
+          if (azCheckRes.recordset && azCheckRes.recordset.length > 0) {
+            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({
+              success: false,
+              blockedByAz: true,
+              error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
+            }));
+          }
+        } catch (azErr) {
+          console.warn('AZ guard check error:', azErr);
+        }
+      }
+
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : null;
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : null;
         const cleanDriverName = driver_name ? String(driver_name).trim().slice(0, 100) : null;
@@ -1773,7 +1896,7 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ 
               success: true, 
               updatedId: row.updatedId, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە' 
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە' 
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1816,7 +1939,7 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ 
               success: true, 
               updatedId: target.id, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە خشتەی CAR_ نوێکرانەوە (مۆدی تاقیکاری)' 
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە (مۆدی تاقیکاری)' 
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1836,6 +1959,69 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+
+  // --- API 10a-2.8: CHECK AZ TABLE (OTHER LABS / DEFECTIVE VEHICLE CHECK) ---
+  if (pathname === '/api/check-az' && req.method === 'GET') {
+    const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
+    const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
+    const qBash = (parsedUrl.query.bash || '').trim();
+    const qPlet = (parsedUrl.query.plet || '').trim();
+
+    // دەبێت هەرسێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) هەبن تاوەکو پشکنینی AZ ئەنجام بدرێت و بەتەنها بە ژمارە قفڵ نەبێت
+    if (!qCarNo || !qBash || !qPlet) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
+    }
+
+    if (isSqlServerConnected && sql) {
+      const request = new sql.Request();
+      request.input('carNo', sql.NVarChar(50), qCarNo);
+      request.input('bash', sql.NVarChar(50), qBash);
+      request.input('plet', sql.NVarChar(50), qPlet);
+
+      request.query(`
+        SELECT TOP 1 id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model
+        FROM dbo.AZ
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+        ORDER BY id DESC;
+      `).then(result => {
+        if (result.recordset && result.recordset.length > 0) {
+          const row = result.recordset[0];
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({
+            inAz: true,
+            record: {
+              id: row.id,
+              Psulla: row.Psulla,
+              auto_no: row.auto_no,
+              bash: row.bash,
+              plet: row.plet,
+              Name_: row.Name_ || 'تاقیگەیەکی تر',
+              Date_: row.Date_,
+              resulat: row.resulat || 'دەرنەچووە',
+              car_type: row.car_type,
+              shassy: row.shassy,
+              color: row.color,
+              Model: row.Model
+            }
+          }));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ inAz: false }));
+      }).catch(err => {
+        console.error('check-az sql error:', err);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ inAz: false, error: err.message }));
+      });
+    } else {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ inAz: false }));
+    }
+    return;
+  }
+
   // --- API 10a-3: FIND SINGLE CAR_ RECORD (FOR AUTO-FILL & SEARCH IN CAR DETAILS TAB) ---
   if (pathname === '/api/find-car' && req.method === 'GET') {
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
@@ -1845,56 +2031,43 @@ const server = http.createServer((req, res) => {
     const qNPshknin = (parsedUrl.query.N_pshknin || '').trim();
     const qDate = (parsedUrl.query.date_into || parsedUrl.query.date || '').trim();
 
-    if (!qCarNo) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: false, error: 'ژمارەی ئۆتۆمبێل داواکراوە' }));
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 🚨 گەڕان لە تەیبڵی CAR_ بە مەرجی تەواوی (ژمارەی ئۆتۆمبێل + بەش + پارێزگا + پشکنینی + بەرواری ئەمڕۆ)
+    // بەهیچ جۆرێک نابێت بە ژمارە بەتەنها یان بەبێ بەش و پارێزگا و پشکنین گەڕان بکرێت تاوەکو داتای پشکنینەکان تێکەڵاو نەبن
+    // ══════════════════════════════════════════════════════════════════════════════
+    if (!qCarNo || !qBash || !qPlet || !qNPshknin) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ 
+        success: false, 
+        notFound: true, 
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ هێنانەوەی داتا تاوەکو زانیارییەکان تێکەڵاو نەبن' 
+      }));
     }
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
-      request.input('bash', sql.NVarChar(30), qBash || null);
-      request.input('plet', sql.NVarChar(30), qPlet || null);
-      request.input('N_pshknin', sql.NVarChar(50), qNPshknin || null);
-      request.input('date_into', sql.Date, qDate ? qDate.slice(0, 10) : null);
+      request.input('bash', sql.NVarChar(30), qBash);
+      request.input('plet', sql.NVarChar(30), qPlet);
+      request.input('N_pshknin', sql.NVarChar(50), qNPshknin);
+      request.input('date_into', sql.Date, qDate ? qDate.slice(0, 10) : getLocalISODate());
 
       request.query(`
         DECLARE @targetId INT;
 
-        -- 1. Strict exact match on all 5 conditions: (carNo + bash + plet + date_into + N_pshknin)
-        IF @date_into IS NOT NULL AND @N_pshknin IS NOT NULL AND @N_pshknin <> ''
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND CAST(date_into AS DATE) = CAST(@date_into AS DATE)
-            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-          ORDER BY id DESC;
-        END
-
-        -- 2. If N_pshknin was omitted or empty, match with date
-        IF @targetId IS NULL AND @date_into IS NOT NULL AND (@N_pshknin IS NULL OR @N_pshknin = '')
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND CAST(date_into AS DATE) = CAST(@date_into AS DATE)
-          ORDER BY id DESC;
-        END
-
-        -- 3. Only if date_into was NOT specified, fallback to carNo + plet + bash + N_pshknin
-        IF @targetId IS NULL AND @date_into IS NULL
-        BEGIN
-          SELECT TOP 1 @targetId = id FROM dbo.CAR_
-          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-            AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
-            AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-          ORDER BY id DESC;
-        END
-
+        -- گەڕانی دەستبەجێ و ڕەها بە ٥ مەرجەکە (ژمارە + بەش + پارێزگا + بەرواری ئەمڕۆ + پشکنین) بەبێ تێکەڵاوبوونی پشکنینەکان
+        SELECT TOP 1 @targetId = id FROM dbo.CAR_
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+          AND (@date_into IS NULL OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
+          AND (
+            REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = @N_pshknin
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = REPLACE(@N_pshknin, N'سێیەم', N'سێهەم')
+            OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = REPLACE(@N_pshknin, N'سێهەم', N'سێیەم')
+          )
+        ORDER BY id DESC;
         IF @targetId IS NOT NULL
         BEGIN
           SELECT TOP 1 id, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
@@ -1983,7 +2156,7 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ error: 'An internal error occurred' }));
       });
     } else {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getLocalISODate();
       const todaysRecords = carRecords.filter(r => r.date_into === todayStr);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(todaysRecords));
