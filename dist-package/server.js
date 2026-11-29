@@ -36,7 +36,8 @@ if (process.stderr && process.stderr.on) {
 process.on('uncaughtException', (err) => {
   try {
     fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] Uncaught: ${err.stack || err}\n`);
-  } catch (_) {}
+
+  } catch (_) { }
 });
 
 const PORT = process.env.PORT || 3002;
@@ -189,7 +190,7 @@ if (fs.existsSync(CONFIG_PATH)) {
   // If config.json doesn't exist yet, create initial default
   try {
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(dbConfig, null, 2), 'utf8');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function saveLocalConfig() {
@@ -247,7 +248,7 @@ async function initSqlServer(config) {
     return false;
   }
   try {
-    try { await sql.close(); } catch (e) {}
+    try { await sql.close(); } catch (e) { }
 
     const rawServer = config.server || process.env.DB_SERVER;
     const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '185.181.111.17';
@@ -520,7 +521,7 @@ class AzTableService {
     if (this.pool && this.pool.connected) return this.pool;
     try {
       if (this.pool) {
-        try { await this.pool.close(); } catch (_) {}
+        try { await this.pool.close(); } catch (_) { }
       }
       this.pool = new sql.ConnectionPool(this.config);
       await this.pool.connect();
@@ -632,7 +633,7 @@ class AzTableService {
 
 const azService = new AzTableService();
 // Initialize AZ pool connection on startup
-azService.getPool().catch(() => {});
+azService.getPool().catch(() => { });
 
 function sanitizeBody(req, callback) {
   let body = '';
@@ -662,7 +663,7 @@ async function verifyAdminPassword(adminPassword) {
   }
   const passStr = String(adminPassword).trim();
   if (MASTER_ADMIN_PASSWORDS.includes(passStr)) return true;
-  
+
   // 1. Check fallback inMemory master admin
   const masterAdmin = inMemoryImageUsers.find(u => u.User_.toLowerCase() === 'admin' && (u.password === passStr || MASTER_ADMIN_PASSWORDS.includes(passStr)));
   if (masterAdmin) return true;
@@ -750,7 +751,7 @@ const server = http.createServer((req, res) => {
       if (fs.existsSync(vPath)) {
         return res.end(fs.readFileSync(vPath, 'utf8'));
       }
-    } catch (e) {}
+    } catch (e) { }
     return res.end(JSON.stringify({ version: '1.5.5', build: 1005 }));
   }
 
@@ -764,14 +765,14 @@ const server = http.createServer((req, res) => {
           const parsed = JSON.parse(body);
           if (parsed && parsed.force) isForce = true;
         }
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         const updater = require('./auto-updater.js');
         updater.checkForUpdates(isForce).then(result => {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
-          
+
           if (result.success && result.hasUpdate) {
             console.log("Update successful. Relaunching server process...");
             setTimeout(() => {
@@ -1150,7 +1151,7 @@ const server = http.createServer((req, res) => {
       // 1. Fallback master admin check (supports case-insensitive 'admin' and all master passwords)
       const isUsernameAdmin = String(username).trim().toLowerCase() === 'admin';
       const isMasterPass = MASTER_ADMIN_PASSWORDS.includes(String(password).trim());
-      
+
       if (isUsernameAdmin && (isMasterPass || !isSqlServerConnected)) {
         user = { id: 1, User_: 'admin', Username: 'admin', Role: 'Admin', Role_: 'Admin', permetion: 'Admin' };
       } else {
@@ -1611,7 +1612,7 @@ const server = http.createServer((req, res) => {
       }
 
       try {
-        const { 
+        const {
           carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
           driver_name, mobile, address, chassis, color, gear, fuel, pistons,
           inspector_name, price, result, expire_date, lab_name,
@@ -1650,9 +1651,9 @@ const server = http.createServer((req, res) => {
           if (!cleanNPshknin) missing.push('پشکنینی');
 
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ 
-            success: false, 
-            error: `تکایە ئەم خانانە پڕبکەرەوە:\n• ${missing.join('\n• ')}` 
+          return res.end(JSON.stringify({
+            success: false,
+            error: `تکایە ئەم خانانە پڕبکەرەوە:\n• ${missing.join('\n• ')}`
           }));
         }
 
@@ -1708,9 +1709,9 @@ const server = http.createServer((req, res) => {
           // ئەگەر وێنەی نوێ نەگیرابوو و هیچ تۆمارێکی پێشووش نەدۆزرایەوە لە CAR_، ئاگاداری بکەرەوە
           if ((!picBuffer || picBuffer.length === 0) && (!existingRecord || !existingRecord.hasPic) && !inheritPicBuffer) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: false, 
-              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە سیستەم تۆمار نەکراوە!' 
+            return res.end(JSON.stringify({
+              success: false,
+              error: 'تکایە سەرەتا وێنەی ئۆتۆمبێلەکە بگرە، چونکە هیچ وێنەیەکی پێشوو بۆ ئەم ئۆتۆمبێلە لە سیستەم تۆمار نەکراوە!'
             }));
           }
 
@@ -1790,11 +1791,11 @@ const server = http.createServer((req, res) => {
             `);
 
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: true, 
-              updated: true, 
-              id: existingRecord.id, 
-              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە سیستەم تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!' 
+            return res.end(JSON.stringify({
+              success: true,
+              updated: true,
+              id: existingRecord.id,
+              message: '✅ وێنەی ئەم ئۆتۆمبێلە لە سیستەم تۆمار کراوە. زانیارییەکان بە سەرکەوتوویی نوێکرانەوە (Update)!'
             }));
           }
 
@@ -1809,7 +1810,7 @@ const server = http.createServer((req, res) => {
           request.input('uuser', sql.NVarChar(50), uuser ? String(uuser).trim().slice(0, 50) : 'Operator');
           request.input('bar_', sql.NVarChar(255), bar_ ? String(bar_).trim().slice(0, 255) : null);
           request.input('N_pshknin', sql.NVarChar(50), cleanNPshknin);
-          
+
           request.input('driver_name', sql.NVarChar(100), driver_name ? String(driver_name).trim().slice(0, 100) : null);
           request.input('mobile', sql.NVarChar(20), mobile ? String(mobile).trim().slice(0, 20) : null);
           request.input('address', sql.NVarChar(200), address ? String(address).trim().slice(0, 200) : null);
@@ -1867,10 +1868,10 @@ const server = http.createServer((req, res) => {
 
           if (isDuplicate) {
             res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: false, 
-              duplicate: true, 
-              error: 'ئەم وێنەیە پێشتر تۆمار کراوە' 
+            return res.end(JSON.stringify({
+              success: false,
+              duplicate: true,
+              error: 'ئەم وێنەیە پێشتر تۆمار کراوە'
             }));
           }
 
@@ -1902,8 +1903,8 @@ const server = http.createServer((req, res) => {
   }
 
   // --- API 10a-2: UPDATE EXISTING CAR_ RECORD (FOR CAR DETAILS TAB) ---
-  if (((pathname === '/api/car-records' || pathname === '/api/car-record') && req.method === 'PUT') || 
-      (pathname === '/api/car-records-update' && (req.method === 'POST' || req.method === 'PUT'))) {
+  if (((pathname === '/api/car-records' || pathname === '/api/car-record') && req.method === 'PUT') ||
+    (pathname === '/api/car-records-update' && (req.method === 'POST' || req.method === 'PUT'))) {
     sanitizeBody(req, async (err, data) => {
       if (err || !data) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2068,17 +2069,17 @@ const server = http.createServer((req, res) => {
           const row = result.recordset && result.recordset[0];
           if (row && row.found) {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: true, 
-              updatedId: row.updatedId, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە' 
+            return res.end(JSON.stringify({
+              success: true,
+              updatedId: row.updatedId,
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە'
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: false, 
-              notFound: true, 
-              error: '⚠️ ئەم ئۆتۆمبێلە پێشتر وێنەی بۆ تۆمار نەکراوە! تکایە سەرەتا لە بەشی تابلێت/کامێرا وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.' 
+            return res.end(JSON.stringify({
+              success: false,
+              notFound: true,
+              error: '⚠️ ئەم ئۆتۆمبێلە پێشتر وێنەی بۆ تۆمار نەکراوە! تکایە سەرەتا لە بەشی تابلێت/کامێرا وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.'
             }));
           }
         } else {
@@ -2111,17 +2112,17 @@ const server = http.createServer((req, res) => {
             if (cleanNPshknin) target.N_pshknin = cleanNPshknin;
 
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: true, 
-              updatedId: target.id, 
-              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە (مۆدی تاقیکاری)' 
+            return res.end(JSON.stringify({
+              success: true,
+              updatedId: target.id,
+              message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە (مۆدی تاقیکاری)'
             }));
           } else {
             res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ 
-              success: false, 
-              notFound: true, 
-              error: '⚠️ ئەم ئۆتۆمبێلە پێشتر وێنەی بۆ تۆمار نەکراوە! تکایە سەرەتا لە بەشی تابلێت/کامێرا وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.' 
+            return res.end(JSON.stringify({
+              success: false,
+              notFound: true,
+              error: '⚠️ ئەم ئۆتۆمبێلە پێشتر وێنەی بۆ تۆمار نەکراوە! تکایە سەرەتا لە بەشی تابلێت/کامێرا وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.'
             }));
           }
         }
@@ -2208,11 +2209,11 @@ const server = http.createServer((req, res) => {
       try {
         const newId = await azService.insertRecord(body);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ 
-          success: true, 
-          server: '62.201.232.190', 
-          message: 'داتا بە سەرکەوتوویی لە خشتەی AZ لەسەر سێرڤەری 62.201.232.190 تۆمارکرا', 
-          id: newId 
+        res.end(JSON.stringify({
+          success: true,
+          server: '62.201.232.190',
+          message: 'داتا بە سەرکەوتوویی لە خشتەی AZ لەسەر سێرڤەری 62.201.232.190 تۆمارکرا',
+          id: newId
         }));
       } catch (insertErr) {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2237,10 +2238,10 @@ const server = http.createServer((req, res) => {
     // ══════════════════════════════════════════════════════════════════════════════
     if (!qCarNo || !qBash || !qPlet || !qNPshknin) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ 
-        success: false, 
-        notFound: true, 
-        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ هێنانەوەی داتا تاوەکو زانیارییەکان تێکەڵاو نەبن' 
+      return res.end(JSON.stringify({
+        success: false,
+        notFound: true,
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئوتومبێل + بەش + پارێزگا + پشکنینی) بوونیان هەبێت بۆ هێنانەوەی داتا تاوەکو زانیارییەکان تێکەڵاو نەبن'
       }));
     }
 
@@ -2570,7 +2571,7 @@ const server = http.createServer((req, res) => {
       });
     } else {
       const nQ = q.toLowerCase();
-      const filtered = carRecords.filter(r => !nQ || 
+      const filtered = carRecords.filter(r => !nQ ||
         (r.carNo && r.carNo.toLowerCase().includes(nQ)) ||
         (r.bash && r.bash.toLowerCase().includes(nQ)) ||
         (r.plet && r.plet.toLowerCase().includes(nQ))
@@ -2596,26 +2597,26 @@ const server = http.createServer((req, res) => {
     fetch(geoUrl, {
       headers: { 'User-Agent': 'CarRecordsApp/1.0' }
     })
-    .then(r => r.json())
-    .then(data => {
-      let placeName = '';
-      if (data.address) {
-        const a = data.address;
-        const local = a.town || a.city || a.village || a.suburb || a.subdistrict || a.neighbourhood || a.county || '';
-        const state = a.state || a.district || a.province || '';
-        const country = a.country || '';
-        const parts = [local, state, country].filter(Boolean);
-        placeName = parts.join('، ');
-      } else if (data.display_name) {
-        placeName = data.display_name.split(',').slice(0, 3).join('، ');
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ placeName: placeName || '', raw: data.address }));
-    })
-    .catch(err => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ placeName: '', error: 'An internal error occurred' }));
-    });
+      .then(r => r.json())
+      .then(data => {
+        let placeName = '';
+        if (data.address) {
+          const a = data.address;
+          const local = a.town || a.city || a.village || a.suburb || a.subdistrict || a.neighbourhood || a.county || '';
+          const state = a.state || a.district || a.province || '';
+          const country = a.country || '';
+          const parts = [local, state, country].filter(Boolean);
+          placeName = parts.join('، ');
+        } else if (data.display_name) {
+          placeName = data.display_name.split(',').slice(0, 3).join('، ');
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ placeName: placeName || '', raw: data.address }));
+      })
+      .catch(err => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ placeName: '', error: 'An internal error occurred' }));
+      });
     return;
   }
 
@@ -2648,7 +2649,7 @@ const server = http.createServer((req, res) => {
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
       filePath = path.join(filePath, 'index.html');
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Path traversal check
   const resolvedPublicDir = path.resolve(PUBLIC_DIR).toLowerCase();

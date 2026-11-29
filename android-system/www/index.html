@@ -721,7 +721,7 @@
               </div>
               <div class="form-group" style="width: 200px; margin-bottom: 0;">
                 <label>ناوی بەکارهێنەری تۆمارکردن</label>
-                <input type="text" id="cd-username" maxlength="30" disabled style="opacity: 0.85; cursor: not-allowed; background: rgba(0,0,0,0.2); padding: 0.5rem; font-weight: bold;">
+                <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input" placeholder="ناوی بەکارهێنەر..." style="font-size: 0.9rem; font-weight: bold; padding: 0.5rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--text-color); border-radius: 6px;">
               </div>
             </div>
           </div>
@@ -891,24 +891,19 @@
             </div>
           </div>
 
-          <!-- Row 5: km (7 digits), qurs (10 digits), time_reg -->
+          <!-- Row 5: km (7 digits), qurs (10 digits) [Time is auto, no input field needed] -->
           <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
-            <div class="form-group" style="flex: 1 1 120px; min-width: 105px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 1 1 140px; min-width: 120px; margin-bottom: 0;">
               <label style="font-size: 0.78rem; margin-bottom: 2px;">کیلۆمەتر (٧ ژمارە)</label>
               <input type="text" id="cd-km" maxlength="7" inputmode="numeric" placeholder="125000"
                 style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
                 oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 7)">
             </div>
-            <div class="form-group" style="flex: 1 1 130px; min-width: 115px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 1 1 150px; min-width: 130px; margin-bottom: 0;">
               <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی قورس (١٠ ژمارە)</label>
               <input type="text" id="cd-qurs" maxlength="10" inputmode="numeric" placeholder="1234567890"
                 style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
                 oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)">
-            </div>
-            <div class="form-group" style="flex: 1 1 110px; min-width: 100px; margin-bottom: 0;">
-              <label style="font-size: 0.78rem; margin-bottom: 2px;">کاتی تۆمارکردن</label>
-              <input type="text" id="cd-timeReg" readonly tabindex="-1" placeholder="--:--:--"
-                style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 0.85rem; direction: ltr; text-align: center; padding: 0.35rem 0.4rem; height: 32px; background: rgba(0, 0, 0, 0.2); opacity: 0.85; cursor: not-allowed;">
             </div>
           </div>
 

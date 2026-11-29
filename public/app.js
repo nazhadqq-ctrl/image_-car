@@ -201,9 +201,9 @@ document.addEventListener('DOMContentLoaded', () => {
       loadDefectsSuggestions();
       loadDefectsBBHistory();
     } else if (viewId === 'car-details') {
-      // Auto-fill username if available
+      // Auto-fill username if available and empty
       const cdUsername = document.getElementById('cd-username');
-      if (cdUsername && state.currentUser) {
+      if (cdUsername && !cdUsername.value && state.currentUser) {
         cdUsername.value = state.currentUser.Username;
       }
 
@@ -215,11 +215,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const mm = String(today.getMonth() + 1).padStart(2, '0');
         const dd = String(today.getDate()).padStart(2, '0');
         cdDateEl.value = `${yyyy}-${mm}-${dd}`;
-      }
-
-      const cdTimeEl = document.getElementById('cd-timeReg');
-      if (cdTimeEl && !cdTimeEl.value) {
-        cdTimeEl.value = new Date().toTimeString().split(' ')[0];
       }
     }
 
@@ -393,6 +388,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── SEQUENTIAL FIELD NAVIGATION CHAIN (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
   const cdFieldSequence = [
+    'cd-username',
+    'cd-labName',
     'cd-carNo',
     'cd-bash',
     'cd-plet',
@@ -411,6 +408,8 @@ document.addEventListener('DOMContentLoaded', () => {
     'cd-inspectionPrice',
     'cd-inspectionResult',
     'cd-notes',
+    'cd-km',
+    'cd-qurs',
     'btn-save-car-details'
   ];
 
@@ -443,15 +442,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Strict sequential chain for Car Details Form
     const cdIndex = cdFieldSequence.indexOf(currentId);
-    if (cdIndex > -1 && cdIndex < cdFieldSequence.length - 1) {
-      const nextId = cdFieldSequence[cdIndex + 1];
-      const nextEl = document.getElementById(nextId);
-      if (nextEl) {
-        nextEl.focus();
-        if (nextEl.select && typeof nextEl.select === 'function') {
-          nextEl.select();
+    if (cdIndex > -1) {
+      let nextIdx = cdIndex + 1;
+      while (nextIdx < cdFieldSequence.length) {
+        const nextId = cdFieldSequence[nextIdx];
+        const nextEl = document.getElementById(nextId);
+        if (nextEl && !nextEl.disabled && nextEl.tabIndex !== -1 && nextEl.offsetParent !== null) {
+          nextEl.focus();
+          if (nextEl.select && typeof nextEl.select === 'function') {
+            nextEl.select();
+          }
+          return;
         }
-        return;
+        nextIdx++;
       }
     }
 
@@ -478,24 +481,28 @@ document.addEventListener('DOMContentLoaded', () => {
     setupAuthListeners();
 
     // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
-    ['car-form', 'car-details-form', 'defects-form'].forEach(formId => {
-      const formEl = document.getElementById(formId);
-      if (formEl) {
-        formEl.addEventListener('keydown', function(e) {
-          if (e.key === 'Enter') {
-            const target = e.target;
-            if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
-            if (target.id === 'btn-save-car-details' || target.type === 'submit') return; // let save click execute
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        const target = e.target;
+        if (!target) return;
+        if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
+        if (target.tagName === 'BUTTON' || target.type === 'submit' || target.id === 'btn-save-car-details' || target.id === 'btn-print-car-details' || target.id === 'btn-save-scanner') return;
 
-            // If target is inside a custom-combobox-wrap, setupCustomCombobox handles Enter selection & transition
-            if (target.closest && target.closest('.custom-combobox-wrap')) return;
-
-            e.preventDefault();
-            window.focusNextElement(target);
+        // If target is inside a custom-combobox-wrap, check if dropdown menu is open
+        const wrap = target.closest ? target.closest('.custom-combobox-wrap') : null;
+        if (wrap) {
+          const menu = wrap.querySelector('.custom-dropdown-menu');
+          if (menu && menu.style.display === 'flex') {
+            // Combobox keydown listener will handle selection and advance
+            return;
           }
-        });
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+        window.focusNextElement(target);
       }
-    });
+    }, true);
 
 
 
@@ -2162,14 +2169,21 @@ document.addEventListener('DOMContentLoaded', () => {
     'کەلار', 'چەمچەماڵ', 'زاخۆ', 'سۆران', 'کۆیە', 'شەقڵاوە', 'ئاکرێ', 'دەربەندیخان', 'کفری'
   ];
 
+  const defaultCarGroups = [
+    'تایبەت', 'کرێ', 'بارهەڵگر', 'کشتوکاڵی', 'حکومی', 'ماتۆڕسکیل',
+    'ئامێری بیناسازی', 'پاس', 'مینی پاس', 'تاکسی', 'پیکاب'
+  ];
+
   window.addressList = (window.addressList && window.addressList.length) ? window.addressList : defaultAddresses;
   window.colorList = (window.colorList && window.colorList.length) ? window.colorList : defaultColors;
+  window.carGroupList = (window.carGroupList && window.carGroupList.length) ? window.carGroupList : defaultCarGroups;
   window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
 
   // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
   setupCustomCombobox('cd-bash', bashList);
   setupCustomCombobox('cd-plet', pletList);
   setupCustomCombobox('cd-N_pshknin', nPshkninList);
+  setupCustomCombobox('cd-carGroup', window.carGroupList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
   setupCustomCombobox('cd-gearType', gearList);
@@ -2774,8 +2788,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name || '';
         if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
         if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
-        if ((rec.time_reg || rec.time_into) && document.getElementById('cd-timeReg')) document.getElementById('cd-timeReg').value = rec.time_reg || rec.time_into;
-        if (rec.user_reg && document.getElementById('cd-username')) document.getElementById('cd-username').value = rec.user_reg;
+        if (document.getElementById('cd-username')) {
+          if (rec.user_reg) {
+            document.getElementById('cd-username').value = rec.user_reg;
+          } else if (rec.uuser) {
+            document.getElementById('cd-username').value = rec.uuser;
+          } else if (state.currentUser && state.currentUser.Username) {
+            document.getElementById('cd-username').value = state.currentUser.Username;
+          }
+        }
 
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
@@ -2808,7 +2829,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         if (recIdEl) recIdEl.value = '';
         // پاککردنەوەی زانیارییەکانی ئۆتۆمبێل تا ڕیکۆردی پشکنینی تر نەمێنێتەوە و تێکەڵاو نەبێت
-        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs', 'cd-timeReg'].forEach(fId => {
+        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs'].forEach(fId => {
           const el = document.getElementById(fId);
           if (el) el.value = '';
         });
@@ -2957,12 +2978,26 @@ document.addEventListener('DOMContentLoaded', () => {
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
-        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-        user_reg: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : (document.getElementById('cd-username') ? document.getElementById('cd-username').value.trim().slice(0, 30) : 'کارمەند'),
-        km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().slice(0, 7) : null,
-        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().slice(0, 10) : null,
-        time_reg: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0],
-        time_into: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0]
+        uuser: (function() {
+          const uEl = document.getElementById('cd-username');
+          const val = uEl ? uEl.value.trim() : '';
+          return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
+        })(),
+        user_reg: (function() {
+          const uEl = document.getElementById('cd-username');
+          const val = uEl ? uEl.value.trim() : '';
+          return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
+        })(),
+        km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().replace(/[^0-9]/g, '').slice(0, 7) : null,
+        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().replace(/[^0-9]/g, '').slice(0, 10) : null,
+        time_reg: (function() {
+          const now = new Date();
+          return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+        })(),
+        time_into: (function() {
+          const now = new Date();
+          return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+        })()
       };
 
       const res = await authFetch('/api/car-records', {
@@ -3214,13 +3249,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -3232,8 +3267,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -3486,10 +3521,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .manager-box {
       width: 80mm;
-      border: 1px solid #000000;
+      border: none;
       text-align: center;
       padding: 5px 8px;
-      background: rgba(255, 255, 255, 0.95);
+      background: transparent;
       position: relative;
       margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
     }
@@ -3799,13 +3834,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -3817,8 +3852,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرنەچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -4097,10 +4132,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .manager-box {
       width: 78mm;
-      border: 1px solid #000000;
+      border: none;
       text-align: center;
       padding: 4px 8px;
-      background: rgba(255, 255, 255, 0.95);
+      background: transparent;
       position: relative;
       margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
     }
@@ -4420,13 +4455,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -4438,8 +4473,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە + تێبینی').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -4720,10 +4755,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .manager-box {
       width: 78mm;
-      border: 1px solid #000000;
+      border: none;
       text-align: center;
       padding: 4px 8px;
-      background: rgba(255, 255, 255, 0.95);
+      background: transparent;
       position: relative;
       margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
     }
@@ -5059,8 +5094,7 @@ document.addEventListener('DOMContentLoaded', () => {
       'cd-expiryDate',
       'cd-labName',
       'cd-km',
-      'cd-qurs',
-      'cd-timeReg'
+      'cd-qurs'
     ];
     fields.forEach(id => {
       const el = document.getElementById(id);
@@ -5069,9 +5103,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const cdDate = document.getElementById('cd-date_');
     if (cdDate) cdDate.value = getLocalISODate();
-
-    const cdTime = document.getElementById('cd-timeReg');
-    if (cdTime) cdTime.value = new Date().toTimeString().split(' ')[0];
 
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
     if (assuranceBadge) assuranceBadge.style.display = 'none';
@@ -5187,11 +5218,12 @@ document.addEventListener('DOMContentLoaded', () => {
       record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
       record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
       record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
-      record.uuser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || record.uuser || state.currentUser || 'Operator';
+      const formUser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || record.uuser || 'کارمەند';
+      record.uuser = formUser;
+      record.user_reg = formUser;
       record.km = (document.getElementById('cd-km') && document.getElementById('cd-km').value.trim()) || record.km || null;
       record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
-      record.time_reg = (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || record.time_reg || null;
-      record.user_reg = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || null;
+      record.time_reg = record.time_reg || record.time_into || new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
 
             // Branch printing based on inspection result (3 RDLC templates):
       const finalResult = String(record.result || '').trim();
