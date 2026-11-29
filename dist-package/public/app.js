@@ -3284,7 +3284,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 4mm 8mm 4mm 8mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3308,8 +3308,8 @@ document.addEventListener('DOMContentLoaded', () => {
     .cert-container {
       width: 194mm;
       max-width: 194mm;
-      height: 288mm;
-      max-height: 288mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
       display: flex;
@@ -3547,25 +3547,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .footer-manager-row {
       display: flex;
-      justify-content: flex-end; /* In RTL: aligns manager box to the LEFT */
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 2px;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
-      width: 75mm;
-      border: 1.5px solid #000000;
+      width: 80mm;
+      border: none;
       text-align: center;
       padding: 2px 6px;
-      background: #ffffff;
+      background: transparent;
       position: relative;
     }
     .manager-title {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
     }
     .manager-name {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
     }
     .footer-divider-top {
@@ -3642,7 +3642,7 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4mm 8mm 4mm 8mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
@@ -3658,8 +3658,8 @@ document.addEventListener('DOMContentLoaded', () => {
       .cert-container {
         width: 194mm !important;
         max-width: 194mm !important;
-        height: 288mm !important;
-        max-height: 288mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
         overflow: hidden !important;
@@ -3931,7 +3931,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 4mm 8mm 4mm 8mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3955,8 +3955,8 @@ document.addEventListener('DOMContentLoaded', () => {
     .cert-container {
       width: 194mm;
       max-width: 194mm;
-      height: 288mm;
-      max-height: 288mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
       display: flex;
@@ -4194,23 +4194,23 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 2px;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
-      width: 75mm;
-      border: 1.5px solid #000000;
+      width: 80mm;
+      border: none;
       text-align: center;
       padding: 2px 6px;
-      background: #ffffff;
+      background: transparent;
       position: relative;
     }
     .manager-title {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
     }
     .manager-name {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
     }
     .footer-divider-top {
@@ -4287,7 +4287,7 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4mm 8mm 4mm 8mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
@@ -4303,8 +4303,8 @@ document.addEventListener('DOMContentLoaded', () => {
       .cert-container {
         width: 194mm !important;
         max-width: 194mm !important;
-        height: 288mm !important;
-        max-height: 288mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
         overflow: hidden !important;
@@ -4588,7 +4588,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 4mm 8mm 4mm 8mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -4612,8 +4612,8 @@ document.addEventListener('DOMContentLoaded', () => {
     .cert-container {
       width: 194mm;
       max-width: 194mm;
-      height: 288mm;
-      max-height: 288mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
       display: flex;
@@ -4853,23 +4853,23 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 2px;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
-      width: 75mm;
-      border: 1.5px solid #000000;
+      width: 80mm;
+      border: none;
       text-align: center;
       padding: 2px 6px;
-      background: #ffffff;
+      background: transparent;
       position: relative;
     }
     .manager-title {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
     }
     .manager-name {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
     }
     .footer-divider-top {
@@ -4946,7 +4946,7 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4mm 8mm 4mm 8mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
@@ -4962,8 +4962,8 @@ document.addEventListener('DOMContentLoaded', () => {
       .cert-container {
         width: 194mm !important;
         max-width: 194mm !important;
-        height: 288mm !important;
-        max-height: 288mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
         overflow: hidden !important;
