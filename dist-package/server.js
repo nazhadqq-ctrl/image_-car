@@ -477,6 +477,153 @@ if (dbConfig.setupCompleted && dbConfig.server) {
   initSqlServer(dbConfig);
 }
 
+// ══════════════════════════════════════════════════════════════════
+// 🛑 DEDICATED CLASS: PERMANENT [dbo].[AZ] SERVICE ON 62.201.232.190
+// تایبەت بە پشکنین، خوێندنەوە و تۆمارکردنی ئۆتۆمبێلە ڕاگیراوەکان (حجز) لە تاقیگەکانی تر
+// ══════════════════════════════════════════════════════════════════
+class AzTableService {
+  constructor() {
+    this.config = {
+      server: process.env.AZ_SERVER || '62.201.232.190',
+      database: process.env.AZ_DATABASE || 'Taqega',
+      user: process.env.AZ_USER || 'sa',
+      password: process.env.AZ_PASSWORD || 'Nazhad@5759',
+      port: parseInt(process.env.AZ_PORT) || 1433,
+      connectionTimeout: 15000,
+      requestTimeout: 30000,
+      pool: {
+        max: 20,
+        min: 2,
+        idleTimeoutMillis: 30000
+      },
+      options: {
+        encrypt: false,
+        trustServerCertificate: true
+      }
+    };
+    this.pool = null;
+    this.isConnected = false;
+  }
+
+  async getPool() {
+    if (!sql) return null;
+    if (this.pool && this.pool.connected) return this.pool;
+    try {
+      if (this.pool) {
+        try { await this.pool.close(); } catch (_) {}
+      }
+      this.pool = new sql.ConnectionPool(this.config);
+      await this.pool.connect();
+      this.isConnected = true;
+      console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
+      return this.pool;
+    } catch (err) {
+      console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${this.config.server}]:`, err.message);
+      this.isConnected = false;
+      return null;
+    }
+  }
+
+  async checkCarInAz(carNo, bash, plet) {
+    if (!carNo || !bash || !plet) return null;
+    try {
+      const pool = await this.getPool();
+      if (!pool) return null;
+
+      const req = new sql.Request(pool);
+      req.input('carNo', sql.NVarChar(50), String(carNo).trim());
+      req.input('bash', sql.NVarChar(50), String(bash).trim());
+      req.input('plet', sql.NVarChar(50), String(plet).trim());
+
+      const res = await req.query(`
+        SELECT TOP 1 id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model
+        FROM dbo.AZ
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+        ORDER BY id DESC;
+      `);
+
+      if (res && res.recordset && res.recordset.length > 0) {
+        return res.recordset[0];
+      }
+      return null;
+    } catch (err) {
+      console.error('AzTableService checkCarInAz error:', err.message);
+      return null;
+    }
+  }
+
+  async insertRecord(data) {
+    try {
+      const pool = await this.getPool();
+      if (!pool) throw new Error('Could not connect to AZ Server (62.201.232.190)');
+
+      const req = new sql.Request(pool);
+      req.input('auto_no', sql.NVarChar(50), data.auto_no || data.carNo || null);
+      req.input('bash', sql.NVarChar(50), data.bash || null);
+      req.input('plet', sql.NVarChar(50), data.plet || null);
+      req.input('Name_', sql.NVarChar(150), data.Name_ || data.name || data.lab_name || null);
+      req.input('Date_', sql.Date, data.Date_ || data.date || getLocalISODate());
+      req.input('car_type', sql.NVarChar(250), data.car_type || null);
+      req.input('Gear', sql.NVarChar(50), data.Gear || data.gear || null);
+      req.input('color', sql.NVarChar(150), data.color || null);
+      req.input('shassy', sql.NVarChar(50), data.shassy || data.chassis || null);
+      req.input('resulat', sql.NVarChar(50), data.resulat || data.result || 'دەرنەچووە');
+      req.input('mobile', sql.NVarChar(14), data.mobile || null);
+      req.input('Car_group', sql.NVarChar(150), data.Car_group || data.car_group || null);
+      req.input('Feull', sql.NVarChar(20), data.Feull || data.fuel || null);
+      req.input('Model', sql.NVarChar(4), data.Model || data.model || null);
+      req.input('celender', sql.NVarChar(4), data.celender || data.pistons || null);
+      req.input('N_pshknin', sql.NVarChar(50), data.N_pshknin || null);
+      req.input('NNote_', sql.NVarChar(100), data.NNote_ || data.note || null);
+      req.input('Barcod', sql.NVarChar(50), data.Barcod || data.barcode || null);
+      req.input('date_ex', sql.Date, data.date_ex || data.expire_date || null);
+      req.input('adress', sql.NVarChar(50), data.adress || data.address || null);
+
+      const res = await req.query(`
+        INSERT INTO dbo.AZ (
+          auto_no, bash, plet, Name_, Date_, car_type, Gear, color, shassy,
+          resulat, date_insert, mobile, Car_group, Feull, Model, celender,
+          N_pshknin, NNote_, Barcod, date_ex, adress
+        )
+        VALUES (
+          @auto_no, @bash, @plet, @Name_, @Date_, @car_type, @Gear, @color, @shassy,
+          @resulat, GETDATE(), @mobile, @Car_group, @Feull, @Model, @celender,
+          @N_pshknin, @NNote_, @Barcod, @date_ex, @adress
+        );
+        SELECT SCOPE_IDENTITY() AS newId;
+      `);
+      return res.recordset && res.recordset[0] ? res.recordset[0].newId : true;
+    } catch (err) {
+      console.error('AzTableService insertRecord error:', err.message);
+      throw err;
+    }
+  }
+
+  async getLatestRecords(limit = 100) {
+    try {
+      const pool = await this.getPool();
+      if (!pool) return [];
+      const req = new sql.Request(pool);
+      const res = await req.query(`
+        SELECT TOP (${parseInt(limit) || 100})
+          id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model, N_pshknin, date_insert
+        FROM dbo.AZ
+        ORDER BY id DESC;
+      `);
+      return res.recordset || [];
+    } catch (err) {
+      console.error('AzTableService getLatestRecords error:', err.message);
+      return [];
+    }
+  }
+}
+
+const azService = new AzTableService();
+// Initialize AZ pool connection on startup
+azService.getPool().catch(() => {});
+
 function sanitizeBody(req, callback) {
   let body = '';
   let size = 0;
@@ -1494,20 +1641,10 @@ const server = http.createServer((req, res) => {
         }
 
         if (isSqlServerConnected && sql) {
-          // پشکنینی ڕێگری تەیبڵی AZ لە کاتی تۆمارکردنی ئۆتۆمبێل لە CAR_
+          // پشکنینی ڕێگری تەیبڵی AZ لەسەر سێرڤەری هەمیشەیی 62.201.232.190 لە کاتی تۆمارکردنی ئۆتۆمبێل
           try {
-            const azGuardReq = new sql.Request();
-            azGuardReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
-            azGuardReq.input('azBash', sql.NVarChar(50), cleanBash || null);
-            azGuardReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
-            const azGuardRes = await azGuardReq.query(`
-              SELECT TOP 1 id, Name_ FROM dbo.AZ
-              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
-                AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
-                AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-              ORDER BY id DESC;
-            `);
-            if (azGuardRes.recordset && azGuardRes.recordset.length > 0) {
+            const azMatch = await azService.checkCarInAz(cleanCarNo, cleanBash, cleanPlet);
+            if (azMatch) {
               res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
               return res.end(JSON.stringify({
                 success: false,
@@ -1750,34 +1887,24 @@ const server = http.createServer((req, res) => {
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
-      // پشکنینی ڕێگری لە تەیبڵی AZ پێش ئەپدەیت یان پاشەکەوتکردن
-      if (isSqlServerConnected && sql && cleanCarNo && cleanBash && cleanPlet) {
-        try {
-          const azCheckReq = new sql.Request();
-          azCheckReq.input('azCarNo', sql.NVarChar(50), cleanCarNo);
-          azCheckReq.input('azBash', sql.NVarChar(50), cleanBash || null);
-          azCheckReq.input('azPlet', sql.NVarChar(50), cleanPlet || null);
-          const azCheckRes = await azCheckReq.query(`
-            SELECT TOP 1 id, Name_ FROM dbo.AZ
-            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@azCarNo, ' ', ''), '-', ''))
-              AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@azBash, ' ', ''), '-', '')
-              AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@azPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-            ORDER BY id DESC;
-          `);
-          if (azCheckRes.recordset && azCheckRes.recordset.length > 0) {
-            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({
-              success: false,
-              blockedByAz: true,
-              error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
-            }));
-          }
-        } catch (azErr) {
-          console.warn('AZ guard check error:', azErr);
-        }
-      }
-
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : null;
+
+        // پشکنینی ڕێگری لە تەیبڵی AZ لەسەر سێرڤەری هەمیشەیی 62.201.232.190 پێش ئەپدەیت
+        if (cleanCarNo && cleanBash && cleanPlet) {
+          try {
+            const azMatch = await azService.checkCarInAz(cleanCarNo, cleanBash, cleanPlet);
+            if (azMatch) {
+              res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+              return res.end(JSON.stringify({
+                success: false,
+                blockedByAz: true,
+                error: 'ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر\nووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان'
+              }));
+            }
+          } catch (azErr) {
+            console.warn('AZ guard check error:', azErr);
+          }
+        }
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : null;
         const cleanDriverName = driver_name ? String(driver_name).trim().slice(0, 100) : null;
         const cleanMobile = mobile ? String(mobile).trim().slice(0, 20) : null;
@@ -1960,7 +2087,7 @@ const server = http.createServer((req, res) => {
   }
 
 
-  // --- API 10a-2.8: CHECK AZ TABLE (OTHER LABS / DEFECTIVE VEHICLE CHECK) ---
+  // --- API 10a-2.8: CHECK AZ TABLE (PERMANENT 62.201.232.190 / حجز & OTHER LABS) ---
   if (pathname === '/api/check-az' && req.method === 'GET') {
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
     const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
@@ -1973,25 +2100,14 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
     }
 
-    if (isSqlServerConnected && sql) {
-      const request = new sql.Request();
-      request.input('carNo', sql.NVarChar(50), qCarNo);
-      request.input('bash', sql.NVarChar(50), qBash);
-      request.input('plet', sql.NVarChar(50), qPlet);
-
-      request.query(`
-        SELECT TOP 1 id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model
-        FROM dbo.AZ
-        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-          AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
-          AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-        ORDER BY id DESC;
-      `).then(result => {
-        if (result.recordset && result.recordset.length > 0) {
-          const row = result.recordset[0];
+    (async () => {
+      try {
+        const row = await azService.checkCarInAz(qCarNo, qBash, qPlet);
+        if (row) {
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({
             inAz: true,
+            server: '62.201.232.190',
             record: {
               id: row.id,
               Psulla: row.Psulla,
@@ -2010,15 +2126,51 @@ const server = http.createServer((req, res) => {
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ inAz: false }));
-      }).catch(err => {
-        console.error('check-az sql error:', err);
+      } catch (err) {
+        console.error('check-az service error:', err);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ inAz: false, error: err.message }));
-      });
-    } else {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ inAz: false }));
-    }
+      }
+    })();
+    return;
+  }
+
+  // --- API 10a-2.9: READ/WRITE TO PERMANENT AZ TABLE ON 62.201.232.190 ---
+  if (pathname === '/api/az-records' && req.method === 'GET') {
+    (async () => {
+      try {
+        const limit = parseInt(parsedUrl.query.limit) || 100;
+        const records = await azService.getLatestRecords(limit);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, server: '62.201.232.190', count: records.length, records }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    })();
+    return;
+  }
+
+  if (pathname === '/api/az-records' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      if (err || !body) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid payload' }));
+      }
+      try {
+        const newId = await azService.insertRecord(body);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ 
+          success: true, 
+          server: '62.201.232.190', 
+          message: 'داتا بە سەرکەوتوویی لە خشتەی AZ لەسەر سێرڤەری 62.201.232.190 تۆمارکرا', 
+          id: newId 
+        }));
+      } catch (insertErr) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: insertErr.message }));
+      }
+    });
     return;
   }
 
