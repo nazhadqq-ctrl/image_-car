@@ -3284,7 +3284,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 4mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3293,21 +3293,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 288mm;
+      max-height: 288mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -3434,7 +3444,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -3493,56 +3503,32 @@ document.addEventListener('DOMContentLoaded', () => {
       text-align: right;
     }
 
-    /* Lower Section: Vehicle Photo on LEFT, Manager Signature Box UNDERNEATH with space, Watermark across */
+    /* Lower Section: Vehicle Photo on LEFT, Watermark across */
     .lower-section {
       position: relative;
       display: flex;
-      justify-content: flex-end; /* In RTL: puts photo-and-manager column on LEFT matching RDLC */
-      align-items: flex-start;
-      margin-top: 5px;
-      margin-bottom: 5px;
-      min-height: 84mm;
-    }
-    .photo-and-manager-col {
-      width: 98mm;
-      display: flex;
-      flex-direction: column;
+      justify-content: flex-end; /* In RTL: puts photo on LEFT matching RDLC */
       align-items: center;
-      position: relative;
-      z-index: 1;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      height: 42mm;
+      max-height: 42mm;
     }
     .car-image-box {
-      width: 98mm;
-      height: 52mm;
+      width: 88mm;
+      height: 42mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 80mm;
-      border: none;
-      text-align: center;
-      padding: 5px 8px;
-      background: transparent;
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
+      z-index: 1;
     }
     .watermark-bg {
       position: absolute;
-      top: 45%;
+      top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -3553,20 +3539,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box + Divider + Legal Notice + Divider + Contact Line (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the LEFT */
+      width: 100%;
+      margin-bottom: 2px;
+    }
+    .manager-box {
+      width: 75mm;
+      border: 1.5px solid #000000;
+      text-align: center;
+      padding: 2px 6px;
+      background: #ffffff;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 9.5pt;
+      font-weight: bold;
+      margin-bottom: 1px;
+    }
+    .manager-name {
+      font-size: 9.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -3576,12 +3590,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -3627,22 +3642,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 4mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 288mm !important;
+        max-height: 288mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -3769,32 +3796,36 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     </div>
 
-    <!-- Lower Section: Vehicle Image on LEFT + Manager Signature UNDERNEATH with space + Watermark -->
+    <!-- Lower Section: Vehicle Photo on LEFT + Watermark in Background -->
     <div class="lower-section">
       <div class="watermark-bg">
         <img src="${watermark}" alt="Traffic Shield" />
       </div>
 
-      <div class="photo-and-manager-col">
-        <div class="car-image-box">
-          ${photoHtml}
-        </div>
+      <div class="car-image-box">
+        ${photoHtml}
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
@@ -3900,7 +3931,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 4mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3909,21 +3940,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 288mm;
+      max-height: 288mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -4045,7 +4086,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -4085,16 +4126,16 @@ document.addEventListener('DOMContentLoaded', () => {
       letter-spacing: 0.5px;
     }
 
-    /* Failed Middle Section: RTL Defect Table on RIGHT, Car Photo + Manager on LEFT */
+    /* Failed Middle Section: RTL Defect Table on RIGHT, Car Photo on LEFT */
     .failed-middle-section {
       position: relative;
       display: flex;
       gap: 10px;
       align-items: flex-start;
       justify-content: space-between;
-      margin-top: 4px;
-      margin-bottom: 4px;
-      min-height: 84mm;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      min-height: 44mm;
     }
     .defects-col {
       flex: 1;
@@ -4106,54 +4147,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .defects-notes-box {
       border: 1.5px solid #000000;
-      min-height: 26px;
-      padding: 4px 6px;
+      min-height: 20px;
+      padding: 3px 6px;
       font-size: 8.5pt;
       text-align: right;
       background: #ffffff;
       margin-top: 2px;
     }
-    .photo-and-manager-col {
-      width: 90mm;
+    .photo-col {
+      width: 86mm;
       flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       position: relative;
       z-index: 1;
     }
     .car-image-box {
-      width: 90mm;
-      height: 52mm;
+      width: 86mm;
+      height: 44mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 78mm;
-      border: none;
-      text-align: center;
-      padding: 4px 8px;
-      background: transparent;
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
     }
     .watermark-bg {
       position: absolute;
       top: 45%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -4164,20 +4184,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
+      width: 100%;
+      margin-bottom: 2px;
+    }
+    .manager-box {
+      width: 75mm;
+      border: 1.5px solid #000000;
+      text-align: center;
+      padding: 2px 6px;
+      background: #ffffff;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 9.5pt;
+      font-weight: bold;
+      margin-bottom: 1px;
+    }
+    .manager-name {
+      font-size: 9.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -4187,12 +4235,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -4238,22 +4287,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 4mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 288mm !important;
+        max-height: 288mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -4396,27 +4457,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- Left Column: Vehicle Image + Manager Box with 2cm space -->
-      <div class="photo-and-manager-col">
+      <!-- Left Column: Vehicle Image -->
+      <div class="photo-col">
         <div class="car-image-box">
           ${photoHtml}
         </div>
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
@@ -4521,7 +4588,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 4mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -4530,21 +4597,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 288mm;
+      max-height: 288mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -4666,7 +4743,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -4717,16 +4794,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 4px;
     }
 
-    /* Middle Section: RTL Green Remarks Table on RIGHT, Car Photo + Manager on LEFT */
+    /* Middle Section: RTL Green Remarks Table on RIGHT, Car Photo on LEFT */
     .middle-section-notes {
       position: relative;
       display: flex;
       gap: 10px;
       align-items: flex-start;
       justify-content: space-between;
-      margin-top: 4px;
-      margin-bottom: 4px;
-      min-height: 84mm;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      min-height: 44mm;
     }
     .remarks-col {
       flex: 1;
@@ -4736,47 +4813,26 @@ document.addEventListener('DOMContentLoaded', () => {
       position: relative;
       z-index: 1;
     }
-    .photo-and-manager-col {
-      width: 90mm;
+    .photo-col {
+      width: 86mm;
       flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       position: relative;
       z-index: 1;
     }
     .car-image-box {
-      width: 90mm;
-      height: 52mm;
+      width: 86mm;
+      height: 44mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 78mm;
-      border: none;
-      text-align: center;
-      padding: 4px 8px;
-      background: transparent;
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
     }
     .watermark-bg {
       position: absolute;
       top: 45%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -4787,20 +4843,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
+      width: 100%;
+      margin-bottom: 2px;
+    }
+    .manager-box {
+      width: 75mm;
+      border: 1.5px solid #000000;
+      text-align: center;
+      padding: 2px 6px;
+      background: #ffffff;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 9.5pt;
+      font-weight: bold;
+      margin-bottom: 1px;
+    }
+    .manager-name {
+      font-size: 9.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -4810,12 +4894,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -4861,22 +4946,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 4mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 288mm !important;
+        max-height: 288mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -5019,27 +5116,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </table>
       </div>
 
-      <!-- Left Column: Vehicle Image + Manager Box with 2cm space -->
-      <div class="photo-and-manager-col">
+      <!-- Left Column: Vehicle Image -->
+      <div class="photo-col">
         <div class="car-image-box">
           ${photoHtml}
         </div>
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
