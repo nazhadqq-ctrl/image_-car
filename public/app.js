@@ -216,6 +216,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const dd = String(today.getDate()).padStart(2, '0');
         cdDateEl.value = `${yyyy}-${mm}-${dd}`;
       }
+
+      const cdTimeEl = document.getElementById('cd-timeReg');
+      if (cdTimeEl && !cdTimeEl.value) {
+        cdTimeEl.value = new Date().toTimeString().split(' ')[0];
+      }
     }
 
     if (window.lucide) lucide.createIcons();
@@ -2767,6 +2772,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
         if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
         if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name || '';
+        if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
+        if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
+        if ((rec.time_reg || rec.time_into) && document.getElementById('cd-timeReg')) document.getElementById('cd-timeReg').value = rec.time_reg || rec.time_into;
+        if (rec.user_reg && document.getElementById('cd-username')) document.getElementById('cd-username').value = rec.user_reg;
 
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
@@ -2799,7 +2808,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         if (recIdEl) recIdEl.value = '';
         // پاککردنەوەی زانیارییەکانی ئۆتۆمبێل تا ڕیکۆردی پشکنینی تر نەمێنێتەوە و تێکەڵاو نەبێت
-        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate'].forEach(fId => {
+        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs', 'cd-timeReg'].forEach(fId => {
           const el = document.getElementById(fId);
           if (el) el.value = '';
         });
@@ -2948,7 +2957,12 @@ document.addEventListener('DOMContentLoaded', () => {
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
-        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند'
+        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
+        user_reg: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : (document.getElementById('cd-username') ? document.getElementById('cd-username').value.trim().slice(0, 30) : 'کارمەند'),
+        km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().slice(0, 7) : null,
+        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().slice(0, 10) : null,
+        time_reg: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0],
+        time_into: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0]
       };
 
       const res = await authFetch('/api/car-records', {
@@ -5043,7 +5057,10 @@ document.addEventListener('DOMContentLoaded', () => {
       'cd-notes',
       'cd-recordId',
       'cd-expiryDate',
-      'cd-labName'
+      'cd-labName',
+      'cd-km',
+      'cd-qurs',
+      'cd-timeReg'
     ];
     fields.forEach(id => {
       const el = document.getElementById(id);
@@ -5052,6 +5069,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const cdDate = document.getElementById('cd-date_');
     if (cdDate) cdDate.value = getLocalISODate();
+
+    const cdTime = document.getElementById('cd-timeReg');
+    if (cdTime) cdTime.value = new Date().toTimeString().split(' ')[0];
 
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
     if (assuranceBadge) assuranceBadge.style.display = 'none';
@@ -5168,6 +5188,10 @@ document.addEventListener('DOMContentLoaded', () => {
       record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
       record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
       record.uuser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || record.uuser || state.currentUser || 'Operator';
+      record.km = (document.getElementById('cd-km') && document.getElementById('cd-km').value.trim()) || record.km || null;
+      record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
+      record.time_reg = (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || record.time_reg || null;
+      record.user_reg = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || null;
 
             // Branch printing based on inspection result (3 RDLC templates):
       const finalResult = String(record.result || '').trim();

@@ -192,7 +192,7 @@
           <i data-lucide="search" style="color: var(--accent-cyan);"></i>
           <span>Search Database Records</span>
         </h2>
-        <p class="card-subtitle">Search entries in active SQL Server `dbo.CAR_` table</p>
+        <p class="card-subtitle">گەڕان و پشکنینی تۆمارەکان لە سیستەم</p>
 
         <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
           <input type="text" id="search-input" placeholder="Search by Car No, Inspector, or Date..." style="flex:1;">
@@ -316,15 +316,11 @@
           <i data-lucide="car" style="color: var(--accent-emerald);"></i>
           <span>زانیاری ئوتومبێل</span>
         </h2>
-        <p class="card-subtitle">زانیاری ئۆتۆمبێل پڕبکەرەوە و وێنە بگرە بۆ پاشەکەوتکردن لە SQL Server</p>
-        <div id="v1.5.6-scanner-badge" style="display:inline-flex; align-items:center; gap:0.4rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); padding:0.35rem 0.85rem; border-radius:8px; color:#34d399; font-size:0.8rem; font-weight:700; margin-bottom:1rem;">
-          <i data-lucide="shield-check" style="width:16px;height:16px;"></i>
-          <span>🛡️ وەشانی نوێ v1.5.6: پاراستنی هەڵبژاردنی پشکنین (دووەم) و هاوتاکردنی تەواو لەگەڵ خشتەی AA لە داتابەیسی تاقیگە</span>
-        </div>
+        <p class="card-subtitle">زانیاری ئۆتۆمبێل پڕبکەرەوە و وێنە بگرە بۆ پاشەکەوتکردن لە سیستەم</p>
 
         <form id="car-form" class="form-grid">
           <div class="form-group">
-            <label>ژمارەی ئوتومبێل بنوسە [carNo]</label>
+            <label>ژمارەی ئۆتۆمبێل بنووسە</label>
             <input type="text" id="car-carNo" maxlength="8" required
               placeholder="e.g. 77481AB"
               inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
@@ -369,7 +365,7 @@
             </div>
           </div>
           <div class="form-group">
-            <label>بەرواری پشکنین [date_into]</label>
+            <label>بەرواری پشکنین</label>
             <input type="date" id="car-date_into" readonly tabindex="-1" style="opacity: 0.75; cursor: not-allowed; pointer-events: none; background: rgba(0, 0, 0, 0.35);">
           </div>
           <div class="form-group">
@@ -724,8 +720,8 @@
                 <input type="text" id="cd-labName" dir="rtl" class="kurdish-input" value="تاقیگەی ناوەندی" style="font-size: 0.9rem; font-weight: bold; padding: 0.5rem; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: var(--text-color);">
               </div>
               <div class="form-group" style="width: 200px; margin-bottom: 0;">
-                <label>ناوی بەکارهێنەر</label>
-                <input type="text" id="cd-username" disabled style="opacity: 0.7; cursor: not-allowed; background: rgba(0,0,0,0.2); padding: 0.5rem;">
+                <label>ناوی بەکارهێنەری تۆمارکردن</label>
+                <input type="text" id="cd-username" maxlength="30" disabled style="opacity: 0.85; cursor: not-allowed; background: rgba(0,0,0,0.2); padding: 0.5rem; font-weight: bold;">
               </div>
             </div>
           </div>
@@ -895,6 +891,27 @@
             </div>
           </div>
 
+          <!-- Row 5: km (7 digits), qurs (10 digits), time_reg -->
+          <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
+            <div class="form-group" style="flex: 1 1 120px; min-width: 105px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">کیلۆمەتر (٧ ژمارە)</label>
+              <input type="text" id="cd-km" maxlength="7" inputmode="numeric" placeholder="125000"
+                style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 7)">
+            </div>
+            <div class="form-group" style="flex: 1 1 130px; min-width: 115px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی قورس (١٠ ژمارە)</label>
+              <input type="text" id="cd-qurs" maxlength="10" inputmode="numeric" placeholder="1234567890"
+                style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: left; padding: 0.35rem 0.5rem; height: 32px;"
+                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)">
+            </div>
+            <div class="form-group" style="flex: 1 1 110px; min-width: 100px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">کاتی تۆمارکردن</label>
+              <input type="text" id="cd-timeReg" readonly tabindex="-1" placeholder="--:--:--"
+                style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 0.85rem; direction: ltr; text-align: center; padding: 0.35rem 0.4rem; height: 32px; background: rgba(0, 0, 0, 0.2); opacity: 0.85; cursor: not-allowed;">
+            </div>
+          </div>
+
           <!-- دڵنیایی ڕاکێشانی داتا و تەواوبوونی مەرجەکان (ژمارە + بەش + پارێزگا + بەرواری ئەمڕۆ) -->
           <div id="cd-conditions-assurance-badge" style="display: none; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; margin-bottom: 0.4rem; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.88rem; font-weight: 700; line-height: 1.5; direction: rtl; transition: all 0.3s ease;">
           </div>
@@ -902,7 +919,7 @@
           <div class="form-group" style="margin-top: 0.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
             <button type="button" id="btn-save-car-details" class="btn btn-primary" style="flex: 2; min-width: 220px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border-color: #10b981;">
               <i data-lucide="refresh-cw"></i>
-              <span>پاشەکەوتکردن (نوێکردنەوە لە خشتەی CAR_)</span>
+              <span>پاشەکەوتکردن (نوێکردنەوەی زانیارییەکانی پشکنین)</span>
             </button>
             <button type="button" id="btn-print-car-details" class="btn" style="flex: 1; min-width: 190px; padding: 0.8rem; font-size: 1rem; background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); color: #fff; font-weight: bold; border: 1px solid #2563eb; display: flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 4px 14px rgba(37,99,235,0.35); cursor: pointer;" title="چاپکردنی پسوولەی پشکنین بە مەرجی (ژمارە + بەش + پارێزگا + ئەمڕۆ)">
               <i data-lucide="printer"></i>
@@ -1193,8 +1210,8 @@
     </div>
   </main>
 
-  <script src="certificate-assets.js?v=1.8.6"></script>
-  <script src="config.js?v=1.8.6"></script>
-  <script src="app.js?v=1.8.6-build1110"></script>
+  <script src="certificate-assets.js?v=1.8.15"></script>
+  <script src="config.js?v=1.8.15"></script>
+  <script src="app.js?v=1.8.15-build1170"></script>
 </body>
 </html>
