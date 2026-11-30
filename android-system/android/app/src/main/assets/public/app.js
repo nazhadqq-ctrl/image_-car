@@ -201,9 +201,9 @@ document.addEventListener('DOMContentLoaded', () => {
       loadDefectsSuggestions();
       loadDefectsBBHistory();
     } else if (viewId === 'car-details') {
-      // Auto-fill username if available
+      // Auto-fill username if available and empty
       const cdUsername = document.getElementById('cd-username');
-      if (cdUsername && state.currentUser) {
+      if (cdUsername && !cdUsername.value && state.currentUser) {
         cdUsername.value = state.currentUser.Username;
       }
 
@@ -215,11 +215,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const mm = String(today.getMonth() + 1).padStart(2, '0');
         const dd = String(today.getDate()).padStart(2, '0');
         cdDateEl.value = `${yyyy}-${mm}-${dd}`;
-      }
-
-      const cdTimeEl = document.getElementById('cd-timeReg');
-      if (cdTimeEl && !cdTimeEl.value) {
-        cdTimeEl.value = new Date().toTimeString().split(' ')[0];
       }
     }
 
@@ -393,6 +388,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── SEQUENTIAL FIELD NAVIGATION CHAIN (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
   const cdFieldSequence = [
+    'cd-username',
+    'cd-labName',
     'cd-carNo',
     'cd-bash',
     'cd-plet',
@@ -411,6 +408,8 @@ document.addEventListener('DOMContentLoaded', () => {
     'cd-inspectionPrice',
     'cd-inspectionResult',
     'cd-notes',
+    'cd-km',
+    'cd-qurs',
     'btn-save-car-details'
   ];
 
@@ -443,15 +442,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Strict sequential chain for Car Details Form
     const cdIndex = cdFieldSequence.indexOf(currentId);
-    if (cdIndex > -1 && cdIndex < cdFieldSequence.length - 1) {
-      const nextId = cdFieldSequence[cdIndex + 1];
-      const nextEl = document.getElementById(nextId);
-      if (nextEl) {
-        nextEl.focus();
-        if (nextEl.select && typeof nextEl.select === 'function') {
-          nextEl.select();
+    if (cdIndex > -1) {
+      let nextIdx = cdIndex + 1;
+      while (nextIdx < cdFieldSequence.length) {
+        const nextId = cdFieldSequence[nextIdx];
+        const nextEl = document.getElementById(nextId);
+        if (nextEl && !nextEl.disabled && nextEl.tabIndex !== -1 && nextEl.offsetParent !== null) {
+          nextEl.focus();
+          if (nextEl.select && typeof nextEl.select === 'function') {
+            nextEl.select();
+          }
+          return;
         }
-        return;
+        nextIdx++;
       }
     }
 
@@ -478,24 +481,28 @@ document.addEventListener('DOMContentLoaded', () => {
     setupAuthListeners();
 
     // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
-    ['car-form', 'car-details-form', 'defects-form'].forEach(formId => {
-      const formEl = document.getElementById(formId);
-      if (formEl) {
-        formEl.addEventListener('keydown', function(e) {
-          if (e.key === 'Enter') {
-            const target = e.target;
-            if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
-            if (target.id === 'btn-save-car-details' || target.type === 'submit') return; // let save click execute
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        const target = e.target;
+        if (!target) return;
+        if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
+        if (target.tagName === 'BUTTON' || target.type === 'submit' || target.id === 'btn-save-car-details' || target.id === 'btn-print-car-details' || target.id === 'btn-save-scanner') return;
 
-            // If target is inside a custom-combobox-wrap, setupCustomCombobox handles Enter selection & transition
-            if (target.closest && target.closest('.custom-combobox-wrap')) return;
-
-            e.preventDefault();
-            window.focusNextElement(target);
+        // If target is inside a custom-combobox-wrap, check if dropdown menu is open
+        const wrap = target.closest ? target.closest('.custom-combobox-wrap') : null;
+        if (wrap) {
+          const menu = wrap.querySelector('.custom-dropdown-menu');
+          if (menu && menu.style.display === 'flex') {
+            // Combobox keydown listener will handle selection and advance
+            return;
           }
-        });
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+        window.focusNextElement(target);
       }
-    });
+    }, true);
 
 
 
@@ -2162,14 +2169,21 @@ document.addEventListener('DOMContentLoaded', () => {
     'کەلار', 'چەمچەماڵ', 'زاخۆ', 'سۆران', 'کۆیە', 'شەقڵاوە', 'ئاکرێ', 'دەربەندیخان', 'کفری'
   ];
 
+  const defaultCarGroups = [
+    'تایبەت', 'کرێ', 'بارهەڵگر', 'کشتوکاڵی', 'حکومی', 'ماتۆڕسکیل',
+    'ئامێری بیناسازی', 'پاس', 'مینی پاس', 'تاکسی', 'پیکاب'
+  ];
+
   window.addressList = (window.addressList && window.addressList.length) ? window.addressList : defaultAddresses;
   window.colorList = (window.colorList && window.colorList.length) ? window.colorList : defaultColors;
+  window.carGroupList = (window.carGroupList && window.carGroupList.length) ? window.carGroupList : defaultCarGroups;
   window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
 
   // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
   setupCustomCombobox('cd-bash', bashList);
   setupCustomCombobox('cd-plet', pletList);
   setupCustomCombobox('cd-N_pshknin', nPshkninList);
+  setupCustomCombobox('cd-carGroup', window.carGroupList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
   setupCustomCombobox('cd-gearType', gearList);
@@ -2652,6 +2666,97 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════════════
+  // 🚗 ڤۆیدی هێنانەوەی زانیارییەکانی ئۆتۆمبێل لە داتابەیسی گشتی (T_2023.dbo.RR)
+  // بە مەرجی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
+  // پڕکردنەوەی: (شاسی، جۆری ئۆتۆمبێل، بستۆن، ڕەنگ، سوتەمەنی، گرووپ، مۆدێل، گێڕ، شۆفێر، مۆبایل)
+  // ══════════════════════════════════════════════════════════════════════════════
+  async function fetchCarMasterDetailsFromRR(carNo, bash, plet, isExplicitClick = false) {
+    const cleanNo = String(carNo || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase();
+
+    const cleanBash = String(bash || '').trim();
+    const cleanPlet = String(plet || '').trim();
+
+    if (!cleanNo || !cleanBash || !cleanPlet) {
+      return null;
+    }
+
+    try {
+      const qUrl = `${getApiBase()}/api/find-car-rr?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(cleanBash)}&plet=${encodeURIComponent(cleanPlet)}`;
+      const res = await authFetch(qUrl);
+      const data = await res.json();
+
+      if (data.success && data.record) {
+        const rr = data.record;
+
+        // ١. ( ژمارەی شاسی = SashiNo )
+        if (rr.SashiNo && document.getElementById('cd-chassis')) {
+          document.getElementById('cd-chassis').value = rr.SashiNo;
+          // ئەگەر خانەی بارکۆد بەتاڵ بوو، بارکۆدێکی ١٠ ژمارەیی نوێ لەسەر بنەمای شاسی دروست بکە
+          const barcodeEl = document.getElementById('cd-barcode');
+          if (barcodeEl && (!barcodeEl.value || !/^\d{10}$/.test(barcodeEl.value.trim()))) {
+            barcodeEl.value = generate10DigitBarcode();
+          }
+        }
+
+        // ٢. ( جۆری ئوتومبیل = CarClass )
+        if (rr.CarClass && document.getElementById('cd-carType')) {
+          document.getElementById('cd-carType').value = rr.CarClass;
+        }
+
+        // ٣. ( بستۆن = CelenderNo )
+        if (rr.CelenderNo !== null && rr.CelenderNo !== undefined && document.getElementById('cd-pistons')) {
+          document.getElementById('cd-pistons').value = String(rr.CelenderNo).trim().slice(0, 2);
+        }
+
+        // ٤. ( ڕەنگ = Color )
+        if (rr.Color && document.getElementById('cd-color')) {
+          document.getElementById('cd-color').value = rr.Color;
+        }
+
+        // ٥. ( سوتەمەنی = fuelType )
+        if (rr.fuelType && document.getElementById('cd-fuelType')) {
+          document.getElementById('cd-fuelType').value = rr.fuelType;
+        }
+
+        // ٦. ( گرووپی ئوتومبیل = GroupCar )
+        if (rr.GroupCar && document.getElementById('cd-carGroup')) {
+          document.getElementById('cd-carGroup').value = rr.GroupCar;
+        }
+
+        // ٧. ( مۆدێل = CarModul )
+        if (rr.CarModul && document.getElementById('cd-model')) {
+          document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
+        }
+
+        // ٨. ڕێکخستنی خۆت: گێڕ + ناوی شۆفێر/خاوەن + مۆبایل
+        if (rr.GerType && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) {
+          document.getElementById('cd-gearType').value = rr.GerType;
+        }
+        if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
+          document.getElementById('cd-driverName').value = rr.OwnerName;
+        }
+        if (rr.Mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) {
+          document.getElementById('cd-mobile').value = String(rr.Mobile).replace(/[^0-9]/g, '').slice(0, 11);
+        }
+
+        return rr;
+      } else {
+        console.log('Notice: Car was not found in [T_2023].[dbo].[RR]');
+        return null;
+      }
+    } catch (err) {
+      console.warn('Error fetching car from RR:', err);
+      return null;
+    }
+  }
+
+  // ئاشکراکردنی ڤۆیدەکە لەسەر ئاستی گشتی پەنجەرە (window)
+  window.fetchCarMasterDetailsFromRR = fetchCarMasterDetailsFromRR;
+
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
@@ -2774,8 +2879,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name || '';
         if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
         if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
-        if ((rec.time_reg || rec.time_into) && document.getElementById('cd-timeReg')) document.getElementById('cd-timeReg').value = rec.time_reg || rec.time_into;
-        if (rec.user_reg && document.getElementById('cd-username')) document.getElementById('cd-username').value = rec.user_reg;
+        if (document.getElementById('cd-username')) {
+          if (rec.user_reg) {
+            document.getElementById('cd-username').value = rec.user_reg;
+          } else if (rec.uuser) {
+            document.getElementById('cd-username').value = rec.uuser;
+          } else if (state.currentUser && state.currentUser.Username) {
+            document.getElementById('cd-username').value = state.currentUser.Username;
+          }
+        }
 
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
@@ -2802,13 +2914,40 @@ document.addEventListener('DOMContentLoaded', () => {
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
+        // ══════════════════════════════════════════════════════════════════════════════
+        // 🚗 دوای دڵنیایی دان لەسەر تۆماربوونی وێنە، بانگکردنی ڤۆیدی هێنانەوەی زانیارییەکانی تر لە (T_2023.dbo.RR)
+        // بە مەرجی: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
+        // ══════════════════════════════════════════════════════════════════════════════
+        let rrRecord = null;
+        try {
+          rrRecord = await fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick);
+        } catch (rrErr) {
+          console.warn('RR fetch error:', rrErr);
+        }
+
+        if (statusBadge && rrRecord) {
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${rrRecord.SashiNo || '—'}، مۆدێل: ${rrRecord.CarModul || '—'}، جۆر: ${rrRecord.CarClass || '—'}، ڕەنگ: ${rrRecord.Color || '—'}) لە خشتەی RR هێنرانەوە</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
         if (isExplicitClick) {
-          alert(`✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`);
+          let alertMsg = `✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`;
+          if (rrRecord) {
+            alertMsg += `\n\n✅ زانیارییە سەرەکییەکانی ئۆتۆمبێل لە خشتەی (RR) بەسەرکەوتوویی پڕکرانەوە:
+• ژمارەی شاسی: ${rrRecord.SashiNo || '—'}
+• جۆری ئۆتۆمبێل: ${rrRecord.CarClass || '—'}
+• مۆدێل: ${rrRecord.CarModul || '—'}
+• بستۆن: ${rrRecord.CelenderNo || '—'}
+• ڕەنگ: ${rrRecord.Color || '—'}
+• سوتەمەنی: ${rrRecord.fuelType || '—'}
+• گرووپی ئۆتۆمبێل: ${rrRecord.GroupCar || '—'}`;
+          }
+          alert(alertMsg);
         }
       } else {
         if (recIdEl) recIdEl.value = '';
         // پاککردنەوەی زانیارییەکانی ئۆتۆمبێل تا ڕیکۆردی پشکنینی تر نەمێنێتەوە و تێکەڵاو نەبێت
-        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs', 'cd-timeReg'].forEach(fId => {
+        ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs'].forEach(fId => {
           const el = document.getElementById(fId);
           if (el) el.value = '';
         });
@@ -2957,12 +3096,26 @@ document.addEventListener('DOMContentLoaded', () => {
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
-        uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
-        user_reg: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : (document.getElementById('cd-username') ? document.getElementById('cd-username').value.trim().slice(0, 30) : 'کارمەند'),
-        km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().slice(0, 7) : null,
-        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().slice(0, 10) : null,
-        time_reg: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0],
-        time_into: (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || new Date().toTimeString().split(' ')[0]
+        uuser: (function() {
+          const uEl = document.getElementById('cd-username');
+          const val = uEl ? uEl.value.trim() : '';
+          return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
+        })(),
+        user_reg: (function() {
+          const uEl = document.getElementById('cd-username');
+          const val = uEl ? uEl.value.trim() : '';
+          return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
+        })(),
+        km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().replace(/[^0-9]/g, '').slice(0, 7) : null,
+        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().replace(/[^0-9]/g, '').slice(0, 10) : null,
+        time_reg: (function() {
+          const now = new Date();
+          return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+        })(),
+        time_into: (function() {
+          const now = new Date();
+          return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+        })()
       };
 
       const res = await authFetch('/api/car-records', {
@@ -3214,13 +3367,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -3232,8 +3385,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -3249,7 +3402,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3258,21 +3411,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -3399,7 +3562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -3458,56 +3621,32 @@ document.addEventListener('DOMContentLoaded', () => {
       text-align: right;
     }
 
-    /* Lower Section: Vehicle Photo on LEFT, Manager Signature Box UNDERNEATH with space, Watermark across */
+    /* Lower Section: Vehicle Photo on LEFT, Watermark across */
     .lower-section {
       position: relative;
       display: flex;
-      justify-content: flex-end; /* In RTL: puts photo-and-manager column on LEFT matching RDLC */
-      align-items: flex-start;
-      margin-top: 5px;
-      margin-bottom: 5px;
-      min-height: 84mm;
-    }
-    .photo-and-manager-col {
-      width: 98mm;
-      display: flex;
-      flex-direction: column;
+      justify-content: flex-end; /* In RTL: puts photo on LEFT matching RDLC */
       align-items: center;
-      position: relative;
-      z-index: 1;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      height: 42mm;
+      max-height: 42mm;
     }
     .car-image-box {
-      width: 98mm;
-      height: 52mm;
+      width: 88mm;
+      height: 42mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 80mm;
-      border: 1px solid #000000;
-      text-align: center;
-      padding: 5px 8px;
-      background: rgba(255, 255, 255, 0.95);
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
+      z-index: 1;
     }
     .watermark-bg {
       position: absolute;
-      top: 45%;
+      top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -3518,20 +3657,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box + Divider + Legal Notice + Divider + Contact Line (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
+      width: 100%;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+    }
+    .manager-box {
+      width: 80mm;
+      border: none;
+      text-align: center;
+      padding: 2px 6px;
+      background: transparent;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 11.5pt;
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    .manager-name {
+      font-size: 11.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -3541,12 +3708,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -3592,22 +3760,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -3734,32 +3914,36 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     </div>
 
-    <!-- Lower Section: Vehicle Image on LEFT + Manager Signature UNDERNEATH with space + Watermark -->
+    <!-- Lower Section: Vehicle Photo on LEFT + Watermark in Background -->
     <div class="lower-section">
       <div class="watermark-bg">
         <img src="${watermark}" alt="Traffic Shield" />
       </div>
 
-      <div class="photo-and-manager-col">
-        <div class="car-image-box">
-          ${photoHtml}
-        </div>
+      <div class="car-image-box">
+        ${photoHtml}
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
@@ -3799,13 +3983,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -3817,8 +4001,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرنەچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -3865,7 +4049,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -3874,21 +4058,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -4010,7 +4204,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -4050,16 +4244,16 @@ document.addEventListener('DOMContentLoaded', () => {
       letter-spacing: 0.5px;
     }
 
-    /* Failed Middle Section: RTL Defect Table on RIGHT, Car Photo + Manager on LEFT */
+    /* Failed Middle Section: RTL Defect Table on RIGHT, Car Photo on LEFT */
     .failed-middle-section {
       position: relative;
       display: flex;
       gap: 10px;
       align-items: flex-start;
       justify-content: space-between;
-      margin-top: 4px;
-      margin-bottom: 4px;
-      min-height: 84mm;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      min-height: 44mm;
     }
     .defects-col {
       flex: 1;
@@ -4071,54 +4265,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     .defects-notes-box {
       border: 1.5px solid #000000;
-      min-height: 26px;
-      padding: 4px 6px;
+      min-height: 20px;
+      padding: 3px 6px;
       font-size: 8.5pt;
       text-align: right;
       background: #ffffff;
       margin-top: 2px;
     }
-    .photo-and-manager-col {
-      width: 90mm;
+    .photo-col {
+      width: 86mm;
       flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       position: relative;
       z-index: 1;
     }
     .car-image-box {
-      width: 90mm;
-      height: 52mm;
+      width: 86mm;
+      height: 44mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 78mm;
-      border: 1px solid #000000;
-      text-align: center;
-      padding: 4px 8px;
-      background: rgba(255, 255, 255, 0.95);
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
     }
     .watermark-bg {
       position: absolute;
       top: 45%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -4129,20 +4302,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
+      width: 100%;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+    }
+    .manager-box {
+      width: 80mm;
+      border: none;
+      text-align: center;
+      padding: 2px 6px;
+      background: transparent;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 11.5pt;
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    .manager-name {
+      font-size: 11.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -4152,12 +4353,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -4203,22 +4405,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -4361,27 +4575,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- Left Column: Vehicle Image + Manager Box with 2cm space -->
-      <div class="photo-and-manager-col">
+      <!-- Left Column: Vehicle Image -->
+      <div class="photo-col">
         <div class="car-image-box">
           ${photoHtml}
         </div>
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
@@ -4420,13 +4640,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const chassis = r.chassis || '';
     const mobile = r.mobile || '';
     const address = r.address || '';
-    const bb = r.BB || r.bb || (r.id ? String(r.id) : '');
+    const bb = r.qurs || r.BB || r.bb || '';
 
     const dateInto = r.date_into ? String(r.date_into).slice(0, 10) : getLocalISODate();
     const model = r.Model || r.model || '';
     const fuel = r.Feull || r.fuel || '';
     const celender = r.celender || r.pistons || '';
-    const ff = r.FF || r.ff || '';
+    const ff = r.km || r.FF || r.ff || '';
     const dateEx = r.expire_date ? String(r.expire_date).slice(0, 10) : (r.date_ex || (function(){
       const d = new Date(dateInto || Date.now());
       d.setFullYear(d.getFullYear() + 1);
@@ -4438,8 +4658,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە + تێبینی').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.uuser || r.inspector_name || 'Operator';
-    const localTimeStr = getLocalISOTime();
+    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
 
@@ -4486,7 +4706,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 6mm 10mm 6mm 10mm;
+      margin: 4mm 8mm 20mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -4495,21 +4715,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     html, body {
       width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      font-size: 8pt;
+      line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       direction: rtl;
       text-align: right;
+      overflow: hidden;
     }
     .cert-container {
-      width: 190mm;
-      max-width: 190mm;
+      width: 194mm;
+      max-width: 194mm;
+      height: 268mm;
+      max-height: 268mm;
       margin: 0 auto;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
     }
     
     /* Header (RTL: Title on RIGHT, Logo on LEFT) */
@@ -4631,7 +4861,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 2.5px 4px;
+      padding: 1.8px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -4682,16 +4912,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 4px;
     }
 
-    /* Middle Section: RTL Green Remarks Table on RIGHT, Car Photo + Manager on LEFT */
+    /* Middle Section: RTL Green Remarks Table on RIGHT, Car Photo on LEFT */
     .middle-section-notes {
       position: relative;
       display: flex;
       gap: 10px;
       align-items: flex-start;
       justify-content: space-between;
-      margin-top: 4px;
-      margin-bottom: 4px;
-      min-height: 84mm;
+      margin-top: 2px;
+      margin-bottom: 2px;
+      min-height: 44mm;
     }
     .remarks-col {
       flex: 1;
@@ -4701,47 +4931,26 @@ document.addEventListener('DOMContentLoaded', () => {
       position: relative;
       z-index: 1;
     }
-    .photo-and-manager-col {
-      width: 90mm;
+    .photo-col {
+      width: 86mm;
       flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       position: relative;
       z-index: 1;
     }
     .car-image-box {
-      width: 90mm;
-      height: 52mm;
+      width: 86mm;
+      height: 44mm;
       border: 1.5px solid #000000;
       background: #ffffff;
       padding: 2px;
       position: relative;
-    }
-    .manager-box {
-      width: 78mm;
-      border: 1px solid #000000;
-      text-align: center;
-      padding: 4px 8px;
-      background: rgba(255, 255, 255, 0.95);
-      position: relative;
-      margin-top: 20mm; /* دوو سم بۆشایی لە خوار وێنەکە بۆ واژوو کردن */
-    }
-    .manager-title {
-      font-size: 10.5pt;
-      font-weight: bold;
-      margin-bottom: 2px;
-    }
-    .manager-name {
-      font-size: 10.5pt;
-      font-weight: bold;
     }
     .watermark-bg {
       position: absolute;
       top: 45%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 80mm;
+      width: 75mm;
       opacity: 0.16;
       pointer-events: none;
       z-index: 0;
@@ -4752,20 +4961,48 @@ document.addEventListener('DOMContentLoaded', () => {
       display: block;
     }
 
-    /* Footer */
+    /* Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info (Matching RDLC) */
+    .cert-footer {
+      width: 100%;
+      margin-top: auto;
+      page-break-inside: avoid;
+    }
+    .footer-manager-row {
+      display: flex;
+      justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
+      width: 100%;
+      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+    }
+    .manager-box {
+      width: 80mm;
+      border: none;
+      text-align: center;
+      padding: 2px 6px;
+      background: transparent;
+      position: relative;
+    }
+    .manager-title {
+      font-size: 11.5pt;
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    .manager-name {
+      font-size: 11.5pt;
+      font-weight: bold;
+    }
     .footer-divider-top {
       width: 100%;
       height: 1px;
       background: #000000;
-      margin-top: 3px;
+      margin-top: 2px;
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #00008b;
-      line-height: 1.3;
+      line-height: 1.25;
       text-align: justify;
-      padding: 0 2px;
+      padding: 0 1px;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -4775,12 +5012,13 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .contact-line {
-      font-size: 7.5pt;
-      text-align: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.2pt;
       direction: rtl;
-      white-space: nowrap;
-      overflow: hidden;
-      padding: 0 2px;
+      padding: 0 4px;
+      line-height: 1.2;
     }
 
     /* Screen-only controls */
@@ -4826,22 +5064,34 @@ document.addEventListener('DOMContentLoaded', () => {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 6mm 10mm 6mm 10mm;
+        margin: 4mm 8mm 20mm 8mm;
       }
       .no-print-toolbar {
         display: none !important;
       }
       html, body {
-        width: 210mm;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
-        background: #ffffff;
+        background: #ffffff !important;
+        overflow: hidden !important;
       }
       .cert-container {
-        width: 190mm !important;
-        max-width: 190mm !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        height: 268mm !important;
+        max-height: 268mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
+        overflow: hidden !important;
+        page-break-after: avoid !important;
+        page-break-before: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      * {
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
       }
     }
   </style>
@@ -4984,27 +5234,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </table>
       </div>
 
-      <!-- Left Column: Vehicle Image + Manager Box with 2cm space -->
-      <div class="photo-and-manager-col">
+      <!-- Left Column: Vehicle Image -->
+      <div class="photo-col">
         <div class="car-image-box">
           ${photoHtml}
         </div>
+      </div>
+    </div>
 
+    <!-- Footer: Manager Box on Left + Dividers + Legal Notice + Contact Info -->
+    <div class="cert-footer">
+      <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">هێمن هۆشیار كریم</div>
         </div>
       </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer-divider-top"></div>
-    <div class="legal-notice">
-      تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-    </div>
-    <div class="footer-divider-bottom"></div>
-    <div class="contact-line">
-      ناونیشان / چه‌مچه‌ماڵ - قادر كه‌ره‌میه‌كان &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ژمارەى مۆبایل : 07727729292 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 07727728282 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; E - mail : charmooinspection@gmail.com
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
     </div>
   </div>
 </body>
@@ -5059,8 +5315,7 @@ document.addEventListener('DOMContentLoaded', () => {
       'cd-expiryDate',
       'cd-labName',
       'cd-km',
-      'cd-qurs',
-      'cd-timeReg'
+      'cd-qurs'
     ];
     fields.forEach(id => {
       const el = document.getElementById(id);
@@ -5069,9 +5324,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const cdDate = document.getElementById('cd-date_');
     if (cdDate) cdDate.value = getLocalISODate();
-
-    const cdTime = document.getElementById('cd-timeReg');
-    if (cdTime) cdTime.value = new Date().toTimeString().split(' ')[0];
 
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
     if (assuranceBadge) assuranceBadge.style.display = 'none';
@@ -5187,11 +5439,12 @@ document.addEventListener('DOMContentLoaded', () => {
       record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
       record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
       record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
-      record.uuser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || record.uuser || state.currentUser || 'Operator';
+      const formUser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || record.uuser || 'کارمەند';
+      record.uuser = formUser;
+      record.user_reg = formUser;
       record.km = (document.getElementById('cd-km') && document.getElementById('cd-km').value.trim()) || record.km || null;
       record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
-      record.time_reg = (document.getElementById('cd-timeReg') && document.getElementById('cd-timeReg').value.trim()) || record.time_reg || null;
-      record.user_reg = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || null;
+      record.time_reg = record.time_reg || record.time_into || new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
 
             // Branch printing based on inspection result (3 RDLC templates):
       const finalResult = String(record.result || '').trim();

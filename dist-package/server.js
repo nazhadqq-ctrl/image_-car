@@ -2353,6 +2353,100 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- API 10a-4: FETCH CAR MASTER DETAILS FROM [T_2023].[dbo].[RR] BY (carNo + plet + bash) ---
+  if (pathname === '/api/find-car-rr' && req.method === 'GET') {
+    const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
+    const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
+    const qBash = (parsedUrl.query.bash || '').trim();
+    const qPlet = (parsedUrl.query.plet || '').trim();
+
+    if (!qCarNo || !qBash || !qPlet) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({
+        success: false,
+        notFound: true,
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) بوونیان هەبێت بۆ هێنانەوەی زانیاری لە خشتەی RR'
+      }));
+    }
+
+    if (isSqlServerConnected && sql) {
+      const request = new sql.Request();
+      request.input('carNo', sql.NVarChar(50), qCarNo);
+
+      request.query(`
+        SELECT TOP 50 id, CarModul, Mobile, OwnerName, CarClass, CarNo, GerType, SashiNo, QamarNo, CelenderNo, Color, fuelType, GroupCar, bash, plet
+        FROM [T_2023].[dbo].[RR]
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(CarNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+        ORDER BY id DESC;
+      `).then(result => {
+        if (!result.recordset || result.recordset.length === 0) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک لە خشتەی RR بەم ژمارەیە نەدۆزرایەوە' }));
+        }
+
+        const normalizeText = (str) => {
+          if (!str) return '';
+          return String(str)
+            .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
+            .replace(/ـ/g, '')
+            .replace(/[ەھه]/g, 'ه')
+            .replace(/[ییيىێ]/g, 'ی')
+            .replace(/[ۆوؤ]/g, 'و')
+            .replace(/[کك]/g, 'ک')
+            .replace(/[ڵل]/g, 'ل')
+            .replace(/[ڕر]/g, 'ر')
+            .toLowerCase()
+            .trim();
+        };
+
+        const targetBash = normalizeText(qBash);
+        const targetPlet = normalizeText(qPlet);
+
+        const matched = result.recordset.find(row => {
+          const rBash = normalizeText(row.bash);
+          const rPlet = normalizeText(row.plet);
+          const bMatch = !targetBash || rBash === targetBash;
+          const pMatch = !targetPlet || rPlet === targetPlet;
+          return bMatch && pMatch;
+        });
+
+        if (!matched) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'ئەم ئۆتۆمبێلە بە مەرجەکانی (بەش + پارێزگا) لە خشتەی RR نەدۆزرایەوە' }));
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          success: true,
+          record: {
+            id: matched.id,
+            CarNo: matched.CarNo,
+            bash: matched.bash,
+            plet: matched.plet,
+            SashiNo: matched.SashiNo ? String(matched.SashiNo).trim() : null,
+            CarClass: matched.CarClass ? String(matched.CarClass).trim() : null,
+            CelenderNo: (matched.CelenderNo !== null && matched.CelenderNo !== undefined && String(matched.CelenderNo).trim() !== '') ? matched.CelenderNo : null,
+            Color: matched.Color ? String(matched.Color).trim() : null,
+            fuelType: matched.fuelType ? String(matched.fuelType).trim() : null,
+            GroupCar: matched.GroupCar ? String(matched.GroupCar).trim() : null,
+            CarModul: matched.CarModul ? String(matched.CarModul).trim() : null,
+            GerType: matched.GerType ? String(matched.GerType).trim() : null,
+            OwnerName: matched.OwnerName ? String(matched.OwnerName).trim() : null,
+            Mobile: matched.Mobile ? String(matched.Mobile).trim() : null
+          }
+        }));
+      }).catch(err => {
+        console.error('/api/find-car-rr error:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      });
+    } else {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, notFound: true, error: 'سێرڤەری SQL Server پەیوەست نەکراوە' }));
+    }
+    return;
+  }
+
   // --- API 10: GET CAR_ RECORDS (TODAY ONLY) ---
   if (pathname === '/api/car-records' && req.method === 'GET') {
     if (isSqlServerConnected && sql) {

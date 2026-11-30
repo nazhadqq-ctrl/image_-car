@@ -2666,6 +2666,97 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════════════
+  // 🚗 ڤۆیدی هێنانەوەی زانیارییەکانی ئۆتۆمبێل لە داتابەیسی گشتی (T_2023.dbo.RR)
+  // بە مەرجی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
+  // پڕکردنەوەی: (شاسی، جۆری ئۆتۆمبێل، بستۆن، ڕەنگ، سوتەمەنی، گرووپ، مۆدێل، گێڕ، شۆفێر، مۆبایل)
+  // ══════════════════════════════════════════════════════════════════════════════
+  async function fetchCarMasterDetailsFromRR(carNo, bash, plet, isExplicitClick = false) {
+    const cleanNo = String(carNo || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase();
+
+    const cleanBash = String(bash || '').trim();
+    const cleanPlet = String(plet || '').trim();
+
+    if (!cleanNo || !cleanBash || !cleanPlet) {
+      return null;
+    }
+
+    try {
+      const qUrl = `${getApiBase()}/api/find-car-rr?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(cleanBash)}&plet=${encodeURIComponent(cleanPlet)}`;
+      const res = await authFetch(qUrl);
+      const data = await res.json();
+
+      if (data.success && data.record) {
+        const rr = data.record;
+
+        // ١. ( ژمارەی شاسی = SashiNo )
+        if (rr.SashiNo && document.getElementById('cd-chassis')) {
+          document.getElementById('cd-chassis').value = rr.SashiNo;
+          // ئەگەر خانەی بارکۆد بەتاڵ بوو، بارکۆدێکی ١٠ ژمارەیی نوێ لەسەر بنەمای شاسی دروست بکە
+          const barcodeEl = document.getElementById('cd-barcode');
+          if (barcodeEl && (!barcodeEl.value || !/^\d{10}$/.test(barcodeEl.value.trim()))) {
+            barcodeEl.value = generate10DigitBarcode();
+          }
+        }
+
+        // ٢. ( جۆری ئوتومبیل = CarClass )
+        if (rr.CarClass && document.getElementById('cd-carType')) {
+          document.getElementById('cd-carType').value = rr.CarClass;
+        }
+
+        // ٣. ( بستۆن = CelenderNo )
+        if (rr.CelenderNo !== null && rr.CelenderNo !== undefined && document.getElementById('cd-pistons')) {
+          document.getElementById('cd-pistons').value = String(rr.CelenderNo).trim().slice(0, 2);
+        }
+
+        // ٤. ( ڕەنگ = Color )
+        if (rr.Color && document.getElementById('cd-color')) {
+          document.getElementById('cd-color').value = rr.Color;
+        }
+
+        // ٥. ( سوتەمەنی = fuelType )
+        if (rr.fuelType && document.getElementById('cd-fuelType')) {
+          document.getElementById('cd-fuelType').value = rr.fuelType;
+        }
+
+        // ٦. ( گرووپی ئوتومبیل = GroupCar )
+        if (rr.GroupCar && document.getElementById('cd-carGroup')) {
+          document.getElementById('cd-carGroup').value = rr.GroupCar;
+        }
+
+        // ٧. ( مۆدێل = CarModul )
+        if (rr.CarModul && document.getElementById('cd-model')) {
+          document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
+        }
+
+        // ٨. ڕێکخستنی خۆت: گێڕ + ناوی شۆفێر/خاوەن + مۆبایل
+        if (rr.GerType && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) {
+          document.getElementById('cd-gearType').value = rr.GerType;
+        }
+        if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
+          document.getElementById('cd-driverName').value = rr.OwnerName;
+        }
+        if (rr.Mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) {
+          document.getElementById('cd-mobile').value = String(rr.Mobile).replace(/[^0-9]/g, '').slice(0, 11);
+        }
+
+        return rr;
+      } else {
+        console.log('Notice: Car was not found in [T_2023].[dbo].[RR]');
+        return null;
+      }
+    } catch (err) {
+      console.warn('Error fetching car from RR:', err);
+      return null;
+    }
+  }
+
+  // ئاشکراکردنی ڤۆیدەکە لەسەر ئاستی گشتی پەنجەرە (window)
+  window.fetchCarMasterDetailsFromRR = fetchCarMasterDetailsFromRR;
+
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
@@ -2823,8 +2914,35 @@ document.addEventListener('DOMContentLoaded', () => {
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
+        // ══════════════════════════════════════════════════════════════════════════════
+        // 🚗 دوای دڵنیایی دان لەسەر تۆماربوونی وێنە، بانگکردنی ڤۆیدی هێنانەوەی زانیارییەکانی تر لە (T_2023.dbo.RR)
+        // بە مەرجی: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
+        // ══════════════════════════════════════════════════════════════════════════════
+        let rrRecord = null;
+        try {
+          rrRecord = await fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick);
+        } catch (rrErr) {
+          console.warn('RR fetch error:', rrErr);
+        }
+
+        if (statusBadge && rrRecord) {
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${rrRecord.SashiNo || '—'}، مۆدێل: ${rrRecord.CarModul || '—'}، جۆر: ${rrRecord.CarClass || '—'}، ڕەنگ: ${rrRecord.Color || '—'}) لە خشتەی RR هێنرانەوە</span>
+                                   <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
+        }
+
         if (isExplicitClick) {
-          alert(`✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`);
+          let alertMsg = `✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`;
+          if (rrRecord) {
+            alertMsg += `\n\n✅ زانیارییە سەرەکییەکانی ئۆتۆمبێل لە خشتەی (RR) بەسەرکەوتوویی پڕکرانەوە:
+• ژمارەی شاسی: ${rrRecord.SashiNo || '—'}
+• جۆری ئۆتۆمبێل: ${rrRecord.CarClass || '—'}
+• مۆدێل: ${rrRecord.CarModul || '—'}
+• بستۆن: ${rrRecord.CelenderNo || '—'}
+• ڕەنگ: ${rrRecord.Color || '—'}
+• سوتەمەنی: ${rrRecord.fuelType || '—'}
+• گرووپی ئۆتۆمبێل: ${rrRecord.GroupCar || '—'}`;
+          }
+          alert(alertMsg);
         }
       } else {
         if (recIdEl) recIdEl.value = '';
