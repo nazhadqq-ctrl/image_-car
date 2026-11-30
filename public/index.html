@@ -35,7 +35,7 @@
     <nav class="nav-tabs-bar" id="admin-tabs-nav" style="display: none;">
       <button type="button" class="nav-tab-btn" data-tab="search" id="tab-search-btn">
         <i data-lucide="search"></i>
-        <span>Search</span>
+        <span>گەڕان لە داتابەیس (Search)</span>
       </button>
       <button type="button" class="nav-tab-btn active" data-tab="sql-config" id="tab-sql-btn">
         <i data-lucide="database"></i>
@@ -185,38 +185,110 @@
       </div>
     </section>
 
-    <!-- TAB 2: SEARCH RECORDS -->
+    <!-- TAB 2: SEARCH RECORDS (گەڕان لە داتابەیس) -->
     <section id="view-search" class="page-view">
       <div class="glass-card">
         <h2 class="card-title">
           <i data-lucide="search" style="color: var(--accent-cyan);"></i>
-          <span>Search Database Records</span>
+          <span>گەڕان لە تۆمارەکانی داتابەیس (Search Database Records)</span>
         </h2>
-        <p class="card-subtitle">گەڕان و پشکنینی تۆمارەکان لە سیستەم</p>
+        <p class="card-subtitle">گەڕان بەپێی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە خشتەی CAR_ بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن</p>
 
-        <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
-          <input type="text" id="search-input" placeholder="Search by Car No, Inspector, or Date..." style="flex:1;">
-          <button type="button" class="btn btn-primary" id="btn-search-trigger" style="padding:0.75rem 1.25rem;">
-            <i data-lucide="search"></i>
-          </button>
-        </div>
+        <!-- Search Filter Form -->
+        <form id="search-records-form" class="form-grid" style="margin-bottom: 1.5rem;" onsubmit="return false;">
+          <div class="form-group">
+            <label>ژمارەی ئۆتۆمبێل (Car No)</label>
+            <input type="text" id="search-car-no" maxlength="15"
+              placeholder="e.g. A80918 یان 80918"
+              inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
+              style="text-transform: uppercase; letter-spacing: 1.5px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; direction: ltr; text-align: left;"
+              oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
+          </div>
 
+          <div class="form-group">
+            <label>بەش (Category / Bash)</label>
+            <select id="search-car-bash" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 500;">
+              <option value="">-- هەموو بەشەکان --</option>
+              <option value="تایبەت">تایبەت</option>
+              <option value="بار">بار</option>
+              <option value="بار-پاشگر">بار-پاشگر</option>
+              <option value="بار-پاشگر2">بار-پاشگر2</option>
+              <option value="بار-پاشگر3">بار-پاشگر3</option>
+              <option value="بیناسازی">بیناسازی</option>
+              <option value="بیناسازی پاشگر1">بیناسازی پاشگر1</option>
+              <option value="بیناسازی پاشگر2">بیناسازی پاشگر2</option>
+              <option value="بیناسازی پاشگر3">بیناسازی پاشگر3</option>
+              <option value="كرێ">كرێ</option>
+              <option value="ماتۆڕ">ماتۆڕ</option>
+              <option value="میری">میری</option>
+              <option value="جۆری تر">جۆری تر</option>
+              <option value="ناوخۆ">ناوخۆ</option>
+              <option value="هاتووچۆ">هاتووچۆ</option>
+              <option value="کشتوکاڵی">کشتوکاڵی</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>ناوی پارێزگا یان شوێن (Province / Plet)</label>
+            <select id="search-car-plet" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 500;">
+              <option value="">-- هەموو پارێزگاکان --</option>
+              <option value="سلێمانى">سلێمانى</option>
+              <option value="هەولێر">هەولێر</option>
+              <option value="دهۆك">دهۆك</option>
+              <option value="کەرکووک">کەرکووک</option>
+              <option value="هەڵەبجە">هەڵەبجە</option>
+              <option value="بەغداد">بەغداد</option>
+              <option value="نەینەوا">نەینەوا</option>
+              <option value="سەلاحەدین">سەلاحەدین</option>
+              <option value="دیالە">دیالە</option>
+              <option value="ئەنبار">ئەنبار</option>
+              <option value="بابل">بابل</option>
+              <option value="کەربەلا">کەربەلا</option>
+              <option value="نەجەف">نەجەف</option>
+              <option value="قادسیە">قادسیە</option>
+              <option value="موسەنا">موسەنا</option>
+              <option value="واسیت">واسیت</option>
+              <option value="میسان">میسان</option>
+              <option value="زیقار">زیقار</option>
+              <option value="بەسرە">بەسرە</option>
+            </select>
+          </div>
+
+          <div class="form-group full-width" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" id="btn-search-trigger" style="padding: 0.75rem 1.75rem; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem;">
+              <i data-lucide="search"></i>
+              <span>گەڕان لە داتابەیس</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-search-clear" style="padding: 0.75rem 1.25rem; font-weight: 600; font-size: 0.9rem;">
+              <span>پاککردنەوە</span>
+            </button>
+            <span id="search-count-badge" style="display: none; margin-right: auto; background: rgba(34, 211, 238, 0.12); color: var(--accent-cyan); border: 1px solid rgba(34, 211, 238, 0.3); padding: 0.35rem 0.8rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem;"></span>
+          </div>
+        </form>
+
+        <!-- Search Results Datagrid (Identical to Scanner Live Records Table) -->
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Car No</th>
-                <th>Batch</th>
-                <th>Plate</th>
-                <th>Date</th>
-                <th>User</th>
-                <th>Inspector</th>
-                <th>Notes</th>
+                <th>زنجیرە</th>
+                <th>ژماره</th>
+                <th>بهش</th>
+                <th>پارێزگا</th>
+                <th>بەروار</th>
+                <th>یوزهر</th>
+                <th>پشکنینی</th>
+                <th>🖨️ چاپ</th>
               </tr>
             </thead>
             <tbody id="search-results-tbody">
-              <!-- Dynamically Populated -->
+              <tr>
+                <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
+                  <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
+                  <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل، پارێزگا یان بەش) بنووسە و دوگمەی گەڕان دابگرە</div>
+                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

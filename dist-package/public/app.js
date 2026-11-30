@@ -181,13 +181,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.currentUser) {
       const perm = getEffectivePermission();
       if (perm === 'user') {
-        // [Permission]= 'User': ONLY 'scanner' (زانیاری ئۆتۆمبێل) + 'about-me' + 'login'
-        if (viewId !== 'scanner' && viewId !== 'about-me' && viewId !== 'login') {
+        // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'about-me' + 'login'
+        if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
           viewId = 'scanner';
         }
       } else if (perm === 'data') {
-        // [Permission]= 'Data': ONLY 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'about-me' + 'login'
-        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'about-me' && viewId !== 'login') {
+        // [Permission]= 'Data': 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'search' (گەڕان) + 'about-me' + 'login'
+        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
           viewId = 'car-details';
         }
       }
@@ -225,7 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (viewId === 'sql-config') {
       fetchServerStatus();
     } else if (viewId === 'search') {
-      loadSearchResults('');
+      // Do not auto-load records on view load to prevent heavy database/network lag.
+      // Search is executed on demand by user via performDatabaseSearch().
     } else if (viewId === 'defects') {
       syncCarDetailsToDefectsPage();
       loadDefectsSuggestions();
@@ -346,11 +347,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!target) return;
 
       const perm = getEffectivePermission();
-      if (perm === 'user' && target !== 'scanner' && target !== 'about-me') {
-        return; // Guard: User role can only access scanner
+      if (perm === 'user' && target !== 'scanner' && target !== 'search' && target !== 'about-me') {
+        return; // Guard: User role can access scanner, search, about-me
       }
-      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'about-me') {
-        return; // Guard: Data role can only access car-details and defects
+      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'search' && target !== 'about-me') {
+        return; // Guard: Data role can access car-details, defects, search, about-me
       }
 
       if (target === 'sql-config') {
@@ -396,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (perm === 'admin') {
         // [Permission]= 'Admin': All forms open & full control
-        if (tabSearchBtn) tabSearchBtn.style.display = '';
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = '';
         if (tabSetupBtn) tabSetupBtn.style.display = '';
         if (tabUsersBtn) tabUsersBtn.style.display = '';
@@ -404,8 +405,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabDefectsBtn) tabDefectsBtn.style.display = '';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
       } else if (perm === 'data') {
-        // [Permission]= 'Data': ONLY (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل)
-        if (tabSearchBtn) tabSearchBtn.style.display = 'none';
+        // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل)
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = 'none';
         if (tabSetupBtn) tabSetupBtn.style.display = 'none';
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
@@ -413,8 +414,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
       } else {
-        // [Permission]= 'User': ONLY (زانیاری ئوتومبێل)
-        if (tabSearchBtn) tabSearchBtn.style.display = 'none';
+        // [Permission]= 'User': Search + (زانیاری ئوتومبێل)
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = 'none';
         if (tabSetupBtn) tabSetupBtn.style.display = 'none';
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
@@ -711,8 +712,8 @@ document.addEventListener('DOMContentLoaded', () => {
       let defaultView = (perm === 'data') ? 'car-details' : 'scanner';
       let hash = window.location.hash.replace('#', '') || defaultView;
       if (hash === 'login') hash = defaultView;
-      if (perm === 'user' && hash !== 'scanner' && hash !== 'about-me') hash = 'scanner';
-      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'about-me') hash = 'car-details';
+      if (perm === 'user' && hash !== 'scanner' && hash !== 'search' && hash !== 'about-me') hash = 'scanner';
+      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'search' && hash !== 'about-me') hash = 'car-details';
       showView(hash);
     }
   }
@@ -1283,13 +1284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- 6. SEARCH RECORDS ---
-  const searchInput = document.getElementById('search-input');
-  const btnSearchTrigger = document.getElementById('btn-search-trigger');
-  btnSearchTrigger.addEventListener('click', () => loadSearchResults(searchInput.value.trim()));
-  searchInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') loadSearchResults(searchInput.value.trim());
-  });
+  // --- 6. SEARCH RECORDS (Events wired up via initSearchEvents below) ---
 
   // ─── UTILITY: DEBOUNCE ───
   function debounce(fn, delay) {
@@ -1477,44 +1472,163 @@ document.addEventListener('DOMContentLoaded', () => {
     return map[trimmed] || trimmed;
   }
 
-  async function loadSearchResults(query) {
+  // ─── 6. SEARCH DATABASE RECORDS FROM dbo.CAR_ (EXACT MATCH TO SCANNER DATAGRID) ───
+  async function performDatabaseSearch() {
+    const carNoInput = document.getElementById('search-car-no');
+    const bashSelect = document.getElementById('search-car-bash');
+    const pletSelect = document.getElementById('search-car-plet');
+    const countBadge = document.getElementById('search-count-badge');
     const tbody = document.getElementById('search-results-tbody');
-    try {
-      const res = await fetch(getApiBase() + '/api/car-records');
-      let records = await res.json();
+    const triggerBtn = document.getElementById('btn-search-trigger');
 
-      if (query) {
-        const nQ = normalizeKurdish(query);
-        records = records.filter(r =>
-          (r.carNo && normalizeKurdish(r.carNo).includes(nQ)) ||
-          (r.bash && normalizeKurdish(r.bash).includes(nQ)) ||
-          (r.plet && normalizeKurdish(r.plet).includes(nQ)) ||
-          (r.N_pshknin && normalizeKurdish(r.N_pshknin).includes(nQ)) ||
-          (r.uuser && normalizeKurdish(r.uuser).includes(nQ))
-        );
+    if (!tbody) return;
+
+    const carNo = carNoInput ? carNoInput.value.trim() : '';
+    const bash = bashSelect ? bashSelect.value.trim() : '';
+    const plet = pletSelect ? pletSelect.value.trim() : '';
+
+    if (!carNo && !bash && !plet) {
+      alert('تکایە لانیکەم ژمارەی ئۆتۆمبێل، پارێزگا یان بەش دیاری بکە بۆ گەڕان!');
+      if (carNoInput) carNoInput.focus();
+      return;
+    }
+
+    const originalBtnHtml = triggerBtn ? triggerBtn.innerHTML : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.innerHTML = '<span>⏳ خەریکی گەڕانە...</span>';
+    }
+
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align: center; color: var(--accent-cyan); padding: 2rem;">
+          <div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 700;">
+            <span>🔄 خەریکی گەڕانە لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان...</span>
+          </div>
+        </td>
+      </tr>
+    `;
+
+    try {
+      const params = new URLSearchParams();
+      if (carNo) params.set('carNo', carNo);
+      if (bash) params.set('bash', bash);
+      if (plet) params.set('plet', plet);
+
+      const res = await fetch(getApiBase() + '/api/search?' + params.toString());
+      const records = await res.json();
+
+      if (!res.ok || records.error) {
+        throw new Error(records.error || 'هەڵە لە وەڵامی سێرڤەر');
       }
 
-      if (records.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:1.5rem;">No matching records found in active database</td></tr>`;
+      const list = Array.isArray(records) ? records : [];
+      if (countBadge) {
+        countBadge.textContent = `تۆمارە دۆزراوەکان: ${list.length}`;
+        countBadge.style.display = 'inline-block';
+      }
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align: center; color: var(--accent-rose); padding: 2rem;">
+              <div style="font-weight: 700; font-size: 1rem;">❌ هیچ تۆمارێک نەدۆزرایەوە بەپێی ئەم زانیارییانەی گەڕان!</div>
+              <div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.35rem;">دڵنیابەرەوە لە ڕاستی ژمارەی ئۆتۆمبێل (${escapeHtml(carNo || '-')}) یان هەڵبژاردنی پارێزگا و بەش</div>
+            </td>
+          </tr>
+        `;
         return;
       }
 
-      tbody.innerHTML = records.map(r => `
+      tbody.innerHTML = list.map(r => `
         <tr>
           <td><span class="tag-badge">#${r.id}</span></td>
-          <td><strong>${escapeHtml(r.carNo || '-')}</strong></td>
+          <td><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
           <td>${escapeHtml(r.bash || '-')}</td>
           <td>${escapeHtml(r.plet || '-')}</td>
-          <td>${r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB') : '-'}</td>
-          <td>${escapeHtml(r.uuser || '-')}</td>
-          <td>${escapeHtml(r.N_pshknin || '-')}</td>
-          <td style="max-width:140px;" title="${escapeHtml(r.Nnote || '')}">${escapeHtml(r.Nnote || '-')}</td>
+          <td>${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
+          <td>${escapeHtml(r.uuser || r.user_reg || '-')}</td>
+          <td><span class="tag-badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); font-weight: 700;">${escapeHtml(r.N_pshknin || '-')}</span></td>
+          <td>
+            <button type="button" onclick="window.__printCarReport(${r.id})" style="
+              background: linear-gradient(135deg, #6366f1, #8b5cf6);
+              color: #fff; border: none; border-radius: 6px;
+              padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
+              cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+              box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+              transition: all 0.2s; white-space: nowrap;
+            " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.55)'"
+               onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 2px 8px rgba(99, 102, 241, 0.35)'">
+              🖨️ <span>چاپ</span>
+            </button>
+          </td>
         </tr>
       `).join('');
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--accent-rose);">Error fetching records</td></tr>`;
+
+    } catch (err) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align: center; color: var(--accent-rose); padding: 1.5rem;">
+            ⚠️ هەڵە لە ئەنجامدانی گەڕان: ${escapeHtml(err.message)}
+          </td>
+        </tr>
+      `;
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = originalBtnHtml;
+      }
+      if (window.lucide) lucide.createIcons();
     }
   }
+
+  function initSearchEvents() {
+    const btnSearchTrigger = document.getElementById('btn-search-trigger');
+    if (btnSearchTrigger) {
+      btnSearchTrigger.addEventListener('click', performDatabaseSearch);
+    }
+
+    const btnSearchClear = document.getElementById('btn-search-clear');
+    if (btnSearchClear) {
+      btnSearchClear.addEventListener('click', () => {
+        const c = document.getElementById('search-car-no');
+        const b = document.getElementById('search-car-bash');
+        const p = document.getElementById('search-car-plet');
+        const cnt = document.getElementById('search-count-badge');
+        const tb = document.getElementById('search-results-tbody');
+        if (c) c.value = '';
+        if (b) b.value = '';
+        if (p) p.value = '';
+        if (cnt) cnt.style.display = 'none';
+        if (tb) {
+          tb.innerHTML = `
+            <tr>
+              <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
+                <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
+                <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل، پارێزگا یان بەش) بنووسە و دوگمەی گەڕان دابگرە</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+              </td>
+            </tr>
+          `;
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+    }
+
+    ['search-car-no', 'search-car-bash', 'search-car-plet'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            performDatabaseSearch();
+          }
+        });
+      }
+    });
+  }
+
+  initSearchEvents();
 
   // --- 7. SCANNER & DATA ENTRY (CAMERA + GPS WATERMARK) ---
   const openCameraBtn  = document.getElementById('open-camera-btn');

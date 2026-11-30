@@ -2773,36 +2773,71 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 10c: SEARCH CAR RECORDS (BY CAR NUMBER OR TERM) ---
+  // --- API 10c: SEARCH CAR RECORDS FROM dbo.CAR_ (BY CAR NUMBER, PROVINCE, BASH ACROSS ALL DATES) ---
   if (pathname === '/api/search' && req.method === 'GET') {
-    const q = (parsedUrl.query.q || '').trim();
+    const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
+    const bash = String(parsedUrl.query.bash || '').trim();
+    const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
+    const q = String(parsedUrl.query.q || '').trim();
+
+    // Prevent unneeded database load: If no criteria are provided, return empty list
+    if (!carNo && !bash && !plet && !q) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify([]));
+    }
+
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
-      request.input('q', sql.NVarChar(50), `%${q}%`);
+      request.input('carNo', sql.NVarChar(50), carNo);
+      request.input('bash', sql.NVarChar(50), bash);
+      request.input('plet', sql.NVarChar(50), plet);
+      request.input('q', sql.NVarChar(50), q);
+
       request.query(`
-        SELECT TOP 25 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+        SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
                inspector_name, price, result, expire_date, lab_name
         FROM dbo.CAR_
-        WHERE carNo LIKE @q OR bash LIKE @q OR plet LIKE @q OR @q = ''
+        WHERE (
+          (@carNo <> '' AND (LOWER(LTRIM(RTRIM(carNo))) = LOWER(LTRIM(RTRIM(@carNo))) OR carNo LIKE '%' + @carNo + '%'))
+          OR (@carNo = '' AND 1=1)
+        )
+        AND (
+          (@bash <> '' AND (bash = @bash OR bash LIKE '%' + @bash + '%'))
+          OR (@bash = '' AND 1=1)
+        )
+        AND (
+          (@plet <> '' AND (plet = @plet OR plet LIKE '%' + @plet + '%'))
+          OR (@plet = '' AND 1=1)
+        )
+        AND (
+          (@q <> '' AND (carNo LIKE '%' + @q + '%' OR chassis LIKE '%' + @q + '%' OR driver_name LIKE '%' + @q + '%' OR uuser LIKE '%' + @q + '%'))
+          OR (@q = '' AND 1=1)
+        )
         ORDER BY id DESC
       `).then(result => {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(result.recordset));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(result.recordset || []));
       }).catch(err => {
         console.error('/api/search error:', err);
-        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: err.message }));
       });
     } else {
-      const nQ = q.toLowerCase();
-      const filtered = carRecords.filter(r => !nQ ||
-        (r.carNo && r.carNo.toLowerCase().includes(nQ)) ||
-        (r.bash && r.bash.toLowerCase().includes(nQ)) ||
-        (r.plet && r.plet.toLowerCase().includes(nQ))
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(filtered.slice(0, 25)));
+      const cleanCarNo = carNo.toLowerCase();
+      const cleanBash = bash.toLowerCase();
+      const cleanPlet = plet.toLowerCase();
+      const cleanQ = q.toLowerCase();
+
+      const filtered = carRecords.filter(r => {
+        if (cleanCarNo && (!r.carNo || !r.carNo.toLowerCase().includes(cleanCarNo))) return false;
+        if (cleanBash && (!r.bash || !r.bash.toLowerCase().includes(cleanBash))) return false;
+        if (cleanPlet && (!r.plet || !r.plet.toLowerCase().includes(cleanPlet))) return false;
+        if (cleanQ && (!r.carNo || !r.carNo.toLowerCase().includes(cleanQ)) && (!r.driver_name || !r.driver_name.toLowerCase().includes(cleanQ))) return false;
+        return true;
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(filtered.slice(0, 100)));
     }
     return;
   }
