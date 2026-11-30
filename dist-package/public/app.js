@@ -162,8 +162,38 @@ document.addEventListener('DOMContentLoaded', () => {
     'login': document.getElementById('view-login')
   };
 
+  // --- USER PERMISSION RESOLUTION HELPER ---
+  // Returns: 'admin' | 'data' | 'user'
+  function getEffectivePermission() {
+    if (!state.currentUser) return '';
+    if (state.currentUser.isAdmin) return 'admin';
+    const raw = String(state.currentUser.Permission || state.currentUser.permetion || state.currentUser.Role || state.currentUser.role || '').trim().toLowerCase();
+    const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
+    if (raw === 'admin' || raw === 'manager' || uname === 'admin') return 'admin';
+    if (raw === 'data' || raw === 'rr') return 'data';
+    if (raw === 'user') return 'user';
+    return raw || 'user';
+  }
+
   // --- 1. ROUTING & TAB NAVIGATION ---
   function showView(viewId) {
+    // Permission Guard: Restrict views based on User Role
+    if (state.currentUser) {
+      const perm = getEffectivePermission();
+      if (perm === 'user') {
+        // [Permission]= 'User': ONLY 'scanner' (زانیاری ئۆتۆمبێل) + 'about-me' + 'login'
+        if (viewId !== 'scanner' && viewId !== 'about-me' && viewId !== 'login') {
+          viewId = 'scanner';
+        }
+      } else if (perm === 'data') {
+        // [Permission]= 'Data': ONLY 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'about-me' + 'login'
+        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'about-me' && viewId !== 'login') {
+          viewId = 'car-details';
+        }
+      }
+      // [Permission]= 'Admin': Full control over all forms
+    }
+
     // Prevent Memory Leak: Stop camera when navigating away from scanner
     if (viewId !== 'scanner' && typeof stopCameraStream === 'function') {
       try { stopCameraStream(); } catch(e) {}
@@ -246,14 +276,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (callback) callback();
       return;
     }
+    const perm = getEffectivePermission();
+    if (perm !== 'admin') {
+      alert('ئەم بەشە تەنها بۆ ئەدمین بەردەستە! / This section is restricted to Admin only.');
+      return;
+    }
     // If already logged in as Admin, skip challenge modal
-    const isAlreadyAdmin = state.currentUser && (
-      (state.currentUser.Role && String(state.currentUser.Role).toLowerCase() === 'admin') ||
-      (state.currentUser.role && String(state.currentUser.role).toLowerCase() === 'admin') ||
-      (state.currentUser.Username && String(state.currentUser.Username).toLowerCase() === 'admin') ||
-      (state.currentUser.User_ && String(state.currentUser.User_).toLowerCase() === 'admin') ||
-      (state.currentUser.username && String(state.currentUser.username).toLowerCase() === 'admin')
-    );
+    const isAlreadyAdmin = (perm === 'admin');
     if (isAlreadyAdmin) {
       if (callback) callback();
       return;
@@ -310,11 +339,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Tab click listeners (Intercepts SQL Server to prompt for Admin Credentials)
+  // Tab click listeners (Intercepts tabs based on permissions & prompts for Admin)
   document.querySelectorAll('.nav-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-tab');
       if (!target) return;
+
+      const perm = getEffectivePermission();
+      if (perm === 'user' && target !== 'scanner' && target !== 'about-me') {
+        return; // Guard: User role can only access scanner
+      }
+      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'about-me') {
+        return; // Guard: Data role can only access car-details and defects
+      }
 
       if (target === 'sql-config') {
         promptAdminAuthForSqlConfig(() => {
@@ -329,18 +366,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- 2. AUTHENTICATION & UI STATE ---
   function updateSessionUI() {
     if (state.currentUser) {
-      loggedUserName.textContent = `${state.currentUser.Username} (${state.currentUser.Role})`;
+      const perm = getEffectivePermission();
+      const permLabel = perm === 'admin' ? 'Admin' : (perm === 'data' ? 'Data' : 'User');
+      const displayName = state.currentUser.Username || state.currentUser.User_ || 'User';
+      loggedUserName.textContent = `${displayName} (${permLabel})`;
       logoutBtn.style.display = 'inline-flex';
 
-      // Always show top navigation bar for both Admin and Regular Users
+      // Always show top navigation bar for logged in users
       adminTabsNav.style.display = 'flex';
-
-      const isAdmin = (state.currentUser.Role && String(state.currentUser.Role).toLowerCase() === 'admin') ||
-                      (state.currentUser.role && String(state.currentUser.role).toLowerCase() === 'admin') ||
-                      (state.currentUser.Username && String(state.currentUser.Username).toLowerCase() === 'admin') ||
-                      (state.currentUser.User_ && String(state.currentUser.User_).toLowerCase() === 'admin') ||
-                      (state.currentUser.username && String(state.currentUser.username).toLowerCase() === 'admin') ||
-                      !!state.currentUser.isAdmin;
 
       const tabSearchBtn = document.getElementById('tab-search-btn');
       const tabSqlBtn = document.getElementById('tab-sql-btn');
@@ -352,15 +385,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabUpdateBtn = document.getElementById('tab-update-btn');
       const tabAboutBtn = document.getElementById('tab-about-btn');
 
-      if (tabUpdateBtn) tabUpdateBtn.style.display = 'inline-flex';
       if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
+      if (tabUpdateBtn) tabUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
 
       const headerUpdateBtn = document.getElementById('header-update-btn');
       if (headerUpdateBtn) {
+        headerUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
         headerUpdateBtn.onclick = () => showView('system-update');
       }
 
-      if (isAdmin) {
+      if (perm === 'admin') {
+        // [Permission]= 'Admin': All forms open & full control
         if (tabSearchBtn) tabSearchBtn.style.display = '';
         if (tabSqlBtn) tabSqlBtn.style.display = '';
         if (tabSetupBtn) tabSetupBtn.style.display = '';
@@ -368,15 +403,24 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabScannerBtn) tabScannerBtn.style.display = '';
         if (tabDefectsBtn) tabDefectsBtn.style.display = '';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
+      } else if (perm === 'data') {
+        // [Permission]= 'Data': ONLY (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل)
+        if (tabSearchBtn) tabSearchBtn.style.display = 'none';
+        if (tabSqlBtn) tabSqlBtn.style.display = 'none';
+        if (tabSetupBtn) tabSetupBtn.style.display = 'none';
+        if (tabUsersBtn) tabUsersBtn.style.display = 'none';
+        if (tabScannerBtn) tabScannerBtn.style.display = 'none';
+        if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
+        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
       } else {
-        // Regular Users: Show Scanner, Defects, Car Details, and System Update
+        // [Permission]= 'User': ONLY (زانیاری ئوتومبێل)
         if (tabSearchBtn) tabSearchBtn.style.display = 'none';
         if (tabSqlBtn) tabSqlBtn.style.display = 'none';
         if (tabSetupBtn) tabSetupBtn.style.display = 'none';
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
         if (tabScannerBtn) tabScannerBtn.style.display = 'inline-flex';
-        if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
-        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
+        if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
+        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
       }
     } else {
       loggedUserName.textContent = 'Not Logged In';
@@ -663,8 +707,13 @@ document.addEventListener('DOMContentLoaded', () => {
       showView('login');
     } else {
       updateSessionUI();
-      const hash = window.location.hash.replace('#', '') || 'scanner';
-      showView(hash === 'login' ? 'scanner' : hash);
+      const perm = getEffectivePermission();
+      let defaultView = (perm === 'data') ? 'car-details' : 'scanner';
+      let hash = window.location.hash.replace('#', '') || defaultView;
+      if (hash === 'login') hash = defaultView;
+      if (perm === 'user' && hash !== 'scanner' && hash !== 'about-me') hash = 'scanner';
+      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'about-me') hash = 'car-details';
+      showView(hash);
     }
   }
 
@@ -734,7 +783,9 @@ document.addEventListener('DOMContentLoaded', () => {
           localStorage.setItem('car_app_token', data.token || '');
           updateSessionUI();
           await fetchServerStatus().catch(() => {});
-          showView('scanner');
+          const perm = getEffectivePermission();
+          const targetView = (perm === 'data') ? 'car-details' : 'scanner';
+          showView(targetView);
         } else {
           // If username was admin and password was typed, grant local admin login as fallback
           if (username.toLowerCase() === 'admin') {
@@ -1061,7 +1112,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // --- 5. USER MANAGEMENT (dbo.image_user) ---
+  // --- 5. USER MANAGEMENT ([image_coart].[dbo].[Tbl_User]) ---
   const addUserForm = document.getElementById('add-user-form');
   if (addUserForm) {
     addUserForm.addEventListener('submit', async (e) => {
@@ -1085,7 +1136,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const originalBtnText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە لە dbo.image_user...';
+        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە لە [Tbl_User]...';
       }
 
       try {
@@ -1096,7 +1147,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (data.success) {
-          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە لە dbo.image_user!`);
+          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە لە [Tbl_User]!`);
           addUserForm.reset();
           loadUsersList();
         } else {
@@ -1116,7 +1167,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadUsersList() {
     const tbody = document.getElementById('users-table-tbody');
     if (!tbody) return;
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران لە dbo.image_user</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران لە [Tbl_User]</td></tr>`;
     
     try {
       const res = await authFetch('/api/users');
@@ -1130,7 +1181,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const users = Array.isArray(data) ? data : [];
 
       if (users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک لە dbo.image_user نەدۆزرایەوە</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک لە [Tbl_User] نەدۆزرایەوە</td></tr>`;
         return;
       }
 
@@ -1141,12 +1192,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = String(u.on_off || u.On_Off || u.status || 'on').toLowerCase();
         const isOn = status === 'on' || status === '1' || status === 'true' || status === 'yes';
         const passText = '••••••••';
+        const rLow = role.toLowerCase();
+        const badgeColor = (rLow === 'admin' || rLow === 'manager') ? 'var(--accent-amber)' : (rLow === 'data' || rLow === 'rr') ? 'var(--accent-cyan)' : 'var(--text-main)';
 
         return `
           <tr>
             <td><span class="tag-badge">#${id}</span></td>
             <td><strong style="color:var(--accent-cyan); font-size:0.95rem;">${escapeHtml(username)}</strong></td>
-            <td><span style="color: ${role.toLowerCase() === 'admin' ? 'var(--accent-amber)' : 'var(--text-main)'}; font-weight: 700; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;">${escapeHtml(role)}</span></td>
+            <td><span style="color: ${badgeColor}; font-weight: 700; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;">${escapeHtml(role)}</span></td>
             <td>
               <button type="button" class="btn-toggle-status" data-id="${id}" data-current="${status}" style="
                 background: ${isOn ? 'rgba(52, 211, 153, 0.15)' : 'rgba(239, 68, 68, 0.15)'};

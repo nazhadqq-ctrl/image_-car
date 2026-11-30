@@ -85,10 +85,12 @@ const activeSessions = new Map();
 function createSession(user) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+  const perm = String(user.Permission || user.permetion || user.Role || 'User').trim();
   activeSessions.set(token, {
     userId: user.id || user.UserId,
-    username: user.User_ || user.Username,
-    role: (user.permetion || user.Role || '').toLowerCase(),
+    username: user.User_id || user.User_ || user.Username,
+    role: perm.toLowerCase(),
+    permission: perm,
     expiresAt
   });
   return token;
@@ -105,6 +107,7 @@ function verifySession(req) {
       userId: 1,
       username: 'admin',
       role: 'admin',
+      permission: 'Admin',
       expiresAt: Date.now() + 24 * 60 * 60 * 1000
     };
   }
@@ -120,7 +123,15 @@ function verifySession(req) {
 
 function requireAdmin(req, res) {
   const session = verifySession(req);
-  if (!session || (session.role !== 'admin' && (session.username || '').toLowerCase() !== 'admin')) {
+  if (!session) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Access Denied: Authentication required.' }));
+    return false;
+  }
+  const r = (session.role || '').toLowerCase();
+  const u = (session.username || '').toLowerCase();
+  const isAdmin = (r === 'admin' || r === 'manager' || u === 'admin');
+  if (!isAdmin) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
     return false;
@@ -668,7 +679,29 @@ async function verifyAdminPassword(adminPassword) {
   const masterAdmin = inMemoryImageUsers.find(u => u.User_.toLowerCase() === 'admin' && (u.password === passStr || MASTER_ADMIN_PASSWORDS.includes(passStr)));
   if (masterAdmin) return true;
 
-  // 2. Check SQL Server dbo.image_user if connected
+  // 2. Check SQL Server [image_coart].[dbo].[Tbl_User]
+  if (isSqlServerConnected && sql) {
+    try {
+      const request = new sql.Request();
+      const result = await request.query(`
+        SELECT id, User_id, Password, Permission 
+        FROM [image_coart].[dbo].[Tbl_User] 
+        WHERE (LOWER(User_id) = 'admin' OR LOWER(Permission) = 'admin' OR LOWER(Permission) = 'manager')
+      `);
+      for (const row of result.recordset) {
+        const storedPass = String(row.Password || '');
+        if (storedPass.startsWith('$2a$') || storedPass.startsWith('$2b$')) {
+          if (bcrypt.compareSync(passStr, storedPass)) return true;
+        } else {
+          if (storedPass === passStr) return true;
+        }
+      }
+    } catch (e) {
+      console.warn('verifyAdminPassword Tbl_User SQL error:', e.message);
+    }
+  }
+
+  // 3. Fallback to dbo.image_user if connected
   if (isSqlServerConnected && sql) {
     try {
       const request = new sql.Request();
@@ -868,7 +901,36 @@ const server = http.createServer((req, res) => {
         isValid = true;
       }
 
-      // 2. Check SQL Server dbo.image_user
+      // 2. Check SQL Server [image_coart].[dbo].[Tbl_User]
+      if (!isValid && isSqlServerConnected && sql) {
+        try {
+          const request = new sql.Request();
+          request.input('User_id', sql.NVarChar(50), username);
+          const result = await request.query(`
+            SELECT id, User_id, Password, Permission 
+            FROM [image_coart].[dbo].[Tbl_User] 
+            WHERE LOWER(User_id) = LOWER(@User_id) 
+              AND (LOWER(Permission) = 'admin' OR LOWER(Permission) = 'manager' OR LOWER(User_id) = 'admin')
+          `);
+          for (const row of result.recordset) {
+            const storedPass = String(row.Password || '');
+            let matched = false;
+            if (storedPass.startsWith('$2a$') || storedPass.startsWith('$2b$')) {
+              matched = bcrypt.compareSync(password, storedPass);
+            } else {
+              matched = (storedPass === password);
+            }
+            if (matched) {
+              isValid = true;
+              break;
+            }
+          }
+        } catch (e) {
+          console.warn('verify-admin Tbl_User SQL error:', e.message);
+        }
+      }
+
+      // 3. Fallback to SQL Server dbo.image_user
       if (!isValid && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
@@ -1159,7 +1221,45 @@ const server = http.createServer((req, res) => {
         if (masterAdmin) user = masterAdmin;
       }
 
-      // 2. Query dbo.image_user with parameterized SQL query
+      // 2. Query [image_coart].[dbo].[Tbl_User] first with parameterized SQL query
+      if (!user && isSqlServerConnected && sql) {
+        try {
+          const request = new sql.Request();
+          request.input('User_id', sql.NVarChar(50), String(username).trim());
+          const result = await request.query(`
+            SELECT id, User_id, Password, Permission 
+            FROM [image_coart].[dbo].[Tbl_User] 
+            WHERE LOWER(User_id) = LOWER(@User_id)
+          `);
+          for (const row of result.recordset) {
+            const storedPass = String(row.Password || '');
+            let matched = false;
+            if (storedPass.startsWith('$2a$') || storedPass.startsWith('$2b$')) {
+              matched = bcrypt.compareSync(password, storedPass);
+            } else {
+              matched = (storedPass === password);
+            }
+            if (matched) {
+              const perm = String(row.Permission || 'User').trim();
+              user = {
+                id: row.id,
+                User_id: row.User_id,
+                Username: row.User_id,
+                User_: row.User_id,
+                Permission: perm,
+                Role: perm,
+                permetion: perm,
+                on_off: 'on'
+              };
+              break;
+            }
+          }
+        } catch (sqlErr) {
+          console.warn('SQL Tbl_User login query error:', sqlErr.message);
+        }
+      }
+
+      // 3. Fallback to dbo.image_user with parameterized SQL query
       if (!user && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
@@ -1167,7 +1267,7 @@ const server = http.createServer((req, res) => {
           const result = await request.query(`
             SELECT id, User_, permetion, on_off, password 
             FROM dbo.image_user 
-            WHERE User_ = @User_
+            WHERE LOWER(User_) = LOWER(@User_)
               AND (on_off = 'on' OR on_off = 'yes' OR on_off = 'YES' OR on_off = '1' OR on_off = 'true' OR on_off IS NULL)
           `);
           for (const row of result.recordset) {
@@ -1179,18 +1279,29 @@ const server = http.createServer((req, res) => {
               matched = (storedPass === password);
             }
             if (matched) {
-              user = row;
+              const perm = String(row.permetion || 'User').trim();
+              user = {
+                id: row.id,
+                User_id: row.User_,
+                Username: row.User_,
+                User_: row.User_,
+                Permission: perm,
+                Role: perm,
+                permetion: perm,
+                on_off: row.on_off || 'on'
+              };
               break;
             }
           }
         } catch (sqlErr) {
-          console.warn('SQL login query error:', sqlErr.message);
+          console.warn('SQL image_user login query error:', sqlErr.message);
         }
       }
 
       if (user) {
         clearFailedLogin(clientIp);
         const token = createSession(user);
+        const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
@@ -1198,8 +1309,9 @@ const server = http.createServer((req, res) => {
           token,
           user: {
             UserId: user.id || user.UserId,
-            Username: user.User_ || user.Username,
-            Role: user.permetion || user.Role || 'User',
+            Username: user.User_id || user.User_ || user.Username,
+            Role: effectivePerm,
+            Permission: effectivePerm,
             Status: user.on_off || 'on'
           }
         }));
@@ -1212,16 +1324,22 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 7: GET USERS FROM dbo.image_user (ADMIN ONLY - PASSWORDS NEVER EXPOSED) ---
+  // --- API 7: GET USERS FROM [image_coart].[dbo].[Tbl_User] (ADMIN ONLY - PASSWORDS NEVER EXPOSED) ---
   if (pathname === '/api/users' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       request.query(`
-        IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+        IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
-          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
+          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off 
+          FROM [image_coart].[dbo].[Tbl_User] 
+          ORDER BY id ASC;
+        END
+        ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+        BEGIN
+          SELECT TOP 500 id, User_, permetion, on_off FROM dbo.image_user ORDER BY 1 DESC;
         END
         ELSE
         BEGIN
@@ -1242,7 +1360,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(rows));
       }).catch(err => {
-        console.warn('dbo.image_user query failed, falling back to in-memory store:', err.message);
+        console.warn('Tbl_User / image_user query failed, falling back to in-memory store:', err.message);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         const safeUsers = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off }));
         res.end(JSON.stringify(safeUsers));
@@ -1255,7 +1373,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 8: ADD USER TO dbo.image_user (ADMIN ONLY - PASSWORDS HASHED VIA BCRYPT) ---
+  // --- API 8: ADD / UPDATE USER IN [image_coart].[dbo].[Tbl_User] (ADMIN ONLY) ---
   if (pathname === '/api/users' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
 
@@ -1288,43 +1406,42 @@ const server = http.createServer((req, res) => {
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), User_);
-          request.input('password', sql.NVarChar(255), hashedPassword);
+          request.input('plainPass', sql.NVarChar(50), password);
+          request.input('hashedPass', sql.NVarChar(255), hashedPassword);
           request.input('permetion', sql.NVarChar(50), permetion);
           request.input('on_off', sql.NVarChar(50), on_off);
 
+          // Update/Insert into [image_coart].[dbo].[Tbl_User]
           await request.query(`
-            IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
+            IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
-              CREATE TABLE dbo.image_user (
-                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                [User_] [nvarchar](50) NULL,
-                [permetion] [nvarchar](50) NULL,
-                [on_off] [nvarchar](50) NULL,
-                [password] [nvarchar](255) NULL
-              );
-            END
-            ELSE
-            BEGIN
-              IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'User_')
-                ALTER TABLE dbo.image_user ADD [User_] [nvarchar](50) NULL;
-              IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'permetion')
-                ALTER TABLE dbo.image_user ADD [permetion] [nvarchar](50) NULL;
-              IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'on_off')
-                ALTER TABLE dbo.image_user ADD [on_off] [nvarchar](50) NULL;
-              IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'password')
-                ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
+              IF EXISTS (SELECT 1 FROM [image_coart].[dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
+              BEGIN
+                UPDATE [image_coart].[dbo].[Tbl_User] 
+                SET Password = @plainPass, Permission = @permetion 
+                WHERE LOWER(User_id) = LOWER(@User_);
+              END
+              ELSE
+              BEGIN
+                INSERT INTO [image_coart].[dbo].[Tbl_User] (User_id, Password, Permission) 
+                VALUES (@User_, @plainPass, @permetion);
+              END
             END
 
-            IF EXISTS (SELECT 1 FROM dbo.image_user WHERE User_ = @User_)
+            -- Sync to dbo.image_user as well
+            IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
-              UPDATE dbo.image_user 
-              SET password = @password, permetion = @permetion, on_off = @on_off
-              WHERE User_ = @User_;
-            END
-            ELSE
-            BEGIN
-              INSERT INTO dbo.image_user (User_, password, permetion, on_off) 
-              VALUES (@User_, @password, @permetion, @on_off);
+              IF EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = LOWER(@User_))
+              BEGIN
+                UPDATE dbo.image_user 
+                SET password = @hashedPass, permetion = @permetion, on_off = @on_off
+                WHERE LOWER(User_) = LOWER(@User_);
+              END
+              ELSE
+              BEGIN
+                INSERT INTO dbo.image_user (User_, password, permetion, on_off) 
+                VALUES (@User_, @hashedPass, @permetion, @on_off);
+              END
             END
           `);
         }
@@ -1350,7 +1467,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(201, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: true, User_ }));
       } catch (insertErr) {
-        console.error('Error inserting user to dbo.image_user:', insertErr.message);
+        console.error('Error saving user to Tbl_User / image_user:', insertErr.message);
         inMemoryImageUsers.push({
           id: inMemoryImageUsers.length + 1,
           User_,
@@ -1365,7 +1482,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 8.1: TOGGLE USER STATUS in dbo.image_user (ADMIN ONLY) ---
+  // --- API 8.1: TOGGLE USER STATUS (ADMIN ONLY) ---
   if (pathname === '/api/users/toggle' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
 
@@ -1380,7 +1497,12 @@ const server = http.createServer((req, res) => {
           const request = new sql.Request();
           request.input('id', sql.Int, parseInt(id));
           request.input('on_off', sql.NVarChar(50), String(on_off || 'on'));
-          await request.query(`UPDATE dbo.image_user SET on_off = @on_off WHERE id = @id`);
+          await request.query(`
+            IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+            BEGIN
+              UPDATE dbo.image_user SET on_off = @on_off WHERE id = @id;
+            END
+          `);
         }
         const u = inMemoryImageUsers.find(x => x.id === parseInt(id));
         if (u) u.on_off = String(on_off || 'on');
@@ -1396,7 +1518,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 8.2: DELETE USER from dbo.image_user (ADMIN ONLY) ---
+  // --- API 8.2: DELETE USER from Tbl_User and image_user (ADMIN ONLY) ---
   if (pathname === '/api/users/delete' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
 
@@ -1410,7 +1532,16 @@ const server = http.createServer((req, res) => {
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parseInt(id));
-          await request.query(`DELETE FROM dbo.image_user WHERE id = @id`);
+          await request.query(`
+            IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
+            BEGIN
+              DELETE FROM [image_coart].[dbo].[Tbl_User] WHERE id = @id;
+            END
+            IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+            BEGIN
+              DELETE FROM dbo.image_user WHERE id = @id;
+            END
+          `);
         }
         inMemoryImageUsers = inMemoryImageUsers.filter(x => x.id !== parseInt(id));
         res.writeHead(200, { 'Content-Type': 'application/json' });

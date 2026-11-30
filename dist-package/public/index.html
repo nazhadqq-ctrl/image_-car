@@ -258,7 +258,7 @@
           <i data-lucide="users" style="color: var(--accent-amber);"></i>
           <span>User Management</span>
         </h2>
-        <p class="card-subtitle">Manage operator accounts directly from SQL Server table <code>dbo.image_user</code></p>
+        <p class="card-subtitle">Manage operator accounts directly from SQL Server table <code>[image_coart].[dbo].[Tbl_User]</code></p>
 
         <form id="add-user-form" class="form-grid" style="margin-bottom: 1.5rem;">
           <div class="form-group">
@@ -272,8 +272,9 @@
           <div class="form-group">
             <label>Permission [permetion]</label>
             <select id="new-user-role">
-              <option value="User">User (Operator)</option>
-              <option value="Admin">Admin</option>
+              <option value="User">User (تەنها تۆمارکردنی زانیاری و وێنە)</option>
+              <option value="Data">Data (ئەنجام و وردەکاری + کەموکوڕی)</option>
+              <option value="Admin">Admin (کۆنتڕۆڵی تەواوی سیستەم)</option>
             </select>
           </div>
           <div class="form-group">
@@ -284,11 +285,11 @@
             </select>
           </div>
           <div class="form-group full-width" style="margin-top: 0.5rem;">
-            <button type="submit" class="btn btn-secondary" style="width: 100%;">+ Add User to dbo.image_user</button>
+            <button type="submit" class="btn btn-secondary" style="width: 100%;">+ Add User to [Tbl_User]</button>
           </div>
         </form>
 
-        <h4 style="font-size:0.85rem; margin-bottom:0.65rem; color:var(--text-label);">Accounts in <code>dbo.image_user</code></h4>
+        <h4 style="font-size:0.85rem; margin-bottom:0.65rem; color:var(--text-label);">Accounts in <code>[image_coart].[dbo].[Tbl_User]</code></h4>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
