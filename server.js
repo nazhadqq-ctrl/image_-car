@@ -1625,7 +1625,7 @@ const server = http.createServer((req, res) => {
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : '';
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : '';
         const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : getLocalISODate();
-        const cleanUserReg = (user_reg || reg_user) ? String(user_reg || reg_user).trim().slice(0, 30) : (uuser ? String(uuser).trim().slice(0, 30) : null);
+        const cleanUserReg = (user_reg || reg_user) ? String(user_reg || reg_user).trim().slice(0, 30) : null;
         const cleanTimeReg = (time_reg || time_into) ? String(time_reg || time_into).trim().slice(0, 20) : new Date().toTimeString().split(' ')[0];
         const cleanKm = (km || kilometer) ? String(km || kilometer).trim().slice(0, 7) : null;
         const cleanQurs = (qurs || qurs_no) ? String(qurs || qurs_no).trim().slice(0, 10) : null;

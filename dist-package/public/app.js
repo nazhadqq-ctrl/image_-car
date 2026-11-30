@@ -2882,10 +2882,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.getElementById('cd-username')) {
           if (rec.user_reg) {
             document.getElementById('cd-username').value = rec.user_reg;
-          } else if (rec.uuser) {
-            document.getElementById('cd-username').value = rec.uuser;
           } else if (state.currentUser && state.currentUser.Username) {
             document.getElementById('cd-username').value = state.currentUser.Username;
+          } else if (!document.getElementById('cd-username').value.trim()) {
+            document.getElementById('cd-username').value = 'کارمەند';
           }
         }
 
@@ -3385,7 +3385,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const userReg = String(
+      r.user_reg ||
+      (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) ||
+      (state.currentUser && state.currentUser.Username) ||
+      'کارمەند'
+    ).trim();
     const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
@@ -3846,7 +3851,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="barcode-meta">
           <span>${dateInto}</span>
           <span>${localTimeStr}</span>
-          <span>${uuser}</span>
+          <span>${userReg}</span>
         </div>
       </div>
     </div>
@@ -4010,7 +4015,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرنەچووە').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const userReg = String(
+      r.user_reg ||
+      (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) ||
+      (state.currentUser && state.currentUser.Username) ||
+      'کارمەند'
+    ).trim();
     const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
@@ -4501,7 +4511,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="barcode-meta">
           <span>${dateInto}</span>
           <span>${localTimeStr}</span>
-          <span>${uuser}</span>
+          <span>${userReg}</span>
         </div>
       </div>
     </div>
@@ -4679,7 +4689,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanNPshknin = String(nPshknin || 'یەکەم').replace(/[\[\]]/g, '').trim();
     const cleanResult = String(result || 'دەرچووە + تێبینی').replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
-    const uuser = r.user_reg || r.uuser || r.inspector_name || 'Operator';
+    const userReg = String(
+      r.user_reg ||
+      (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) ||
+      (state.currentUser && state.currentUser.Username) ||
+      'کارمەند'
+    ).trim();
     const localTimeStr = r.time_reg || r.time_into || getLocalISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
@@ -5172,7 +5187,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="barcode-meta">
           <span>${dateInto}</span>
           <span>${localTimeStr}</span>
-          <span>${uuser}</span>
+          <span>${userReg}</span>
         </div>
       </div>
     </div>
@@ -5472,8 +5487,7 @@ document.addEventListener('DOMContentLoaded', () => {
       record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
       record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
       record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
-      const formUser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || record.uuser || 'کارمەند';
-      record.uuser = formUser;
+      const formUser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || 'کارمەند';
       record.user_reg = formUser;
       record.km = (document.getElementById('cd-km') && document.getElementById('cd-km').value.trim()) || record.km || null;
       record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
