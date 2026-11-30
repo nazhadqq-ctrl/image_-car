@@ -1540,30 +1540,47 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      tbody.innerHTML = list.map(r => `
-        <tr>
-          <td><span class="tag-badge">#${r.id}</span></td>
-          <td><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
-          <td>${escapeHtml(r.bash || '-')}</td>
-          <td>${escapeHtml(r.plet || '-')}</td>
-          <td>${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
-          <td>${escapeHtml(r.uuser || r.user_reg || '-')}</td>
-          <td><span class="tag-badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); font-weight: 700;">${escapeHtml(r.N_pshknin || '-')}</span></td>
-          <td>
-            <button type="button" onclick="window.__printCarReport(${r.id})" style="
-              background: linear-gradient(135deg, #6366f1, #8b5cf6);
-              color: #fff; border: none; border-radius: 6px;
-              padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
-              cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
-              box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
-              transition: all 0.2s; white-space: nowrap;
-            " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.55)'"
-               onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 2px 8px rgba(99, 102, 241, 0.35)'">
-              🖨️ <span>چاپ</span>
-            </button>
-          </td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = list.map(r => {
+        // Result formatting (دەرچوو یان دەرنەچوو)
+        const rawRes = String(r.result || '').trim();
+        let resBadge = '';
+        if (rawRes.includes('دەرنەچوو') || rawRes.includes('نەچوو')) {
+          resBadge = `<span style="background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">❌ دەرنەچووە</span>`;
+        } else if (rawRes.includes('تێبینی') || rawRes.includes('مۆڵەت')) {
+          resBadge = `<span style="background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">⚠️ دەرچووە + تێبینی</span>`;
+        } else if (rawRes.includes('دەرچوو')) {
+          resBadge = `<span style="background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">✅ دەرچووە</span>`;
+        } else if (rawRes) {
+          resBadge = `<span style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">${escapeHtml(rawRes)}</span>`;
+        } else {
+          resBadge = `<span style="color: var(--text-muted); font-size: 0.85rem;">-</span>`;
+        }
+
+        return `
+          <tr>
+            <td style="text-align: left;"><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
+            <td style="text-align: left;">${escapeHtml(r.bash || '-')}</td>
+            <td style="text-align: left;">${escapeHtml(r.plet || '-')}</td>
+            <td style="text-align: left;">${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
+            <td style="text-align: left;">${escapeHtml(r.uuser || r.user_reg || '-')}</td>
+            <td style="text-align: left;"><span class="tag-badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); font-weight: 700;">${escapeHtml(r.N_pshknin || '-')}</span></td>
+            <td style="text-align: center;">${resBadge}</td>
+            <td style="text-align: center;">
+              <button type="button" onclick="window.__printCarReport(${r.id})" style="
+                background: linear-gradient(135deg, #6366f1, #8b5cf6);
+                color: #fff; border: none; border-radius: 6px;
+                padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
+                cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+                box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+                transition: all 0.2s; white-space: nowrap;
+              " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.55)'"
+                 onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 2px 8px rgba(99, 102, 241, 0.35)'">
+                🖨️ <span>چاپ</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
 
     } catch (err) {
       tbody.innerHTML = `
@@ -1592,13 +1609,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnSearchClear) {
       btnSearchClear.addEventListener('click', () => {
         const c = document.getElementById('search-car-no');
-        const b = document.getElementById('search-car-bash');
         const p = document.getElementById('search-car-plet');
+        const b = document.getElementById('search-car-bash');
         const cnt = document.getElementById('search-count-badge');
         const tb = document.getElementById('search-results-tbody');
         if (c) c.value = '';
-        if (b) b.value = '';
         if (p) p.value = '';
+        if (b) b.value = '';
         if (cnt) cnt.style.display = 'none';
         if (tb) {
           tb.innerHTML = `
@@ -1615,7 +1632,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    ['search-car-no', 'search-car-bash', 'search-car-plet'].forEach(id => {
+    ['search-car-no', 'search-car-plet', 'search-car-bash'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('keydown', (e) => {
