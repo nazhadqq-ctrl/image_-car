@@ -162,8 +162,38 @@ document.addEventListener('DOMContentLoaded', () => {
     'login': document.getElementById('view-login')
   };
 
+  // --- USER PERMISSION RESOLUTION HELPER ---
+  // Returns: 'admin' | 'data' | 'user'
+  function getEffectivePermission() {
+    if (!state.currentUser) return '';
+    if (state.currentUser.isAdmin) return 'admin';
+    const raw = String(state.currentUser.Permission || state.currentUser.permetion || state.currentUser.Role || state.currentUser.role || '').trim().toLowerCase();
+    const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
+    if (raw === 'admin' || raw === 'manager' || uname === 'admin') return 'admin';
+    if (raw === 'data' || raw === 'rr') return 'data';
+    if (raw === 'user') return 'user';
+    return raw || 'user';
+  }
+
   // --- 1. ROUTING & TAB NAVIGATION ---
   function showView(viewId) {
+    // Permission Guard: Restrict views based on User Role
+    if (state.currentUser) {
+      const perm = getEffectivePermission();
+      if (perm === 'user') {
+        // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'about-me' + 'login'
+        if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
+          viewId = 'scanner';
+        }
+      } else if (perm === 'data') {
+        // [Permission]= 'Data': 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'search' (گەڕان) + 'about-me' + 'login'
+        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
+          viewId = 'car-details';
+        }
+      }
+      // [Permission]= 'Admin': Full control over all forms
+    }
+
     // Prevent Memory Leak: Stop camera when navigating away from scanner
     if (viewId !== 'scanner' && typeof stopCameraStream === 'function') {
       try { stopCameraStream(); } catch(e) {}
@@ -195,7 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (viewId === 'sql-config') {
       fetchServerStatus();
     } else if (viewId === 'search') {
-      loadSearchResults('');
+      // Do not auto-load records on view load to prevent heavy database/network lag.
+      // Search is executed on demand by user via performDatabaseSearch().
     } else if (viewId === 'defects') {
       syncCarDetailsToDefectsPage();
       loadDefectsSuggestions();
@@ -219,6 +250,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (window.lucide) lucide.createIcons();
+    if (typeof bindEnterNavigationToAllInputs === 'function') {
+      setTimeout(bindEnterNavigationToAllInputs, 50);
+    }
   }
 
   // --- ADMIN SECURITY CHALLENGE FOR SQL SERVER CONFIGURATION ---
@@ -246,14 +280,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (callback) callback();
       return;
     }
+    const perm = getEffectivePermission();
+    if (perm !== 'admin') {
+      alert('ئەم بەشە تەنها بۆ ئەدمین بەردەستە! / This section is restricted to Admin only.');
+      return;
+    }
     // If already logged in as Admin, skip challenge modal
-    const isAlreadyAdmin = state.currentUser && (
-      (state.currentUser.Role && String(state.currentUser.Role).toLowerCase() === 'admin') ||
-      (state.currentUser.role && String(state.currentUser.role).toLowerCase() === 'admin') ||
-      (state.currentUser.Username && String(state.currentUser.Username).toLowerCase() === 'admin') ||
-      (state.currentUser.User_ && String(state.currentUser.User_).toLowerCase() === 'admin') ||
-      (state.currentUser.username && String(state.currentUser.username).toLowerCase() === 'admin')
-    );
+    const isAlreadyAdmin = (perm === 'admin');
     if (isAlreadyAdmin) {
       if (callback) callback();
       return;
@@ -310,11 +343,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Tab click listeners (Intercepts SQL Server to prompt for Admin Credentials)
+  // Tab click listeners (Intercepts tabs based on permissions & prompts for Admin)
   document.querySelectorAll('.nav-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-tab');
       if (!target) return;
+
+      const perm = getEffectivePermission();
+      if (perm === 'user' && target !== 'scanner' && target !== 'search' && target !== 'about-me') {
+        return; // Guard: User role can access scanner, search, about-me
+      }
+      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'search' && target !== 'about-me') {
+        return; // Guard: Data role can access car-details, defects, search, about-me
+      }
 
       if (target === 'sql-config') {
         promptAdminAuthForSqlConfig(() => {
@@ -329,18 +370,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- 2. AUTHENTICATION & UI STATE ---
   function updateSessionUI() {
     if (state.currentUser) {
-      loggedUserName.textContent = `${state.currentUser.Username} (${state.currentUser.Role})`;
+      const perm = getEffectivePermission();
+      const permLabel = perm === 'admin' ? 'Admin' : (perm === 'data' ? 'Data' : 'User');
+      const displayName = state.currentUser.Username || state.currentUser.User_ || 'User';
+      loggedUserName.textContent = `${displayName} (${permLabel})`;
       logoutBtn.style.display = 'inline-flex';
 
-      // Always show top navigation bar for both Admin and Regular Users
+      // Always show top navigation bar for logged in users
       adminTabsNav.style.display = 'flex';
-
-      const isAdmin = (state.currentUser.Role && String(state.currentUser.Role).toLowerCase() === 'admin') ||
-                      (state.currentUser.role && String(state.currentUser.role).toLowerCase() === 'admin') ||
-                      (state.currentUser.Username && String(state.currentUser.Username).toLowerCase() === 'admin') ||
-                      (state.currentUser.User_ && String(state.currentUser.User_).toLowerCase() === 'admin') ||
-                      (state.currentUser.username && String(state.currentUser.username).toLowerCase() === 'admin') ||
-                      !!state.currentUser.isAdmin;
 
       const tabSearchBtn = document.getElementById('tab-search-btn');
       const tabSqlBtn = document.getElementById('tab-sql-btn');
@@ -352,31 +389,42 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabUpdateBtn = document.getElementById('tab-update-btn');
       const tabAboutBtn = document.getElementById('tab-about-btn');
 
-      if (tabUpdateBtn) tabUpdateBtn.style.display = 'inline-flex';
       if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
+      if (tabUpdateBtn) tabUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
 
       const headerUpdateBtn = document.getElementById('header-update-btn');
       if (headerUpdateBtn) {
+        headerUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
         headerUpdateBtn.onclick = () => showView('system-update');
       }
 
-      if (isAdmin) {
-        if (tabSearchBtn) tabSearchBtn.style.display = '';
+      if (perm === 'admin') {
+        // [Permission]= 'Admin': All forms open & full control
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = '';
         if (tabSetupBtn) tabSetupBtn.style.display = '';
         if (tabUsersBtn) tabUsersBtn.style.display = '';
         if (tabScannerBtn) tabScannerBtn.style.display = '';
         if (tabDefectsBtn) tabDefectsBtn.style.display = '';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
+      } else if (perm === 'data') {
+        // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل)
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
+        if (tabSqlBtn) tabSqlBtn.style.display = 'none';
+        if (tabSetupBtn) tabSetupBtn.style.display = 'none';
+        if (tabUsersBtn) tabUsersBtn.style.display = 'none';
+        if (tabScannerBtn) tabScannerBtn.style.display = 'none';
+        if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
+        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
       } else {
-        // Regular Users: Show Scanner, Defects, Car Details, and System Update
-        if (tabSearchBtn) tabSearchBtn.style.display = 'none';
+        // [Permission]= 'User': Search + (زانیاری ئوتومبێل)
+        if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = 'none';
         if (tabSetupBtn) tabSetupBtn.style.display = 'none';
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
         if (tabScannerBtn) tabScannerBtn.style.display = 'inline-flex';
-        if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
-        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
+        if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
+        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
       }
     } else {
       loggedUserName.textContent = 'Not Logged In';
@@ -388,8 +436,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── SEQUENTIAL FIELD NAVIGATION CHAINS (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
   const cdFieldSequence = [
-    'cd-username',
     'cd-labName',
+    'cd-username',
     'cd-carNo',
     'cd-bash',
     'cd-plet',
@@ -446,9 +494,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.offsetParent === null && el.offsetWidth === 0 && el.offsetHeight === 0) return false;
     try {
       el.focus();
-      if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT') {
-        el.select();
-      }
+      try {
+        if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'number' && el.type !== 'date') {
+          el.select();
+        }
+      } catch (selErr) {}
       return true;
     } catch (e) {
       return false;
@@ -484,6 +534,13 @@ document.addEventListener('DOMContentLoaded', () => {
         checkScannerCarStatus(cNo);
       }
     }
+    if (currentId === 'login-password') {
+      const btn = document.getElementById('btn-login') || (document.getElementById('login-form') ? document.getElementById('login-form').querySelector('button[type="submit"]') : null);
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
 
     function advanceInSeq(seq) {
       const idx = seq.indexOf(currentId);
@@ -506,7 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
-      el.offsetParent !== null && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -542,7 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
-      el.offsetParent !== null && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -552,6 +609,60 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   };
+
+  // Helper to bind direct Enter keydown to all textboxes and inputs
+  function bindEnterNavigationToAllInputs() {
+    const inputs = document.querySelectorAll('input:not([type="button"]):not([type="submit"]):not([type="hidden"]), select, textarea');
+    inputs.forEach(el => {
+      if (el.__hasEnterNav) return;
+      el.__hasEnterNav = true;
+
+      el.addEventListener('keydown', (e) => {
+        const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
+        if (!isEnter) return;
+
+        if (el.tagName === 'TEXTAREA') {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.focusNextElement(el);
+          }
+          return;
+        }
+
+        if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit'))) {
+          return;
+        }
+
+        if (el.id === 'search-input') return;
+        if (el.id === 'search-carNo' || el.id === 'search-plet' || el.id === 'search-bash') return;
+        if (el.id === 'df-code-input' || el.id === 'df-Xx_') return;
+
+        const wrap = el.closest ? el.closest('.custom-combobox-wrap') : null;
+        if (wrap) {
+          const menu = wrap.querySelector('.custom-dropdown-menu');
+          if (menu && menu.style.display === 'flex') {
+            const highlighted = menu.querySelector('.custom-dropdown-item.highlighted-item') || menu.querySelector('.custom-dropdown-item');
+            if (highlighted && highlighted.dataset && highlighted.dataset.value) {
+              el.value = highlighted.dataset.value;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            menu.style.display = 'none';
+          }
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (e.shiftKey) {
+          window.focusPreviousElement(el);
+        } else {
+          window.focusNextElement(el);
+        }
+      });
+    });
+  }
+  window.bindEnterNavigationToAllInputs = bindEnterNavigationToAllInputs;
 
   async function initApp() {
     setupAuthListeners();
@@ -578,8 +689,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // 3. Search input with dedicated Enter listener
+      // 3. Search inputs with dedicated Enter listener
       if (target.id === 'search-input') {
+        return;
+      }
+      if (target.id === 'search-carNo' || target.id === 'search-plet' || target.id === 'search-bash') {
         return;
       }
 
@@ -655,7 +769,9 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         window.focusNextElement(target);
       }
-    }, false);
+    }, true);
+
+    bindEnterNavigationToAllInputs();
 
 
 
@@ -663,8 +779,13 @@ document.addEventListener('DOMContentLoaded', () => {
       showView('login');
     } else {
       updateSessionUI();
-      const hash = window.location.hash.replace('#', '') || 'scanner';
-      showView(hash === 'login' ? 'scanner' : hash);
+      const perm = getEffectivePermission();
+      let defaultView = (perm === 'data') ? 'car-details' : 'scanner';
+      let hash = window.location.hash.replace('#', '') || defaultView;
+      if (hash === 'login') hash = defaultView;
+      if (perm === 'user' && hash !== 'scanner' && hash !== 'search' && hash !== 'about-me') hash = 'scanner';
+      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'search' && hash !== 'about-me') hash = 'car-details';
+      showView(hash);
     }
   }
 
@@ -734,7 +855,9 @@ document.addEventListener('DOMContentLoaded', () => {
           localStorage.setItem('car_app_token', data.token || '');
           updateSessionUI();
           await fetchServerStatus().catch(() => {});
-          showView('scanner');
+          const perm = getEffectivePermission();
+          const targetView = (perm === 'data') ? 'car-details' : 'scanner';
+          showView(targetView);
         } else {
           // If username was admin and password was typed, grant local admin login as fallback
           if (username.toLowerCase() === 'admin') {
@@ -1061,7 +1184,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // --- 5. USER MANAGEMENT (dbo.image_user) ---
+  // --- 5. USER MANAGEMENT ([image_coart].[dbo].[Tbl_User]) ---
   const addUserForm = document.getElementById('add-user-form');
   if (addUserForm) {
     addUserForm.addEventListener('submit', async (e) => {
@@ -1085,7 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const originalBtnText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە لە dbo.image_user...';
+        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە لە [Tbl_User]...';
       }
 
       try {
@@ -1096,7 +1219,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (data.success) {
-          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە لە dbo.image_user!`);
+          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە لە [Tbl_User]!`);
           addUserForm.reset();
           loadUsersList();
         } else {
@@ -1116,7 +1239,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadUsersList() {
     const tbody = document.getElementById('users-table-tbody');
     if (!tbody) return;
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران لە dbo.image_user</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران لە [Tbl_User]</td></tr>`;
     
     try {
       const res = await authFetch('/api/users');
@@ -1130,7 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const users = Array.isArray(data) ? data : [];
 
       if (users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک لە dbo.image_user نەدۆزرایەوە</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک لە [Tbl_User] نەدۆزرایەوە</td></tr>`;
         return;
       }
 
@@ -1141,12 +1264,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = String(u.on_off || u.On_Off || u.status || 'on').toLowerCase();
         const isOn = status === 'on' || status === '1' || status === 'true' || status === 'yes';
         const passText = '••••••••';
+        const rLow = role.toLowerCase();
+        const badgeColor = (rLow === 'admin' || rLow === 'manager') ? 'var(--accent-amber)' : (rLow === 'data' || rLow === 'rr') ? 'var(--accent-cyan)' : 'var(--text-main)';
 
         return `
           <tr>
             <td><span class="tag-badge">#${id}</span></td>
             <td><strong style="color:var(--accent-cyan); font-size:0.95rem;">${escapeHtml(username)}</strong></td>
-            <td><span style="color: ${role.toLowerCase() === 'admin' ? 'var(--accent-amber)' : 'var(--text-main)'}; font-weight: 700; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;">${escapeHtml(role)}</span></td>
+            <td><span style="color: ${badgeColor}; font-weight: 700; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;">${escapeHtml(role)}</span></td>
             <td>
               <button type="button" class="btn-toggle-status" data-id="${id}" data-current="${status}" style="
                 background: ${isOn ? 'rgba(52, 211, 153, 0.15)' : 'rgba(239, 68, 68, 0.15)'};
@@ -1230,13 +1355,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- 6. SEARCH RECORDS ---
-  const searchInput = document.getElementById('search-input');
-  const btnSearchTrigger = document.getElementById('btn-search-trigger');
-  btnSearchTrigger.addEventListener('click', () => loadSearchResults(searchInput.value.trim()));
-  searchInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') loadSearchResults(searchInput.value.trim());
-  });
+  // --- 6. SEARCH RECORDS (Events wired up via initSearchEvents below) ---
 
   // ─── UTILITY: DEBOUNCE ───
   function debounce(fn, delay) {
@@ -1424,44 +1543,180 @@ document.addEventListener('DOMContentLoaded', () => {
     return map[trimmed] || trimmed;
   }
 
-  async function loadSearchResults(query) {
+  // ─── 6. SEARCH DATABASE RECORDS FROM dbo.CAR_ (EXACT MATCH TO SCANNER DATAGRID) ───
+  async function performDatabaseSearch() {
+    const carNoInput = document.getElementById('search-car-no');
+    const bashSelect = document.getElementById('search-car-bash');
+    const pletSelect = document.getElementById('search-car-plet');
+    const countBadge = document.getElementById('search-count-badge');
     const tbody = document.getElementById('search-results-tbody');
-    try {
-      const res = await fetch(getApiBase() + '/api/car-records');
-      let records = await res.json();
+    const triggerBtn = document.getElementById('btn-search-trigger');
 
-      if (query) {
-        const nQ = normalizeKurdish(query);
-        records = records.filter(r =>
-          (r.carNo && normalizeKurdish(r.carNo).includes(nQ)) ||
-          (r.bash && normalizeKurdish(r.bash).includes(nQ)) ||
-          (r.plet && normalizeKurdish(r.plet).includes(nQ)) ||
-          (r.N_pshknin && normalizeKurdish(r.N_pshknin).includes(nQ)) ||
-          (r.uuser && normalizeKurdish(r.uuser).includes(nQ))
-        );
+    if (!tbody) return;
+
+    const carNo = carNoInput ? carNoInput.value.trim() : '';
+    const bash = bashSelect ? bashSelect.value.trim() : '';
+    const plet = pletSelect ? pletSelect.value.trim() : '';
+
+    if (!carNo && !bash && !plet) {
+      alert('تکایە لانیکەم ژمارەی ئۆتۆمبێل، پارێزگا یان بەش دیاری بکە بۆ گەڕان!');
+      if (carNoInput) carNoInput.focus();
+      return;
+    }
+
+    const originalBtnHtml = triggerBtn ? triggerBtn.innerHTML : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.innerHTML = '<span>⏳ خەریکی گەڕانە...</span>';
+    }
+
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align: center; color: var(--accent-cyan); padding: 2rem;">
+          <div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 700;">
+            <span>🔄 خەریکی گەڕانە لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان...</span>
+          </div>
+        </td>
+      </tr>
+    `;
+
+    try {
+      const params = new URLSearchParams();
+      if (carNo) params.set('carNo', carNo);
+      if (bash) params.set('bash', bash);
+      if (plet) params.set('plet', plet);
+
+      const res = await fetch(getApiBase() + '/api/search?' + params.toString());
+      const records = await res.json();
+
+      if (!res.ok || records.error) {
+        throw new Error(records.error || 'هەڵە لە وەڵامی سێرڤەر');
       }
 
-      if (records.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:1.5rem;">No matching records found in active database</td></tr>`;
+      const list = Array.isArray(records) ? records : [];
+      if (countBadge) {
+        countBadge.textContent = `تۆمارە دۆزراوەکان: ${list.length}`;
+        countBadge.style.display = 'inline-block';
+      }
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align: center; color: var(--accent-rose); padding: 2rem;">
+              <div style="font-weight: 700; font-size: 1rem;">❌ هیچ تۆمارێک نەدۆزرایەوە بەپێی ئەم زانیارییانەی گەڕان!</div>
+              <div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.35rem;">دڵنیابەرەوە لە ڕاستی ژمارەی ئۆتۆمبێل (${escapeHtml(carNo || '-')}) یان هەڵبژاردنی پارێزگا و بەش</div>
+            </td>
+          </tr>
+        `;
         return;
       }
 
-      tbody.innerHTML = records.map(r => `
+      tbody.innerHTML = list.map(r => {
+        // Result formatting (دەرچوو یان دەرنەچوو)
+        const rawRes = String(r.result || '').trim();
+        let resBadge = '';
+        if (rawRes.includes('دەرنەچوو') || rawRes.includes('نەچوو')) {
+          resBadge = `<span style="background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">❌ دەرنەچووە</span>`;
+        } else if (rawRes.includes('تێبینی') || rawRes.includes('مۆڵەت')) {
+          resBadge = `<span style="background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">⚠️ دەرچووە + تێبینی</span>`;
+        } else if (rawRes.includes('دەرچوو')) {
+          resBadge = `<span style="background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">✅ دەرچووە</span>`;
+        } else if (rawRes) {
+          resBadge = `<span style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); padding: 0.25rem 0.65rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; display: inline-block; white-space: nowrap;">${escapeHtml(rawRes)}</span>`;
+        } else {
+          resBadge = `<span style="color: var(--text-muted); font-size: 0.85rem;">-</span>`;
+        }
+
+        return `
+          <tr>
+            <td style="text-align: left;"><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
+            <td style="text-align: left;">${escapeHtml(r.bash || '-')}</td>
+            <td style="text-align: left;">${escapeHtml(r.plet || '-')}</td>
+            <td style="text-align: left;">${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
+            <td style="text-align: left;">${escapeHtml(r.uuser || r.user_reg || '-')}</td>
+            <td style="text-align: left;"><span class="tag-badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); font-weight: 700;">${escapeHtml(r.N_pshknin || '-')}</span></td>
+            <td style="text-align: center;">${resBadge}</td>
+            <td style="text-align: center;">
+              <button type="button" onclick="window.__printCarReport(${r.id})" style="
+                background: linear-gradient(135deg, #6366f1, #8b5cf6);
+                color: #fff; border: none; border-radius: 6px;
+                padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
+                cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+                box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+                transition: all 0.2s; white-space: nowrap;
+              " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.55)'"
+                 onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 2px 8px rgba(99, 102, 241, 0.35)'">
+                🖨️ <span>چاپ</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+    } catch (err) {
+      tbody.innerHTML = `
         <tr>
-          <td><span class="tag-badge">#${r.id}</span></td>
-          <td><strong>${escapeHtml(r.carNo || '-')}</strong></td>
-          <td>${escapeHtml(r.bash || '-')}</td>
-          <td>${escapeHtml(r.plet || '-')}</td>
-          <td>${r.date_into ? new Date(r.date_into).toLocaleDateString('en-GB') : '-'}</td>
-          <td>${escapeHtml(r.uuser || '-')}</td>
-          <td>${escapeHtml(r.N_pshknin || '-')}</td>
-          <td style="max-width:140px;" title="${escapeHtml(r.Nnote || '')}">${escapeHtml(r.Nnote || '-')}</td>
+          <td colspan="8" style="text-align: center; color: var(--accent-rose); padding: 1.5rem;">
+            ⚠️ هەڵە لە ئەنجامدانی گەڕان: ${escapeHtml(err.message)}
+          </td>
         </tr>
-      `).join('');
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--accent-rose);">Error fetching records</td></tr>`;
+      `;
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = originalBtnHtml;
+      }
+      if (window.lucide) lucide.createIcons();
     }
   }
+
+  function initSearchEvents() {
+    const btnSearchTrigger = document.getElementById('btn-search-trigger');
+    if (btnSearchTrigger) {
+      btnSearchTrigger.addEventListener('click', performDatabaseSearch);
+    }
+
+    const btnSearchClear = document.getElementById('btn-search-clear');
+    if (btnSearchClear) {
+      btnSearchClear.addEventListener('click', () => {
+        const c = document.getElementById('search-car-no');
+        const p = document.getElementById('search-car-plet');
+        const b = document.getElementById('search-car-bash');
+        const cnt = document.getElementById('search-count-badge');
+        const tb = document.getElementById('search-results-tbody');
+        if (c) c.value = '';
+        if (p) p.value = '';
+        if (b) b.value = '';
+        if (cnt) cnt.style.display = 'none';
+        if (tb) {
+          tb.innerHTML = `
+            <tr>
+              <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
+                <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
+                <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل، پارێزگا یان بەش) بنووسە و دوگمەی گەڕان دابگرە</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+              </td>
+            </tr>
+          `;
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+    }
+
+    ['search-car-no', 'search-car-plet', 'search-car-bash'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            performDatabaseSearch();
+          }
+        });
+      }
+    });
+  }
+
+  initSearchEvents();
 
   // --- 7. SCANNER & DATA ENTRY (CAMERA + GPS WATERMARK) ---
   const openCameraBtn  = document.getElementById('open-camera-btn');

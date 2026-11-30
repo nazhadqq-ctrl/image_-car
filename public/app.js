@@ -250,6 +250,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (window.lucide) lucide.createIcons();
+    if (typeof bindEnterNavigationToAllInputs === 'function') {
+      setTimeout(bindEnterNavigationToAllInputs, 50);
+    }
   }
 
   // --- ADMIN SECURITY CHALLENGE FOR SQL SERVER CONFIGURATION ---
@@ -433,8 +436,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── SEQUENTIAL FIELD NAVIGATION CHAINS (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
   const cdFieldSequence = [
-    'cd-username',
     'cd-labName',
+    'cd-username',
     'cd-carNo',
     'cd-bash',
     'cd-plet',
@@ -491,9 +494,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.offsetParent === null && el.offsetWidth === 0 && el.offsetHeight === 0) return false;
     try {
       el.focus();
-      if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT') {
-        el.select();
-      }
+      try {
+        if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'number' && el.type !== 'date') {
+          el.select();
+        }
+      } catch (selErr) {}
       return true;
     } catch (e) {
       return false;
@@ -529,6 +534,13 @@ document.addEventListener('DOMContentLoaded', () => {
         checkScannerCarStatus(cNo);
       }
     }
+    if (currentId === 'login-password') {
+      const btn = document.getElementById('btn-login') || (document.getElementById('login-form') ? document.getElementById('login-form').querySelector('button[type="submit"]') : null);
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
 
     function advanceInSeq(seq) {
       const idx = seq.indexOf(currentId);
@@ -551,7 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
-      el.offsetParent !== null && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -587,7 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
-      el.offsetParent !== null && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -597,6 +609,60 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   };
+
+  // Helper to bind direct Enter keydown to all textboxes and inputs
+  function bindEnterNavigationToAllInputs() {
+    const inputs = document.querySelectorAll('input:not([type="button"]):not([type="submit"]):not([type="hidden"]), select, textarea');
+    inputs.forEach(el => {
+      if (el.__hasEnterNav) return;
+      el.__hasEnterNav = true;
+
+      el.addEventListener('keydown', (e) => {
+        const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
+        if (!isEnter) return;
+
+        if (el.tagName === 'TEXTAREA') {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.focusNextElement(el);
+          }
+          return;
+        }
+
+        if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit'))) {
+          return;
+        }
+
+        if (el.id === 'search-input') return;
+        if (el.id === 'search-carNo' || el.id === 'search-plet' || el.id === 'search-bash') return;
+        if (el.id === 'df-code-input' || el.id === 'df-Xx_') return;
+
+        const wrap = el.closest ? el.closest('.custom-combobox-wrap') : null;
+        if (wrap) {
+          const menu = wrap.querySelector('.custom-dropdown-menu');
+          if (menu && menu.style.display === 'flex') {
+            const highlighted = menu.querySelector('.custom-dropdown-item.highlighted-item') || menu.querySelector('.custom-dropdown-item');
+            if (highlighted && highlighted.dataset && highlighted.dataset.value) {
+              el.value = highlighted.dataset.value;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            menu.style.display = 'none';
+          }
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (e.shiftKey) {
+          window.focusPreviousElement(el);
+        } else {
+          window.focusNextElement(el);
+        }
+      });
+    });
+  }
+  window.bindEnterNavigationToAllInputs = bindEnterNavigationToAllInputs;
 
   async function initApp() {
     setupAuthListeners();
@@ -623,8 +689,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // 3. Search input with dedicated Enter listener
+      // 3. Search inputs with dedicated Enter listener
       if (target.id === 'search-input') {
+        return;
+      }
+      if (target.id === 'search-carNo' || target.id === 'search-plet' || target.id === 'search-bash') {
         return;
       }
 
@@ -700,7 +769,9 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         window.focusNextElement(target);
       }
-    }, false);
+    }, true);
+
+    bindEnterNavigationToAllInputs();
 
 
 

@@ -314,7 +314,7 @@
             <input type="password" id="setup-admin-password" required value="12345">
           </div>
           <div class="form-group full-width" style="margin-top:0.75rem;">
-            <button type="submit" class="btn btn-primary" style="width:100%;">
+            <button type="submit" id="btn-update-admin-creds" class="btn btn-primary" style="width:100%;">
               <i data-lucide="lock"></i>
               <span>Update Admin Credentials</span>
             </button>
@@ -391,7 +391,7 @@
         </h2>
         <p class="card-subtitle">زانیاری ئۆتۆمبێل پڕبکەرەوە و وێنە بگرە بۆ پاشەکەوتکردن لە سیستەم</p>
 
-        <form id="car-form" class="form-grid">
+        <form id="car-form" class="form-grid" onsubmit="return false;">
           <div class="form-group">
             <label>ژمارەی ئۆتۆمبێل بنووسە</label>
             <input type="text" id="car-carNo" maxlength="8" required
@@ -585,7 +585,7 @@
         </h2>
         <p class="card-subtitle">زانیاری ئۆتۆمبێل بنووسە و کەموکوڕییەکان لە لیست هەڵبژێرە بۆ پاشەکەوتکردنی بەکۆمەڵ</p>
 
-        <form id="defects-form" class="form-grid">
+        <form id="defects-form" class="form-grid" onsubmit="return false;">
           <!-- Car Info Section -->
           <div class="form-group">
             <label>ژمارەی ئۆتۆمبێل</label>
@@ -777,7 +777,7 @@
     <section id="view-car-details" class="page-view">
       <div class="glass-card">
         
-        <form id="car-details-form" class="form-wrapper" dir="rtl">
+        <form id="car-details-form" class="form-wrapper" dir="rtl" onsubmit="return false;">
           <input type="hidden" id="cd-recordId" value="">
           <!-- Header Area: Title + Constant Fields -->
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.5rem; gap: 1rem;">
@@ -1208,7 +1208,7 @@
               <label>Password</label>
               <input type="password" id="login-password" required placeholder="Enter password">
             </div>
-            <button type="submit" class="btn btn-primary" style="width:100%;">
+            <button type="submit" id="btn-login" class="btn btn-primary" style="width:100%;">
               <i data-lucide="log-in"></i>
               <span>Sign In</span>
             </button>
