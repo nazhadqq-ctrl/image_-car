@@ -3604,20 +3604,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /* Condition Box */
     .condition-box {
-      border: 1.5px solid #000000;
-      margin-bottom: 5px;
+      border: none;
+      margin-bottom: 4px;
     }
     .condition-row1 {
-      border-bottom: 1px solid #000000;
+      border: 1.5px solid #000000;
       padding: 3px 6px;
       font-size: 8.5pt;
       font-weight: bold;
       text-align: right;
     }
     .condition-row2 {
-      padding: 3px 6px;
+      border: none !important;
+      padding: 2px 6px;
       font-size: 8.5pt;
-      min-height: 22px;
       text-align: right;
     }
 
@@ -3627,7 +3627,7 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: puts photo on LEFT matching RDLC */
       align-items: center;
-      margin-top: 2px;
+      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
       margin-bottom: 2px;
       height: 42mm;
       max-height: 42mm;
@@ -3667,7 +3667,7 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+      margin-bottom: 12mm; /* بۆشایی ١.٢ سم لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
       width: 80mm;
@@ -3694,11 +3694,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.5pt;
+      font-size: 8.5pt; /* +2pt لەسەر 6.5pt */
+      font-weight: 600;
       color: #00008b;
-      line-height: 1.25;
+      line-height: 1.35;
       text-align: justify;
-      padding: 0 1px;
+      text-justify: inter-word;
+      padding: 1px 2px;
+      margin: 0;
+      box-sizing: border-box;
+      width: 100%;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -3711,10 +3716,16 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 7.2pt;
+      font-size: 9.2pt; /* +2pt لەسەر 7.2pt */
+      font-weight: bold;
+      color: #000000;
       direction: rtl;
-      padding: 0 4px;
-      line-height: 1.2;
+      padding: 1px 2px;
+      line-height: 1.25;
+      box-sizing: border-box;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
     }
 
     /* Screen-only controls */
@@ -3909,9 +3920,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="condition-row1">
         مەرجەکانى توند و تۆڵی تەواوە ، ئەم پشکنینە کارى پێدەکرێت بۆ ماوەى یەک ساڵ لە بەروارى دەرچوونیەوە
       </div>
-      <div class="condition-row2">
-        ${nNote}
-      </div>
+      ${nNote ? `<div class="condition-row2">${nNote}</div>` : ''}
     </div>
 
     <!-- Lower Section: Vehicle Photo on LEFT + Watermark in Background -->
@@ -4277,6 +4286,7 @@ document.addEventListener('DOMContentLoaded', () => {
       flex-shrink: 0;
       position: relative;
       z-index: 1;
+      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
     }
     .car-image-box {
       width: 86mm;
@@ -4312,7 +4322,7 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+      margin-bottom: 12mm; /* بۆشایی ١.٢ سم لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
       width: 80mm;
@@ -4339,11 +4349,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.5pt;
+      font-size: 8.5pt; /* +2pt لەسەر 6.5pt */
+      font-weight: 600;
       color: #00008b;
-      line-height: 1.25;
+      line-height: 1.35;
       text-align: justify;
-      padding: 0 1px;
+      text-justify: inter-word;
+      padding: 1px 2px;
+      margin: 0;
+      box-sizing: border-box;
+      width: 100%;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -4356,10 +4371,16 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 7.2pt;
+      font-size: 9.2pt; /* +2pt لەسەر 7.2pt */
+      font-weight: bold;
+      color: #000000;
       direction: rtl;
-      padding: 0 4px;
-      line-height: 1.2;
+      padding: 1px 2px;
+      line-height: 1.25;
+      box-sizing: border-box;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
     }
 
     /* Screen-only controls */
@@ -4936,6 +4957,7 @@ document.addEventListener('DOMContentLoaded', () => {
       flex-shrink: 0;
       position: relative;
       z-index: 1;
+      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
     }
     .car-image-box {
       width: 86mm;
@@ -4971,7 +4993,7 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: flex-end; /* In RTL: aligns manager box to the physical LEFT */
       width: 100%;
-      margin-bottom: 20mm; /* دوو سم بۆشایی لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
+      margin-bottom: 12mm; /* بۆشایی ١.٢ سم لە خوار بەڕێوەبەر بۆ واژوو کردن لە سەرووی هێڵەکە */
     }
     .manager-box {
       width: 80mm;
@@ -4998,11 +5020,16 @@ document.addEventListener('DOMContentLoaded', () => {
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 6.5pt;
+      font-size: 8.5pt; /* +2pt لەسەر 6.5pt */
+      font-weight: 600;
       color: #00008b;
-      line-height: 1.25;
+      line-height: 1.35;
       text-align: justify;
-      padding: 0 1px;
+      text-justify: inter-word;
+      padding: 1px 2px;
+      margin: 0;
+      box-sizing: border-box;
+      width: 100%;
     }
     .footer-divider-bottom {
       width: 100%;
@@ -5015,10 +5042,16 @@ document.addEventListener('DOMContentLoaded', () => {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 7.2pt;
+      font-size: 9.2pt; /* +2pt لەسەر 7.2pt */
+      font-weight: bold;
+      color: #000000;
       direction: rtl;
-      padding: 0 4px;
-      line-height: 1.2;
+      padding: 1px 2px;
+      line-height: 1.25;
+      box-sizing: border-box;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
     }
 
     /* Screen-only controls */
