@@ -386,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // ─── SEQUENTIAL FIELD NAVIGATION CHAIN (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
+  // ─── SEQUENTIAL FIELD NAVIGATION CHAINS (تاب بە ئینتەر بۆ خانەی داهاتوو) ───
   const cdFieldSequence = [
     'cd-username',
     'cd-labName',
@@ -413,14 +413,53 @@ document.addEventListener('DOMContentLoaded', () => {
     'btn-save-car-details'
   ];
 
+  const scannerFieldSequence = [
+    'car-carNo',
+    'car-bash',
+    'car-plet',
+    'car-N_pshknin',
+    'open-camera-btn',
+    'btn-save-scanner'
+  ];
+
+  const defectsFieldSequence = [
+    'df-AA',
+    'df-BBB',
+    'df-CCC',
+    'df-DDD',
+    'df-Psulla',
+    'df-code-input',
+    'df-Xx_',
+    'btn-save-all-defects'
+  ];
+
+  const loginFieldSequence = [
+    'login-username',
+    'login-password',
+    'btn-login'
+  ];
+
+  function tryFocusElement(el) {
+    if (!el) return false;
+    if (el.disabled || el.readOnly || el.tabIndex === -1) return false;
+    // Check visibility
+    if (el.offsetParent === null && el.offsetWidth === 0 && el.offsetHeight === 0) return false;
+    try {
+      el.focus();
+      if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT') {
+        el.select();
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // Helper to focus next element like Tab (تاب بە ئینتەر بۆ خانەی داهاتوو)
   window.focusNextElement = function(currentElement) {
     if (!currentElement) return;
     const currentId = currentElement.id;
 
-    if (currentId === 'cd-carNo') {
-      // گەڕان ناکرێت لە CAR_ بە تەنها ژمارە چونکە کافی نییە بەبێ بەش و پارێزگا و پشکنین
-    }
     if (currentId === 'cd-plet') {
       // لەسەر پارێزگا: پشکنینی تەیبڵی AZ بە ٣ مەرجەکە دەکرێت
       const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
@@ -435,33 +474,35 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     if (currentId === 'cd-N_pshknin') {
-      // لەسەر پشکنینی: گەڕان لە تەیبڵی CAR_ بە هەر ٥ مەرجەکە دەکرێت
+      // لەسەر پشکنینی: گەڕان لە تەیبڵی CAR_ و T_2023 دەکرێت
       const cNo = document.getElementById('cd-carNo') ? document.getElementById('cd-carNo').value.trim() : '';
       if (cNo) checkCarImageStatus(cNo, false);
     }
-
-    // Strict sequential chain for Car Details Form
-    const cdIndex = cdFieldSequence.indexOf(currentId);
-    if (cdIndex > -1) {
-      let nextIdx = cdIndex + 1;
-      while (nextIdx < cdFieldSequence.length) {
-        const nextId = cdFieldSequence[nextIdx];
-        const nextEl = document.getElementById(nextId);
-        if (nextEl && !nextEl.disabled && nextEl.tabIndex !== -1 && nextEl.offsetParent !== null) {
-          nextEl.focus();
-          if (nextEl.select && typeof nextEl.select === 'function') {
-            nextEl.select();
-          }
-          return;
-        }
-        nextIdx++;
+    if (currentId === 'car-plet' || currentId === 'car-N_pshknin') {
+      const cNo = document.getElementById('car-carNo') ? document.getElementById('car-carNo').value.trim() : '';
+      if (cNo && typeof checkScannerCarStatus === 'function') {
+        checkScannerCarStatus(cNo);
       }
     }
 
-    // Generic fallback for other forms
-    const form = currentElement.closest('form');
-    if (!form) return;
-    const focusable = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([disabled]):not([readonly]), select, textarea, button'));
+    function advanceInSeq(seq) {
+      const idx = seq.indexOf(currentId);
+      if (idx === -1) return false;
+      for (let i = idx + 1; i < seq.length; i++) {
+        const nextEl = document.getElementById(seq[i]);
+        if (tryFocusElement(nextEl)) return true;
+      }
+      return false;
+    }
+
+    if (advanceInSeq(cdFieldSequence)) return;
+    if (advanceInSeq(scannerFieldSequence)) return;
+    if (advanceInSeq(defectsFieldSequence)) return;
+    if (advanceInSeq(loginFieldSequence)) return;
+
+    // Generic fallback for any other form/view:
+    const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
+    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="date"][readonly]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
@@ -470,9 +511,44 @@ document.addEventListener('DOMContentLoaded', () => {
     );
     const index = filtered.indexOf(currentElement);
     if (index > -1 && index < filtered.length - 1) {
-      filtered[index + 1].focus();
-      if (filtered[index + 1].select) {
-        filtered[index + 1].select();
+      for (let j = index + 1; j < filtered.length; j++) {
+        if (tryFocusElement(filtered[j])) return;
+      }
+    }
+  };
+
+  // Helper to focus previous element like Shift+Tab (شیفت + ئینتەر بۆ خانەی پێشوو)
+  window.focusPreviousElement = function(currentElement) {
+    if (!currentElement) return;
+    const currentId = currentElement.id;
+
+    function reverseInSeq(seq) {
+      const idx = seq.indexOf(currentId);
+      if (idx === -1) return false;
+      for (let i = idx - 1; i >= 0; i--) {
+        const prevEl = document.getElementById(seq[i]);
+        if (tryFocusElement(prevEl)) return true;
+      }
+      return false;
+    }
+
+    if (reverseInSeq(cdFieldSequence)) return;
+    if (reverseInSeq(scannerFieldSequence)) return;
+    if (reverseInSeq(defectsFieldSequence)) return;
+    if (reverseInSeq(loginFieldSequence)) return;
+
+    const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
+    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="date"][readonly]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
+    const filtered = focusable.filter(el => 
+      !el.classList.contains('combobox-arrow-btn') && 
+      el.tabIndex !== -1 && 
+      el.offsetParent !== null && 
+      el.id !== 'btn-search-car'
+    );
+    const index = filtered.indexOf(currentElement);
+    if (index > 0) {
+      for (let j = index - 1; j >= 0; j--) {
+        if (tryFocusElement(filtered[j])) return;
       }
     }
   };
@@ -482,27 +558,104 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        const target = e.target;
-        if (!target) return;
-        if (target.tagName === 'TEXTAREA') return; // let Enter do new line in textarea
-        if (target.tagName === 'BUTTON' || target.type === 'submit' || target.id === 'btn-save-car-details' || target.id === 'btn-print-car-details' || target.id === 'btn-save-scanner') return;
+      const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
+      if (!isEnter) return;
 
-        // If target is inside a custom-combobox-wrap, check if dropdown menu is open
-        const wrap = target.closest ? target.closest('.custom-combobox-wrap') : null;
-        if (wrap) {
-          const menu = wrap.querySelector('.custom-dropdown-menu');
-          if (menu && menu.style.display === 'flex') {
-            // Combobox keydown listener will handle selection and advance
+      const target = e.target;
+      if (!target) return;
+
+      // 1. Textarea: let Enter insert newline unless Ctrl/Cmd+Enter
+      if (target.tagName === 'TEXTAREA') {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          window.focusNextElement(target);
+        }
+        return;
+      }
+
+      // 2. Buttons: let Enter trigger their action
+      if (target.tagName === 'BUTTON' || target.type === 'button' || target.type === 'submit') {
+        return;
+      }
+
+      // 3. Search input with dedicated Enter listener
+      if (target.id === 'search-input') {
+        return;
+      }
+
+      // 4. Defect numeric code input (df-code-input)
+      if (target.id === 'df-code-input') {
+        const codeVal = parseInt(target.value);
+        if (!isNaN(codeVal) && codeVal > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          const list = (typeof getActiveDefectsList === 'function') ? getActiveDefectsList() : [];
+          const found = list.find(item => item.id === codeVal);
+          if (found) {
+            state.queuedDefects.push(found.Xx_);
+            target.value = '';
+            const dfXx = document.getElementById('df-Xx_');
+            if (dfXx) dfXx.value = '';
+            const dfMenu = document.getElementById('defect-dropdown-menu');
+            if (dfMenu) dfMenu.style.display = 'none';
+            if (typeof renderDefectsGrid === 'function') renderDefectsGrid();
             return;
           }
         }
-
+        // If empty or not found, advance to df-Xx_
         e.preventDefault();
         e.stopPropagation();
         window.focusNextElement(target);
+        return;
       }
-    }, true);
+
+      // 5. Defect text input (df-Xx_)
+      if (target.id === 'df-Xx_') {
+        e.preventDefault();
+        e.stopPropagation();
+        const dfMenu = document.getElementById('defect-dropdown-menu');
+        const highlighted = dfMenu ? (dfMenu.querySelector('.custom-dropdown-item.highlighted-item') || dfMenu.querySelector('.custom-dropdown-item')) : null;
+        let finalVal = target.value.trim();
+        if (dfMenu && dfMenu.style.display === 'flex' && highlighted && highlighted.dataset && highlighted.dataset.value) {
+          finalVal = highlighted.dataset.value;
+        }
+        if (dfMenu) dfMenu.style.display = 'none';
+
+        if (finalVal) {
+          state.queuedDefects.push(finalVal);
+          target.value = '';
+          if (typeof renderDefectsGrid === 'function') renderDefectsGrid();
+          return;
+        } else {
+          // If empty, advance to save button
+          window.focusNextElement(target);
+          return;
+        }
+      }
+
+      // 6. Custom Combobox fields: if menu is open, select value and close
+      const wrap = target.closest ? target.closest('.custom-combobox-wrap') : null;
+      if (wrap) {
+        const menu = wrap.querySelector('.custom-dropdown-menu');
+        if (menu && menu.style.display === 'flex') {
+          const highlighted = menu.querySelector('.custom-dropdown-item.highlighted-item') || menu.querySelector('.custom-dropdown-item');
+          if (highlighted && highlighted.dataset && highlighted.dataset.value) {
+            target.value = highlighted.dataset.value;
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          menu.style.display = 'none';
+        }
+      }
+
+      // 7. Advance forward (Enter) or backward (Shift+Enter)
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.shiftKey) {
+        window.focusPreviousElement(target);
+      } else {
+        window.focusNextElement(target);
+      }
+    }, false);
 
 
 
@@ -1927,102 +2080,36 @@ document.addEventListener('DOMContentLoaded', () => {
     "مەخمور"
   ];
 
-  function renderPletMenu(filterText = '') {
-    if (!pletMenu) return;
-    const nQ = normalizeKurdish(filterText);
-    const filtered = filterText
-      ? pletList.filter(item => normalizeKurdish(item).includes(nQ))
-      : pletList;
-
-    if (filtered.length === 0) {
-      pletMenu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
-    } else {
-      pletMenu.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" data-value="${escapeHtml(item)}">
-          <span>${escapeHtml(item)}</span>
-          <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
-        </div>
-      `).join('');
-    }
-    pletMenu.style.display = 'flex';
-  }
-
-  function selectPletItem(value) {
-    if (!pletInput) return;
-    pletInput.value = value;
-    if (pletMenu) pletMenu.style.display = 'none';
-  }
-
-  if (pletInput && pletMenu) {
-    // Open on focus or click
-    pletInput.addEventListener('focus', () => {
-      renderPletMenu(pletInput.value.trim());
-    });
-
-    pletInput.addEventListener('click', () => {
-      renderPletMenu(pletInput.value.trim());
-    });
-
-    // Handle typing across all mobile keyboards (input, keyup, composition)
-    const debouncedRenderPletMenu = debounce((val) => renderPletMenu(val), 150);
-    ['input', 'keyup', 'paste', 'compositionend'].forEach(evt => {
-      pletInput.addEventListener(evt, () => {
-        debouncedRenderPletMenu(pletInput.value.trim());
-      });
-    });
-
-    // Arrow button toggle
-    if (pletArrowBtn) {
-      ['click', 'touchstart'].forEach(evt => {
-        pletArrowBtn.addEventListener(evt, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (pletMenu.style.display === 'flex') {
-            pletMenu.style.display = 'none';
-          } else {
-            pletInput.focus();
-            renderPletMenu('');
-          }
-        });
-      });
-    }
-
-    // Fast touch selection for mobile (pointerdown + touchstart + click)
-    const handleItemSelect = (e) => {
-      const item = e.target.closest('.custom-dropdown-item');
-      if (item && item.dataset.value) {
-        e.preventDefault();
-        selectPletItem(item.dataset.value);
-      }
-    };
-
-    pletMenu.addEventListener('click', handleItemSelect);
-
-    // Close when tapping outside
-    document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('#plet-combobox-wrap')) {
-        if (pletMenu) pletMenu.style.display = 'none';
-      }
-    });
-  }
-
   // ─── UNIFIED CUSTOM SEARCHABLE COMBOBOX SETUP WITH AUTO-SUGGEST & ENTER-TO-NEXT ───
-  function setupCustomCombobox(idPrefix, dataList) {
-    const input = document.getElementById(idPrefix);
-    const menu = document.getElementById(`${idPrefix}-dropdown-menu`);
-    const arrowBtn = document.getElementById(`${idPrefix}-arrow-btn`);
-    const wrap = document.getElementById(`${idPrefix}-combobox-wrap`);
+  function setupCustomCombobox(configOrPrefix, dataList) {
+    let inputId, menuId, arrowId, wrapId;
+    if (typeof configOrPrefix === 'string') {
+      inputId = configOrPrefix;
+      menuId = `${configOrPrefix}-dropdown-menu`;
+      arrowId = `${configOrPrefix}-arrow-btn`;
+      wrapId = `${configOrPrefix}-combobox-wrap`;
+    } else {
+      inputId = configOrPrefix.inputId;
+      menuId = configOrPrefix.menuId;
+      arrowId = configOrPrefix.arrowId;
+      wrapId = configOrPrefix.wrapId;
+    }
+    const input = document.getElementById(inputId);
+    const menu = document.getElementById(menuId);
+    const arrowBtn = document.getElementById(arrowId);
+    const wrap = document.getElementById(wrapId);
 
     if (!input || !menu) return;
 
     let highlightedIndex = 0;
     let currentFiltered = dataList || [];
+    let isSelecting = false;
 
     function renderMenu(filterText = '') {
       const nQ = normalizeKurdish(filterText);
       currentFiltered = filterText
-        ? dataList.filter(item => normalizeKurdish(item).includes(nQ))
-        : dataList;
+        ? (dataList || []).filter(item => normalizeKurdish(item).includes(nQ))
+        : (dataList || []);
 
       highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
@@ -2044,29 +2131,40 @@ document.addEventListener('DOMContentLoaded', () => {
       items.forEach((item, index) => {
         if (index === highlightedIndex) {
           item.style.background = 'rgba(56, 189, 248, 0.25)';
+          item.classList.add('highlighted-item');
           item.scrollIntoView({ block: 'nearest' });
         } else {
           item.style.background = '';
+          item.classList.remove('highlighted-item');
         }
       });
     }
 
     function applySelection(value) {
+      isSelecting = true;
       input.value = value;
       menu.style.display = 'none';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      setTimeout(() => { isSelecting = false; }, 150);
     }
 
-    input.addEventListener('focus', () => renderMenu(input.value.trim()));
-    input.addEventListener('click', () => renderMenu(input.value.trim()));
+    input.addEventListener('focus', () => {
+      if (!isSelecting) renderMenu(input.value.trim());
+    });
+    input.addEventListener('click', () => {
+      if (!isSelecting) renderMenu(input.value.trim());
+    });
 
-    const debouncedRenderMenu = debounce((val) => renderMenu(val), 80);
+    const debouncedRenderMenu = debounce((val) => {
+      if (!isSelecting) renderMenu(val);
+    }, 80);
+
     ['input', 'paste', 'compositionend'].forEach(evt => {
       input.addEventListener(evt, () => debouncedRenderMenu(input.value.trim()));
     });
 
     input.addEventListener('keydown', (e) => {
+      const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (menu.style.display !== 'flex') {
@@ -2089,18 +2187,20 @@ document.addEventListener('DOMContentLoaded', () => {
           highlightedIndex = (highlightedIndex - 1 + items.length) % items.length;
           updateHighlight();
         }
-      } else if (e.key === 'Enter') {
+      } else if (isEnter) {
         e.preventDefault();
         e.stopPropagation();
-        // بە نووسین سەگێست بکات و یەکسەر خانەکە پڕ بکاتەوە تاب بکات بە ئینتەر بۆ خانەی داهاتوو
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
           applySelection(selectedVal);
         } else {
           menu.style.display = 'none';
         }
-        // تاب بە ئینتەر بۆ خانەی داهاتوو
-        window.focusNextElement(input);
+        if (e.shiftKey) {
+          window.focusPreviousElement(input);
+        } else {
+          window.focusNextElement(input);
+        }
       } else if (e.key === 'Tab') {
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
@@ -2136,12 +2236,26 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
+    input.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (menu) menu.style.display = 'none';
+      }, 200);
+    });
+
     document.addEventListener('pointerdown', (e) => {
       if (wrap && !e.target.closest(`#${wrap.id}`)) {
         menu.style.display = 'none';
       }
     });
   }
+
+  // چالاککردنی کۆمبۆبۆکسی پارێزگا لە فۆرمی وێنەگرتن (Scanner)
+  setupCustomCombobox({
+    inputId: 'car-plet',
+    menuId: 'plet-dropdown-menu',
+    arrowId: 'plet-arrow-btn',
+    wrapId: 'plet-combobox-wrap'
+  }, pletList);
 
   // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان
   const bashList = [
@@ -5614,167 +5728,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ─── CUSTOM INTERACTIVE KURDISH SEARCHABLE COMBOBOX (DF-CCC / PARIZGA) ───
-  const dfCccInput = document.getElementById('df-CCC');
-  const dfCccMenu = document.getElementById('df-plet-dropdown-menu');
-  const dfCccArrowBtn = document.getElementById('df-plet-arrow-btn');
-
-  function renderDfPletMenu(filterText = '') {
-    if (!dfCccMenu) return;
-    const nQ = normalizeKurdish(filterText);
-  const pletList = [
-    "الاردن تصدیر",
-    "الانبار",
-    "البصرة",
-    "القادسية",
-    "النجف",
-    "انبار",
-    "بابل",
-    "بازگانی و پیشەسازی",
-    "بصرة",
-    "بغداد",
-    "بێ ژمارە",
-    "بێ سەرەتا",
-    "بەرگری شارستانی",
-    "بەرگری و شارستانی گەرمیان",
-    "بەرگری و فریاکەوتن",
-    "پۆلیسی دارستان",
-    "تەندروستی",
-    "پەروەردە",
-    "پۆلیس",
-    "پۆلیسی نەوت گاز",
-    "خوێندنی باڵا",
-    "داد",
-    "دارایی",
-    "دەزگای مین",
-    "دهۆک",
-    "ديالى",
-    "دیالى فحص مؤقت",
-    "ژمارەى بیانی",
-    "ڕۆشنبیری",
-    "ڕێکخراوەکان",
-    "ڕەگەزنامە",
-    "زیقار",
-    "سلێمانى",
-    "شارەوانى و گەشت و گوزار",
-    "صلاح الدین",
-    "فحص مؤقت  مثنى",
-    "فحص موقت البصرة",
-    "فحص موقت النجف",
-    "فحص موقت ديالى",
-    "فحص موقت كركوك",
-    "فحص موقت نينوى",
-    "فحص مؤقت الانبار",
-    "فحص مؤقت انبار",
-    "فحص مؤقت بابل",
-    "فحص مؤقت بغداد",
-    "فحص مؤقت زیقار",
-    "فحص مؤقت صلاح الدین",
-    "فحص مؤقت قادسیة",
-    "فحص مؤقت کربلاء",
-    "فحص مؤقت میسان",
-    "فحص مؤقت نینوى",
-    "فحص مؤقت واسط",
-    "كارەبا",
-    "كربلاء",
-    "كاتی دهۆک",
-    "كاتی سلێمانى",
-    "كاتی هەولێر",
-    "كرکوک",
-    "کشتوکاڵ",
-    "كشتوکاڵ و سەرچاوەکانى ئاو",
-    "گواستنەوە و گەیاندن",
-    "مثنى",
-    "میسان",
-    "ناوخؤ",
-    "نینوى",
-    "هاتووچۆ",
-    "هەڵەبجە",
-    "ههولێر",
-    "واست",
-    "وەزارەتی پێشمەرگە",
-    "ئاوەدان کردنەوە",
-    "ئەوروپی",
-    "کاتى هەڵەبجە",
-    "بازرگانی و پیشەسازی",
-    "پۆلیسی نەوت و گاز",
-    "ناوخۆ",
-    "تصدیر الامارات",
-    "مافی مرۆڤ",
-    "وەزیران",
-    "پلان دانان",
-    "دەستەی ژینگە",
-    "ئاکرێ",
-    "ئامێدی",
-    "بەردەڕەش",
-    "دەربەندیخان",
-    "ڕانیە",
-    "زاخۆ",
-    "شەقڵاوە",
-    "شەنگال",
-    "کەلار",
-    "کۆیە",
-    "قەڵادزێ",
-    "مەخمور"
-  ];
-
-    const filtered = filterText
-      ? pletList.filter(item => normalizeKurdish(item).includes(nQ))
-      : pletList;
-
-    if (filtered.length === 0) {
-      dfCccMenu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم شتە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
-    } else {
-      dfCccMenu.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" data-value="${escapeHtml(item)}">
-          <span>📍 ${escapeHtml(item)}</span>
-          <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
-        </div>
-      `).join('');
-    }
-    dfCccMenu.style.display = 'flex';
-  }
-
-  if (dfCccInput && dfCccMenu) {
-    dfCccInput.addEventListener('focus', () => renderDfPletMenu(dfCccInput.value.trim()));
-    const debouncedRenderDfPletMenu = debounce((val) => renderDfPletMenu(val), 150);
-    dfCccInput.addEventListener('click', () => debouncedRenderDfPletMenu(dfCccInput.value.trim()));
-
-    ['input', 'keyup', 'paste', 'compositionend'].forEach(evt => {
-      dfCccInput.addEventListener(evt, () => debouncedRenderDfPletMenu(dfCccInput.value.trim()));
-    });
-
-    if (dfCccArrowBtn) {
-      ['click', 'touchstart'].forEach(evt => {
-        dfCccArrowBtn.addEventListener(evt, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (dfCccMenu.style.display === 'flex') {
-            dfCccMenu.style.display = 'none';
-          } else {
-            dfCccInput.focus();
-            renderDfPletMenu('');
-          }
-        });
-      });
-    }
-
-    const handleDfPletSelect = (e) => {
-      const item = e.target.closest('.custom-dropdown-item');
-      if (item && item.dataset.value) {
-        e.preventDefault();
-        dfCccInput.value = item.dataset.value;
-        if (dfCccMenu) dfCccMenu.style.display = 'none';
-      }
-    };
-
-    dfCccMenu.addEventListener('click', handleDfPletSelect);
-
-    document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('#df-plet-combobox-wrap')) {
-        if (dfCccMenu) dfCccMenu.style.display = 'none';
-      }
-    });
-  }
+  setupCustomCombobox({
+    inputId: 'df-CCC',
+    menuId: 'df-plet-dropdown-menu',
+    arrowId: 'df-plet-arrow-btn',
+    wrapId: 'df-plet-combobox-wrap'
+  }, pletList);
 
   // ─── AUTO-LOOKUP CAR DETAILS WHEN TYPING CAR NUMBER (DF-AA) ───
   if (dfAA) {
@@ -5944,12 +5903,75 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (dfXxInput && dfXxMenu) {
+    let highlightedDefectIdx = 0;
     dfXxInput.addEventListener('focus', () => renderDefectsComboboxMenu(dfXxInput.value.trim()));
     const debouncedRenderDefectsComboboxMenu = debounce((val) => renderDefectsComboboxMenu(val), 150);
     dfXxInput.addEventListener('click', () => debouncedRenderDefectsComboboxMenu(dfXxInput.value.trim()));
 
     ['input', 'keyup', 'paste', 'compositionend'].forEach(evt => {
       dfXxInput.addEventListener(evt, () => debouncedRenderDefectsComboboxMenu(dfXxInput.value.trim()));
+    });
+
+    dfXxInput.addEventListener('keydown', (e) => {
+      const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (dfXxMenu.style.display !== 'flex') {
+          renderDefectsComboboxMenu(dfXxInput.value.trim());
+          return;
+        }
+        const items = dfXxMenu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedDefectIdx = (highlightedDefectIdx + 1) % items.length;
+          items.forEach((it, idx) => {
+            it.style.background = (idx === highlightedDefectIdx) ? 'rgba(245, 158, 11, 0.25)' : '';
+            if (idx === highlightedDefectIdx) it.scrollIntoView({ block: 'nearest' });
+          });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (dfXxMenu.style.display !== 'flex') {
+          renderDefectsComboboxMenu(dfXxInput.value.trim());
+          return;
+        }
+        const items = dfXxMenu.querySelectorAll('.custom-dropdown-item');
+        if (items.length > 0) {
+          highlightedDefectIdx = (highlightedDefectIdx - 1 + items.length) % items.length;
+          items.forEach((it, idx) => {
+            it.style.background = (idx === highlightedDefectIdx) ? 'rgba(245, 158, 11, 0.25)' : '';
+            if (idx === highlightedDefectIdx) it.scrollIntoView({ block: 'nearest' });
+          });
+        }
+      } else if (isEnter) {
+        e.preventDefault();
+        e.stopPropagation();
+        const items = dfXxMenu.querySelectorAll('.custom-dropdown-item');
+        let chosenVal = dfXxInput.value.trim();
+        if (dfXxMenu.style.display === 'flex' && items.length > 0 && highlightedDefectIdx >= 0 && highlightedDefectIdx < items.length) {
+          chosenVal = items[highlightedDefectIdx].dataset.value || chosenVal;
+        }
+        dfXxMenu.style.display = 'none';
+
+        if (chosenVal) {
+          state.queuedDefects.push(chosenVal);
+          dfXxInput.value = '';
+          renderDefectsGrid();
+        } else {
+          if (e.shiftKey) {
+            window.focusPreviousElement(dfXxInput);
+          } else {
+            window.focusNextElement(dfXxInput);
+          }
+        }
+      } else if (e.key === 'Tab') {
+        dfXxMenu.style.display = 'none';
+      }
+    });
+
+    dfXxInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (dfXxMenu) dfXxMenu.style.display = 'none';
+      }, 200);
     });
 
     if (dfXxArrowBtn) {
