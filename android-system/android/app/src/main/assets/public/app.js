@@ -771,6 +771,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (window.lucide) lucide.createIcons();
+    if (typeof disableAllBrowserAutofill === 'function') {
+      disableAllBrowserAutofill();
+    }
     if (typeof bindEnterNavigationToAllInputs === 'function') {
       setTimeout(bindEnterNavigationToAllInputs, 50);
     }
@@ -1037,13 +1040,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function tryFocusElement(el) {
     if (!el) return false;
-    if (el.disabled || el.readOnly || el.tabIndex === -1) return false;
+    const isAutofillGuarded = !!(el.dataset && el.dataset.autofillGuard === '1');
+    if (el.disabled || (el.readOnly && !isAutofillGuarded) || el.tabIndex === -1) return false;
     // Check visibility
     if (el.offsetParent === null && el.offsetWidth === 0 && el.offsetHeight === 0) return false;
     try {
+      if (isAutofillGuarded) {
+        el.dataset.selectOnUnlock = '1';
+      }
       el.focus();
       try {
-        if (typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'number' && el.type !== 'date') {
+        if (!el.readOnly && typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'number' && el.type !== 'date') {
           el.select();
         }
       } catch (selErr) {}
@@ -1107,10 +1114,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Generic fallback for any other form/view:
     const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
-    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="date"][readonly]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
+    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
+      (!el.readOnly || (el.dataset && el.dataset.autofillGuard === '1')) &&
       (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
@@ -1143,10 +1151,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (reverseInSeq(loginFieldSequence)) return;
 
     const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
-    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="date"][readonly]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
+    const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
     const filtered = focusable.filter(el => 
       !el.classList.contains('combobox-arrow-btn') && 
       el.tabIndex !== -1 && 
+      (!el.readOnly || (el.dataset && el.dataset.autofillGuard === '1')) &&
       (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
       el.id !== 'btn-search-car'
     );
@@ -1157,6 +1166,79 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   };
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // GLOBAL BROWSER AUTOFILL / "SAVED INFO" & FORM HISTORY KILLER (هەموو فۆرمەکان)
+  // ڕێگریکردنی تەواو لە دەرکەوتنی Saved info و بانگکردنەوەی ژمارەی پێشوو لە هەموو فۆرمەکان
+  // ══════════════════════════════════════════════════════════════════════════════
+  const __autofillSessionNonce = Math.random().toString(36).slice(2, 9);
+  function disableAllBrowserAutofill() {
+    document.querySelectorAll('form').forEach(form => {
+      form.setAttribute('autocomplete', 'off');
+    });
+
+    const isMobileTouchOS = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const fields = document.querySelectorAll('input, textarea, select');
+    fields.forEach((el, idx) => {
+      if (el.tagName === 'SELECT') {
+        el.setAttribute('autocomplete', 'off');
+        return;
+      }
+
+      const t = (el.type || 'text').toLowerCase();
+      if (t === 'hidden' || t === 'button' || t === 'submit' || t === 'reset' || t === 'checkbox' || t === 'radio' || t === 'file' || t === 'date') {
+        return;
+      }
+
+      el.setAttribute('autocomplete', t === 'password' ? 'new-password' : 'off');
+      el.setAttribute('aria-autocomplete', 'none');
+      el.setAttribute('autocorrect', 'off');
+      el.setAttribute('spellcheck', 'false');
+      el.setAttribute('data-lpignore', 'true');
+      el.setAttribute('data-1p-ignore', 'true');
+      el.setAttribute('data-bwignore', 'true');
+      el.setAttribute('data-form-type', 'other');
+
+      if (!el.dataset.nfNamed) {
+        el.dataset.nfNamed = '1';
+        el.setAttribute('name', `nf_${el.id || idx}_${__autofillSessionNonce}`);
+      }
+
+      // On desktop Edge/Chrome, keeping readonly=true until right after focus fires
+      // completely suppresses the "Saved info / Last used / Undo autofill" popup.
+      if (!isMobileTouchOS && !el.disabled && !el.readOnly && !el.dataset.autofillGuard) {
+        el.dataset.autofillGuard = '1';
+        el.readOnly = true;
+
+        el.addEventListener('focus', () => {
+          if (el.dataset.autofillGuard !== '1') return;
+          setTimeout(() => {
+            el.readOnly = false;
+            try {
+              if (el === document.activeElement && el.dataset.selectOnUnlock === '1') {
+                delete el.dataset.selectOnUnlock;
+                if (typeof el.select === 'function' && t !== 'number' && t !== 'password') {
+                  el.select();
+                }
+              }
+            } catch (_) {}
+          }, 25);
+        });
+
+        el.addEventListener('keydown', () => {
+          if (el.dataset.autofillGuard === '1' && el.readOnly) {
+            el.readOnly = false;
+          }
+        }, true);
+
+        el.addEventListener('blur', () => {
+          if (el.dataset.autofillGuard === '1') {
+            el.readOnly = true;
+          }
+        });
+      }
+    });
+  }
 
   // Helper to bind direct Enter keydown to all textboxes and inputs
   function bindEnterNavigationToAllInputs() {
@@ -1319,6 +1401,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }, true);
 
+    disableAllBrowserAutofill();
     bindEnterNavigationToAllInputs();
 
 
@@ -4093,7 +4176,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           return val;
         })(),
-        Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim() : null,
+        Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim().slice(0, 50) : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
         uuser: (function() {
@@ -4107,7 +4190,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
         })(),
         km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().replace(/[^0-9]/g, '').slice(0, 7) : null,
-        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().replace(/[^0-9]/g, '').slice(0, 10) : null,
+        qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().replace(/[^0-9]/g, '').slice(0, 8) : null,
         time_reg: (function() {
           const now = new Date();
           return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
