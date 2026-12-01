@@ -635,7 +635,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (el.id === 'search-input') return;
-        if (el.id === 'search-carNo' || el.id === 'search-plet' || el.id === 'search-bash') return;
+        if (el.id === 'search-car-no' || el.id === 'search-car-plet' || el.id === 'search-car-bash') return;
         if (el.id === 'df-code-input' || el.id === 'df-Xx_') return;
 
         const wrap = el.closest ? el.closest('.custom-combobox-wrap') : null;
@@ -693,7 +693,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (target.id === 'search-input') {
         return;
       }
-      if (target.id === 'search-carNo' || target.id === 'search-plet' || target.id === 'search-bash') {
+      if (target.id === 'search-car-no' || target.id === 'search-car-plet' || target.id === 'search-car-bash') {
         return;
       }
 
@@ -1543,8 +1543,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return map[trimmed] || trimmed;
   }
 
-  // ─── 6. SEARCH DATABASE RECORDS FROM dbo.CAR_ (EXACT MATCH TO SCANNER DATAGRID) ───
-  async function performDatabaseSearch() {
+  // ─── 6. SEARCH DATABASE RECORDS FROM dbo.CAR_ (STRICT 3-CONDITION SEARCH: carNo + plet + bash) ───
+  async function performDatabaseSearch(isAutoTrigger = false) {
     const carNoInput = document.getElementById('search-car-no');
     const bashSelect = document.getElementById('search-car-bash');
     const pletSelect = document.getElementById('search-car-plet');
@@ -1554,13 +1554,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!tbody) return;
 
-    const carNo = carNoInput ? carNoInput.value.trim() : '';
+    const rawCarNo = carNoInput ? carNoInput.value : '';
+    const carNo = String(rawCarNo)
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim().toUpperCase();
     const bash = bashSelect ? bashSelect.value.trim() : '';
     const plet = pletSelect ? pletSelect.value.trim() : '';
 
-    if (!carNo && !bash && !plet) {
-      alert('تکایە لانیکەم ژمارەی ئۆتۆمبێل، پارێزگا یان بەش دیاری بکە بۆ گەڕان!');
-      if (carNoInput) carNoInput.focus();
+    // مەرجی تەواوی گەڕان: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
+    const missing = [];
+    if (!carNo) missing.push('ژمارەی ئۆتۆمبێل');
+    if (!plet) missing.push('پارێزگا');
+    if (!bash) missing.push('بەش');
+
+    if (missing.length > 0) {
+      if (!isAutoTrigger) {
+        alert('⚠️ تکایە هەر سێ مەرجەکە پڕبکەرەوە بۆ گەڕان:\n• ' + missing.join('\n• '));
+        if (!carNo && carNoInput) carNoInput.focus();
+        else if (!plet && pletSelect) pletSelect.focus();
+        else if (!bash && bashSelect) bashSelect.focus();
+      }
       return;
     }
 
@@ -1673,7 +1687,17 @@ document.addEventListener('DOMContentLoaded', () => {
   function initSearchEvents() {
     const btnSearchTrigger = document.getElementById('btn-search-trigger');
     if (btnSearchTrigger) {
-      btnSearchTrigger.addEventListener('click', performDatabaseSearch);
+      btnSearchTrigger.addEventListener('click', () => performDatabaseSearch(false));
+    }
+
+    const pletSelect = document.getElementById('search-car-plet');
+    if (pletSelect) {
+      pletSelect.addEventListener('change', () => performDatabaseSearch(true));
+    }
+
+    const bashSelect = document.getElementById('search-car-bash');
+    if (bashSelect) {
+      bashSelect.addEventListener('change', () => performDatabaseSearch(true));
     }
 
     const btnSearchClear = document.getElementById('btn-search-clear');
@@ -1693,13 +1717,14 @@ document.addEventListener('DOMContentLoaded', () => {
             <tr>
               <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
                 <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
-                <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل، پارێزگا یان بەش) بنووسە و دوگمەی گەڕان دابگرە</div>
+                <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) پڕبکەرەوە و دوگمەی گەڕان دابگرە</div>
                 <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
               </td>
             </tr>
           `;
           if (window.lucide) lucide.createIcons();
         }
+        if (c) c.focus();
       });
     }
 
@@ -1709,7 +1734,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            performDatabaseSearch();
+            performDatabaseSearch(false);
           }
         });
       }
@@ -4126,7 +4151,7 @@ document.addEventListener('DOMContentLoaded', () => {
       font-size: 7.4pt;
       line-height: 1.35;
       color: #000000;
-      text-align: right;
+      text-align: center;
       word-break: break-word;
     }
     .watermark-bg {
@@ -4802,7 +4827,7 @@ document.addEventListener('DOMContentLoaded', () => {
       font-size: 7.4pt;
       line-height: 1.35;
       color: #000000;
-      text-align: right;
+      text-align: center;
       word-break: break-word;
     }
     .watermark-bg {
@@ -5492,7 +5517,7 @@ document.addEventListener('DOMContentLoaded', () => {
       font-size: 7.4pt;
       line-height: 1.35;
       color: #000000;
-      text-align: right;
+      text-align: center;
       word-break: break-word;
     }
     .watermark-bg {

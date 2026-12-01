@@ -3062,15 +3062,15 @@ const server = http.createServer((req, res) => {
       const whereParts = [];
       if (carNo) {
         request.input('carNo', sql.NVarChar(50), carNo);
-        whereParts.push("(carNo = @carNo OR carNo LIKE @carNo + '%' OR carNo LIKE '%' + @carNo + '%')");
+        whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
       }
       if (bash) {
         request.input('bash', sql.NVarChar(50), bash);
-        whereParts.push("(bash = @bash OR bash LIKE '%' + @bash + '%')");
+        whereParts.push("(bash = @bash OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
       }
       if (plet) {
         request.input('plet', sql.NVarChar(50), plet);
-        whereParts.push("(plet = @plet OR plet LIKE '%' + @plet + '%')");
+        whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
       }
       if (q) {
         request.input('q', sql.NVarChar(50), q);

@@ -190,24 +190,24 @@
       <div class="glass-card">
         <h2 class="card-title">
           <i data-lucide="search" style="color: var(--accent-cyan);"></i>
-          <span>گەڕان لە تۆمارەکانی داتابەیس (Search Database Records)</span>
+          <span>گەڕان لە تۆمارەکانی داتابەیس</span>
         </h2>
-        <p class="card-subtitle">گەڕان بەپێی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە خشتەی CAR_ بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن</p>
+        <p class="card-subtitle">گەڕان بە مەرجی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە خشتەی CAR_ بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن</p>
 
-        <!-- Search Filter Form (Right-to-Left / RTL: Car No -> Province -> Bash -> Search) -->
-        <form id="search-records-form" class="form-grid" style="margin-bottom: 1.5rem; direction: rtl;" dir="rtl" onsubmit="return false;">
-          <div class="form-group">
-            <label>ژمارەی ئۆتۆمبێل (Car No)</label>
-            <input type="text" id="search-car-no" maxlength="15"
-              placeholder="e.g. A80918 یان 80918"
+        <!-- Search Filter Form (Single Row RTL: Car No [10 chars] -> Province [30 chars] -> Bash [20 chars] -> Search -> Clear) -->
+        <form id="search-records-form" style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 1.5rem; direction: rtl;" dir="rtl" onsubmit="return false;">
+          <div class="form-group" style="flex: 0 0 130px; width: 130px; margin-bottom: 0;">
+            <label style="font-size: 0.82rem; white-space: nowrap;">ژمارەی ئۆتۆمبێل</label>
+            <input type="text" id="search-car-no" maxlength="10"
+              placeholder="A80918"
               inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
-              style="text-transform: uppercase; letter-spacing: 1.5px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; direction: ltr; text-align: left;"
+              style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; text-transform: uppercase; letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.95rem; direction: ltr; text-align: left;"
               oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
           </div>
 
-          <div class="form-group">
-            <label>ناوی پارێزگا یان شوێن (Province / Plet)</label>
-            <select id="search-car-plet" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 500;">
+          <div class="form-group" style="flex: 1 1 240px; max-width: 280px; min-width: 210px; margin-bottom: 0;">
+            <label style="font-size: 0.82rem; white-space: nowrap;">ناوی پارێزگا یان شوێن (Province / Plet)</label>
+            <select id="search-car-plet" dir="rtl" style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.92rem; font-weight: 500;">
               <option value="">-- هەموو پارێزگاکان --</option>
               <option value="سلێمانى">سلێمانى</option>
               <option value="هەولێر">هەولێر</option>
@@ -231,9 +231,9 @@
             </select>
           </div>
 
-          <div class="form-group">
-            <label>بەش (Category / Bash)</label>
-            <select id="search-car-bash" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 500;">
+          <div class="form-group" style="flex: 0 1 190px; max-width: 210px; min-width: 165px; margin-bottom: 0;">
+            <label style="font-size: 0.82rem; white-space: nowrap;">بەش (Category / Bash)</label>
+            <select id="search-car-bash" dir="rtl" style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.92rem; font-weight: 500;">
               <option value="">-- هەموو بەشەکان --</option>
               <option value="تایبەت">تایبەت</option>
               <option value="بار">بار</option>
@@ -254,16 +254,14 @@
             </select>
           </div>
 
-          <div class="form-group full-width" style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-primary" id="btn-search-trigger" style="padding: 0.75rem 1.75rem; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem;">
-              <i data-lucide="search"></i>
-              <span>گەڕان لە داتابەیس</span>
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-search-clear" style="padding: 0.75rem 1.25rem; font-weight: 600; font-size: 0.9rem;">
-              <span>پاککردنەوە</span>
-            </button>
-            <span id="search-count-badge" style="display: none; margin-right: auto; background: rgba(34, 211, 238, 0.12); color: var(--accent-cyan); border: 1px solid rgba(34, 211, 238, 0.3); padding: 0.35rem 0.8rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem;"></span>
-          </div>
+          <button type="button" class="btn btn-primary" id="btn-search-trigger" style="height: 40px; padding: 0 1.25rem; font-weight: 700; font-size: 0.92rem; display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap;">
+            <i data-lucide="search"></i>
+            <span>گەڕان لە داتابەیس</span>
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-search-clear" style="height: 40px; padding: 0 1.1rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap;">
+            <span>پاککردنەوە</span>
+          </button>
+          <span id="search-count-badge" style="display: none; height: 40px; line-height: 40px; margin-right: auto; background: rgba(34, 211, 238, 0.12); color: var(--accent-cyan); border: 1px solid rgba(34, 211, 238, 0.3); padding: 0 0.8rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; white-space: nowrap;"></span>
         </form>
 
         <!-- Search Results Datagrid (Left-to-Right / LTR as requested) -->
