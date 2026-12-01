@@ -382,6 +382,14 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.CAR_ ADD [km] [nvarchar](7) NULL;
           IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qurs')
               ALTER TABLE dbo.CAR_ ADD [qurs] [nvarchar](10) NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_inserted')
+              ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_id')
+              ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_inserted')
+              ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_id')
+              ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
       END
 
       IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
@@ -500,9 +508,49 @@ if (dbConfig.setupCompleted && dbConfig.server) {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// 🛑 DEDICATED CLASS: PERMANENT [dbo].[AZ] SERVICE ON 62.201.232.190
-// تایبەت بە پشکنین، خوێندنەوە و تۆمارکردنی ئۆتۆمبێلە ڕاگیراوەکان (حجز) لە تاقیگەکانی تر
+// 🛑 DEDICATED CLASS: PERMANENT [dbo].[AZ] & [dbo].[VA] SERVICE ON 62.201.232.190 (Taqega)
+// تایبەت بە پشکنین، خوێندنەوە و تۆمارکردنی ئۆتۆمبێلەکان لە خشتەکانی AZ و VA لە داتابەیسی تاقیگە
 // ══════════════════════════════════════════════════════════════════
+function isFailedInspectionResult(resultStr) {
+  if (!resultStr) return false;
+  const norm = String(resultStr)
+    .replace(/[ةه]/g, 'ە')
+    .replace(/[ىي]/g, 'ی')
+    .replace(/[ك]/g, 'ک')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (
+    norm === 'دەرنەچووە' ||
+    norm === 'دەرنەچووە+ تێبینی' ||
+    norm === 'دەرنەچووە + تێبینی' ||
+    norm.includes('دەرنەچووە')
+  );
+}
+
+function toSafeStr(val, maxLen) {
+  if (val === undefined || val === null) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  return maxLen ? s.slice(0, maxLen) : s;
+}
+
+function toValidDateOrNull(val) {
+  if (!val) return null;
+  if (val instanceof Date) {
+    return isNaN(val.getTime()) ? null : getLocalISODate(val);
+  }
+  const s = String(val).trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : getLocalISODate(d);
+}
+
+function toIntOrZero(val) {
+  if (val === undefined || val === null) return 0;
+  const num = parseInt(String(val).replace(/[^0-9]/g, ''), 10);
+  return Number.isFinite(num) ? num : 0;
+}
+
 class AzTableService {
   constructor() {
     this.config = {
@@ -576,49 +624,161 @@ class AzTableService {
     }
   }
 
-  async insertRecord(data) {
+  bindTaqegaInputs(req, data, { isVa = false } = {}) {
+    const psullaNum = toIntOrZero(data.Psulla !== undefined ? data.Psulla : data.id);
+    const resultVal = toSafeStr(data.resulat || data.result, 50);
+    const failed = isFailedInspectionResult(resultVal);
+
+    req.input('Psulla', sql.Int, psullaNum > 0 ? psullaNum : null);
+    req.input('auto_no', sql.NVarChar(50), toSafeStr(data.auto_no || data.carNo, 50));
+    req.input('bash', sql.NVarChar(50), toSafeStr(data.bash, 50));
+    req.input('plet', sql.NVarChar(50), toSafeStr(data.plet, 50));
+    req.input('Date_', sql.Date, toValidDateOrNull(data.Date_ || data.date_into || data.date) || getLocalISODate());
+    req.input('car_type', sql.NVarChar(250), toSafeStr(data.car_type, 250));
+    req.input('Gear', sql.NVarChar(50), toSafeStr(data.Gear || data.gear, 50));
+    req.input('color', sql.NVarChar(isVa ? 50 : 150), toSafeStr(data.color, isVa ? 50 : 150));
+    req.input('shassy', sql.NVarChar(50), toSafeStr(data.shassy || data.chassis || data.qamara, 50));
+    req.input('resulat', sql.NVarChar(50), resultVal || (isVa ? null : 'دەرنەچووە'));
+    req.input('AA', sql.NVarChar(50), toSafeStr(data.inspector_name || data.AA, 50));
+    req.input('BB', sql.NVarChar(50), toSafeStr(data.qurs || data.BB, 50) || '0');
+    req.input('DD', sql.NVarChar(50), failed ? 'NO' : 'OK');
+    req.input('FF', sql.NVarChar(50), toSafeStr(data.km || data.FF, 50) || '0');
+    req.input('mobile', sql.NVarChar(isVa ? 11 : 14), toSafeStr(data.mobile, isVa ? 11 : 14));
+    req.input('Car_group', sql.NVarChar(isVa ? 50 : 150), toSafeStr(data.Car_group || data.car_group, isVa ? 50 : 150));
+    req.input('Feull', sql.NVarChar(20), toSafeStr(data.Feull || data.fuel, 20));
+    req.input('Model', sql.NVarChar(4), toSafeStr(data.Model || data.model, 4));
+    req.input('celender', sql.NVarChar(4), toSafeStr(data.celender || data.pistons, 4));
+    req.input('N_pshknin', sql.NVarChar(50), toSafeStr(data.N_pshknin, 50));
+    req.input('NNote_', sql.NVarChar(100), toSafeStr(data.NNote_ || data.Nnote || data.note, 100) || '');
+    req.input('Barcod', sql.NVarChar(50), toSafeStr(data.Barcod || data.bar_ || data.barcode, 50));
+    req.input('date_ex', sql.Date, toValidDateOrNull(data.date_ex || data.expire_date));
+    req.input('adress', sql.NVarChar(50), toSafeStr(data.adress || data.address, 50));
+
+    if (isVa) {
+      // لە خشتەی VA دا: Name_ ناوی شۆفێر/هاوڵاتییە و CC ناوی تاقیگەیە
+      req.input('Name_', sql.NVarChar(150), toSafeStr(data.driver_name || data.Name_ || data.name, 150));
+      req.input('user_', sql.NVarChar(100), toSafeStr(data.user_reg || data.uuser || data.user_, 100));
+      req.input('CC', sql.NVarChar(50), toSafeStr(data.lab_name || data.CC, 50));
+      req.input('EE', sql.Int, toIntOrZero(data.price !== undefined ? data.price : data.EE));
+    } else {
+      // لە خشتەی AZ دا: لە جیاتی ناوی هاوڵاتی، ناوی تاقیگە دەچێتە ناو Name_
+      req.input('Name_', sql.NVarChar(150), toSafeStr(data.lab_name || data.Name_ || data.name, 150));
+    }
+  }
+
+  async insertRecordDetailed(data) {
     try {
       const pool = await this.getPool();
-      if (!pool) throw new Error('Could not connect to AZ Server (62.201.232.190)');
+      if (!pool) throw new Error('Could not connect to Taqega Server (62.201.232.190)');
 
       const req = new sql.Request(pool);
-      req.input('auto_no', sql.NVarChar(50), data.auto_no || data.carNo || null);
-      req.input('bash', sql.NVarChar(50), data.bash || null);
-      req.input('plet', sql.NVarChar(50), data.plet || null);
-      req.input('Name_', sql.NVarChar(150), data.Name_ || data.name || data.lab_name || null);
-      req.input('Date_', sql.Date, data.Date_ || data.date || getLocalISODate());
-      req.input('car_type', sql.NVarChar(250), data.car_type || null);
-      req.input('Gear', sql.NVarChar(50), data.Gear || data.gear || null);
-      req.input('color', sql.NVarChar(150), data.color || null);
-      req.input('shassy', sql.NVarChar(50), data.shassy || data.chassis || null);
-      req.input('resulat', sql.NVarChar(50), data.resulat || data.result || 'دەرنەچووە');
-      req.input('mobile', sql.NVarChar(14), data.mobile || null);
-      req.input('Car_group', sql.NVarChar(150), data.Car_group || data.car_group || null);
-      req.input('Feull', sql.NVarChar(20), data.Feull || data.fuel || null);
-      req.input('Model', sql.NVarChar(4), data.Model || data.model || null);
-      req.input('celender', sql.NVarChar(4), data.celender || data.pistons || null);
-      req.input('N_pshknin', sql.NVarChar(50), data.N_pshknin || null);
-      req.input('NNote_', sql.NVarChar(100), data.NNote_ || data.note || null);
-      req.input('Barcod', sql.NVarChar(50), data.Barcod || data.barcode || null);
-      req.input('date_ex', sql.Date, data.date_ex || data.expire_date || null);
-      req.input('adress', sql.NVarChar(50), data.adress || data.address || null);
+      this.bindTaqegaInputs(req, data, { isVa: false });
 
       const res = await req.query(`
-        INSERT INTO dbo.AZ (
-          auto_no, bash, plet, Name_, Date_, car_type, Gear, color, shassy,
-          resulat, date_insert, mobile, Car_group, Feull, Model, celender,
-          N_pshknin, NNote_, Barcod, date_ex, adress
-        )
-        VALUES (
-          @auto_no, @bash, @plet, @Name_, @Date_, @car_type, @Gear, @color, @shassy,
-          @resulat, GETDATE(), @mobile, @Car_group, @Feull, @Model, @celender,
-          @N_pshknin, @NNote_, @Barcod, @date_ex, @adress
-        );
-        SELECT SCOPE_IDENTITY() AS newId;
+        DECLARE @existingId INT = NULL;
+        SELECT TOP 1 @existingId = id
+        FROM dbo.AZ
+        WHERE (
+            @Psulla IS NOT NULL AND Psulla = @Psulla
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+          )
+          OR (
+            UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@bash, ''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@plet, ''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            AND Date_ = @Date_
+            AND LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = LTRIM(RTRIM(ISNULL(@N_pshknin, '')))
+            AND LTRIM(RTRIM(ISNULL(Name_, ''))) = LTRIM(RTRIM(ISNULL(@Name_, '')))
+          );
+
+        IF @existingId IS NOT NULL
+        BEGIN
+          SELECT @existingId AS newId, 0 AS inserted, 1 AS alreadyExists;
+        END
+        ELSE
+        BEGIN
+          INSERT INTO dbo.AZ (
+            Psulla, auto_no, bash, plet, Name_, Date_, car_type, Gear, color, shassy,
+            resulat, date_insert, AA, BB, DD, FF, mobile, Car_group, Feull, Model, celender,
+            N_pshknin, NNote_, Barcod, date_ex, adress
+          )
+          VALUES (
+            @Psulla, @auto_no, @bash, @plet, @Name_, @Date_, @car_type, @Gear, @color, @shassy,
+            @resulat, GETDATE(), @AA, @BB, @DD, @FF, @mobile, @Car_group, @Feull, @Model, @celender,
+            @N_pshknin, @NNote_, @Barcod, @date_ex, @adress
+          );
+          SELECT CAST(SCOPE_IDENTITY() AS INT) AS newId, 1 AS inserted, 0 AS alreadyExists;
+        END
       `);
-      return res.recordset && res.recordset[0] ? res.recordset[0].newId : true;
+      const row = res.recordset && res.recordset[0];
+      return {
+        id: row ? row.newId : null,
+        inserted: !!(row && row.inserted),
+        alreadyExists: !!(row && row.alreadyExists)
+      };
     } catch (err) {
-      console.error('AzTableService insertRecord error:', err.message);
+      console.error('AzTableService insertRecordDetailed error:', err.message);
+      throw err;
+    }
+  }
+
+  async insertRecord(data) {
+    const result = await this.insertRecordDetailed(data);
+    return result.id || true;
+  }
+
+  async insertVaRecord(data) {
+    try {
+      const pool = await this.getPool();
+      if (!pool) throw new Error('Could not connect to Taqega Server (62.201.232.190)');
+
+      const req = new sql.Request(pool);
+      this.bindTaqegaInputs(req, data, { isVa: true });
+
+      const res = await req.query(`
+        DECLARE @existingId INT = NULL;
+        SELECT TOP 1 @existingId = id
+        FROM dbo.VA
+        WHERE (
+            @Psulla IS NOT NULL AND Psulla = @Psulla
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+          )
+          OR (
+            UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@bash, ''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@plet, ''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
+            AND Date_ = @Date_
+            AND LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = LTRIM(RTRIM(ISNULL(@N_pshknin, '')))
+            AND LTRIM(RTRIM(ISNULL(CC, ''))) = LTRIM(RTRIM(ISNULL(@CC, '')))
+          );
+
+        IF @existingId IS NOT NULL
+        BEGIN
+          SELECT @existingId AS newId, 0 AS inserted, 1 AS alreadyExists;
+        END
+        ELSE
+        BEGIN
+          INSERT INTO dbo.VA (
+            Psulla, auto_no, bash, plet, Name_, Date_, car_type, Gear, color, shassy,
+            resulat, date_insert, user_, AA, BB, CC, DD, EE, FF, mobile,
+            Car_group, Feull, Model, celender, N_pshknin, NNote_, Barcod, date_ex, adress, pic, NN
+          )
+          VALUES (
+            @Psulla, @auto_no, @bash, @plet, @Name_, @Date_, @car_type, @Gear, @color, @shassy,
+            @resulat, GETDATE(), @user_, @AA, @BB, @CC, @DD, @EE, @FF, @mobile,
+            @Car_group, @Feull, @Model, @celender, @N_pshknin, @NNote_, @Barcod, @date_ex, @adress, NULL, NULL
+          );
+          SELECT CAST(SCOPE_IDENTITY() AS INT) AS newId, 1 AS inserted, 0 AS alreadyExists;
+        END
+      `);
+      const row = res.recordset && res.recordset[0];
+      return {
+        id: row ? row.newId : null,
+        inserted: !!(row && row.inserted),
+        alreadyExists: !!(row && row.alreadyExists)
+      };
+    } catch (err) {
+      console.error('AzTableService insertVaRecord error:', err.message);
       throw err;
     }
   }
@@ -2196,13 +2356,114 @@ const server = http.createServer((req, res) => {
             END
           `;
 
+          // دڵنیابوون لە بوونی کۆڵۆمەکانی شوێنپێهەڵگرتنی VA و AZ لە خشتەی CAR_
+          await sql.query`
+            IF COL_LENGTH('dbo.CAR_', 'va_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
+            IF COL_LENGTH('dbo.CAR_', 'va_id') IS NULL ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
+            IF COL_LENGTH('dbo.CAR_', 'az_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
+            IF COL_LENGTH('dbo.CAR_', 'az_id') IS NULL ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
+          `;
+
           const result = await request.query(updateQuery);
           const row = result.recordset && result.recordset[0];
           if (row && row.found) {
+            // خوێندنەوەی ڕیکۆردە تەواوەکە دوای ئەپدەیت بۆ ناردنی بێ کەموکوڕی بۆ خشتەکانی VA و AZ لە داتابەیسی تاقیگە
+            const fetchReq = new sql.Request();
+            fetchReq.input('targetId', sql.Int, row.updatedId);
+            const fullRes = await fetchReq.query(`
+              SELECT TOP 1
+                id, carNo, bash, plet, date_into, uuser, user_reg, bar_, N_pshknin,
+                driver_name, mobile, address, chassis, qamara, color, gear, fuel, pistons,
+                inspector_name, price, result, expire_date, lab_name, car_type, Car_group, Model,
+                km, qurs, Nnote,
+                ISNULL(va_inserted, 0) AS va_inserted, va_id,
+                ISNULL(az_inserted, 0) AS az_inserted, az_id
+              FROM dbo.CAR_
+              WHERE id = @targetId;
+            `);
+            const updatedRow = (fullRes.recordset && fullRes.recordset[0]) || {};
+
+            const taqegaPayload = {
+              Psulla: updatedRow.id || row.updatedId,
+              auto_no: updatedRow.carNo || cleanCarNo,
+              bash: updatedRow.bash || cleanBash,
+              plet: updatedRow.plet || cleanPlet,
+              Date_: toValidDateOrNull(date_into || updatedRow.date_into) || getLocalISODate(),
+              driver_name: updatedRow.driver_name || cleanDriverName,
+              lab_name: cleanLabName || updatedRow.lab_name || 'تاقیگەی ناوەندی',
+              car_type: updatedRow.car_type || cleanCarType,
+              Gear: updatedRow.gear || cleanGear,
+              color: updatedRow.color || cleanColor,
+              shassy: updatedRow.chassis || updatedRow.qamara || cleanChassis || cleanQamara,
+              resulat: updatedRow.result || cleanResult,
+              user_reg: updatedRow.user_reg || cleanUserReg || updatedRow.uuser || 'کارمەند',
+              inspector_name: updatedRow.inspector_name || cleanInspector,
+              price: updatedRow.price || cleanPrice,
+              km: updatedRow.km || cleanKm || '0',
+              qurs: updatedRow.qurs || cleanQurs || '0',
+              mobile: updatedRow.mobile || cleanMobile,
+              Car_group: updatedRow.Car_group || cleanCarGroup,
+              fuel: updatedRow.fuel || cleanFuel,
+              Model: updatedRow.Model || cleanModel,
+              pistons: updatedRow.pistons || cleanPistons,
+              N_pshknin: updatedRow.N_pshknin || cleanNPshknin,
+              NNote_: toSafeStr(updatedRow.Nnote !== undefined && updatedRow.Nnote !== null ? updatedRow.Nnote : cleanNnote, 100) || '',
+              Barcod: updatedRow.bar_ || cleanBarcode,
+              expire_date: toValidDateOrNull(updatedRow.expire_date || expire_date),
+              address: updatedRow.address || cleanAddress
+            };
+
+            // ─── ڤۆیدی ٢: ناردنی یەک جار بۆ خشتەی VA لە داتابەیسی Taqega (بەبێ دووبارەبوونەوە) ───
+            let vaSync = { attempted: false, inserted: false, alreadyExists: !!updatedRow.va_inserted, id: updatedRow.va_id || null };
+            if (!Number(updatedRow.va_inserted)) {
+              vaSync.attempted = true;
+              try {
+                const vaRes = await azService.insertVaRecord(taqegaPayload);
+                vaSync.inserted = !!vaRes.inserted;
+                vaSync.alreadyExists = !!vaRes.alreadyExists;
+                vaSync.id = vaRes.id || null;
+
+                const markVaReq = new sql.Request();
+                markVaReq.input('targetId', sql.Int, row.updatedId);
+                markVaReq.input('vaId', sql.Int, vaRes.id || null);
+                await markVaReq.query(`UPDATE dbo.CAR_ SET va_inserted = 1, va_id = ISNULL(@vaId, va_id) WHERE id = @targetId;`);
+              } catch (vaErr) {
+                console.error('VA sync warning:', vaErr.message);
+                vaSync.error = vaErr.message;
+              }
+            }
+
+            // ─── ڤۆیدی ١: ئەگەر ئەنجام = دەرنەچووە یان دەرنەچووە+ تێبینی، ناردن بۆ AZ (ناوی تاقیگە لە Name_) ───
+            let azSync = { attempted: false, inserted: false, alreadyExists: !!updatedRow.az_inserted, id: updatedRow.az_id || null };
+            if (isFailedInspectionResult(taqegaPayload.resulat) && !Number(updatedRow.az_inserted)) {
+              azSync.attempted = true;
+              try {
+                const azPayload = {
+                  ...taqegaPayload,
+                  Name_: taqegaPayload.lab_name,
+                  lab_name: taqegaPayload.lab_name
+                };
+                const azRes = await azService.insertRecordDetailed(azPayload);
+                azSync.inserted = !!azRes.inserted;
+                azSync.alreadyExists = !!azRes.alreadyExists;
+                azSync.id = azRes.id || null;
+
+                const markAzReq = new sql.Request();
+                markAzReq.input('targetId', sql.Int, row.updatedId);
+                markAzReq.input('azId', sql.Int, azRes.id || null);
+                await markAzReq.query(`UPDATE dbo.CAR_ SET az_inserted = 1, az_id = ISNULL(@azId, az_id) WHERE id = @targetId;`);
+              } catch (azInsertErr) {
+                console.error('AZ sync warning:', azInsertErr.message);
+                azSync.error = azInsertErr.message;
+              }
+            }
+
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({
               success: true,
               updatedId: row.updatedId,
+              vaSync,
+              azSync,
               message: 'زانیارییەکان بە سەرکەوتوویی لە سیستەم نوێکرانەوە'
             }));
           } else {

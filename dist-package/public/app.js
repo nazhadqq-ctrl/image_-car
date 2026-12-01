@@ -3495,16 +3495,55 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
 
       if (data.success) {
-        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە سیستەم تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!`);
+        let syncNotes = '';
+        if (data.vaSync && data.vaSync.inserted) {
+          syncNotes += '\n📤 داتا بە سەرکەوتوویی نێردرا بۆ خشتەی VA لە داتابەیسی تاقیگە (١ جار).';
+        } else if (data.vaSync && data.vaSync.alreadyExists) {
+          syncNotes += '\nℹ️ ئەم تۆمارە پێشتر لە خشتەی VA تۆمارکراوە (دووبارە نەکرایەوە).';
+        } else if (data.vaSync && data.vaSync.error) {
+          syncNotes += `\n⚠️ هۆشداری VA: ${data.vaSync.error}`;
+        }
+        if (data.azSync && data.azSync.inserted) {
+          syncNotes += '\n🛑 لەبەر ئەنجامی دەرنەچووە، زانیارییەکە بە ناوی تاقیگە نێردرا بۆ خشتەی AZ.';
+        } else if (data.azSync && data.azSync.alreadyExists) {
+          syncNotes += '\nℹ️ ئەم تۆمارە پێشتر لە خشتەی AZ تۆمارکراوە (دووبارە نەکرایەوە).';
+        } else if (data.azSync && data.azSync.error) {
+          syncNotes += `\n⚠️ هۆشداری AZ: ${data.azSync.error}`;
+        }
+
+        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە سیستەم تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!${syncNotes}`);
         state.lastCarRecord = payload;
         loadCarRecords();
 
-        // پێشنیاری چاپکردن لەسەر داتای پاشەکەوتکراو
+        // پێشنیاری چاپکردن لەسەر داتای پاشەکەوتکراو (لەگەڵ هێنانەوەی وێنە و کەموکوڕییەکان لە CAR_ و BB)
         const curResult = payload.result || "";
         const shouldPrint = confirm(`✅ تۆمارکردن سەرکەوتوو بوو!\n\nئایا دەتەوێت ئێستا پسوولەی پشکنین بۆ (${carNo}) چاپ بکەیت؟`);
         if (shouldPrint) {
+          let printRecord = { ...payload };
+          try {
+            const targetId = data.updatedId || id;
+            const recUrl = targetId
+              ? `${getApiBase()}/api/car-record?id=${encodeURIComponent(targetId)}`
+              : `${getApiBase()}/api/car-record?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(date_into)}&N_pshknin=${encodeURIComponent(N_pshknin)}`;
+            const recRes = await authFetch(recUrl);
+            if (recRes.ok) {
+              const fetchedRec = await recRes.json();
+              if (fetchedRec && (fetchedRec.id || fetchedRec.carNo)) {
+                printRecord = {
+                  ...fetchedRec,
+                  ...payload,
+                  pic: fetchedRec.pic || payload.pic || null,
+                  defects: Array.isArray(fetchedRec.defects) ? fetchedRec.defects : (payload.defects || [])
+                };
+                state.lastCarRecord = printRecord;
+              }
+            }
+          } catch (fetchPrintErr) {
+            console.warn('Could not fetch car photo/defects for post-save print:', fetchPrintErr);
+          }
+
           const printFn = getPrintCertificateFunction(curResult);
-          printFn(payload);
+          printFn(printRecord);
         }
 
         // هەمیشە دوای تۆمارکردن هەموو خانەکان بەتەواوی بەتاڵ بکەرەوە
