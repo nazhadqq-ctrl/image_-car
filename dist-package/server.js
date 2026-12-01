@@ -392,6 +392,16 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
       END
 
+      -- ئیندێکسە پێویستەکان بۆ خێراکردنی گەڕان و کەمکردنەوەی بارگرانی لەسەر سێرڤەر (١٠٨ گێگابایت / ٢٣ تاقیگە)
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_id')
+          CREATE NONCLUSTERED INDEX IX_CAR_id ON dbo.CAR_ (id DESC) INCLUDE (carNo, bash, plet, date_into, N_pshknin);
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_date_into_id')
+          CREATE NONCLUSTERED INDEX IX_CAR_date_into_id ON dbo.CAR_ (date_into DESC, id DESC)
+          INCLUDE (carNo, bash, plet, N_pshknin, uuser, user_reg, bar_, Nnote, time_reg, km, qurs, result);
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_carNo_id')
+          CREATE NONCLUSTERED INDEX IX_CAR_carNo_id ON dbo.CAR_ (carNo, id DESC)
+          INCLUDE (bash, plet, date_into, N_pshknin, result, uuser, user_reg, driver_name, chassis);
+
       IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
       BEGIN
           CREATE TABLE dbo.image_user (
@@ -1976,7 +1986,7 @@ const server = http.createServer((req, res) => {
             WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@chkCarNo, ' ', ''), '-', ''))
               AND (@chkBash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@chkBash, ' ', ''), '-', ''))
               AND (@chkPlet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkPlet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-              AND CAST(date_into AS DATE) = CAST(@chkDateInto AS DATE)
+              AND date_into = @chkDateInto
               AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@chkNPshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
             ORDER BY id DESC;
           `);
@@ -2653,7 +2663,7 @@ const server = http.createServer((req, res) => {
         WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
           AND REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', '')
           AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
-          AND (@date_into IS NULL OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
+          AND (@date_into IS NULL OR date_into = @date_into)
           AND (
             REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە')
             OR LTRIM(RTRIM(ISNULL(N_pshknin, ''))) = @N_pshknin
@@ -2842,7 +2852,7 @@ const server = http.createServer((req, res) => {
   // --- API 10: GET CAR_ RECORDS (TODAY ONLY) ---
   if (pathname === '/api/car-records' && req.method === 'GET') {
     if (isSqlServerConnected && sql) {
-      sql.query`SELECT id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg, time_reg, km, qurs FROM dbo.CAR_ WHERE CAST(date_into AS DATE) = CAST(GETDATE() AS DATE) ORDER BY id DESC`.then(result => {
+      sql.query`SELECT id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg, time_reg, km, qurs FROM dbo.CAR_ WHERE date_into = CAST(GETDATE() AS DATE) ORDER BY id DESC`.then(result => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(result.recordset));
       }).catch(err => {
@@ -2904,7 +2914,7 @@ const server = http.createServer((req, res) => {
           WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
             AND (@bash IS NULL OR @bash = '' OR REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), '-', '') = REPLACE(REPLACE(@bash, ' ', ''), '-', ''))
             AND (@plet IS NULL OR @plet = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
-            AND (@date_into IS NULL OR @date_into = '' OR CAST(date_into AS DATE) = CAST(@date_into AS DATE))
+            AND (@date_into IS NULL OR date_into = @date_into)
             AND (@N_pshknin IS NULL OR @N_pshknin = '' OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(N_pshknin, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@N_pshknin, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))
           ORDER BY id DESC
         `;
@@ -3049,32 +3059,31 @@ const server = http.createServer((req, res) => {
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
-      request.input('carNo', sql.NVarChar(50), carNo);
-      request.input('bash', sql.NVarChar(50), bash);
-      request.input('plet', sql.NVarChar(50), plet);
-      request.input('q', sql.NVarChar(50), q);
+      const whereParts = [];
+      if (carNo) {
+        request.input('carNo', sql.NVarChar(50), carNo);
+        whereParts.push("(carNo = @carNo OR carNo LIKE @carNo + '%' OR carNo LIKE '%' + @carNo + '%')");
+      }
+      if (bash) {
+        request.input('bash', sql.NVarChar(50), bash);
+        whereParts.push("(bash = @bash OR bash LIKE '%' + @bash + '%')");
+      }
+      if (plet) {
+        request.input('plet', sql.NVarChar(50), plet);
+        whereParts.push("(plet = @plet OR plet LIKE '%' + @plet + '%')");
+      }
+      if (q) {
+        request.input('q', sql.NVarChar(50), q);
+        whereParts.push("(carNo LIKE '%' + @q + '%' OR chassis LIKE '%' + @q + '%' OR driver_name LIKE '%' + @q + '%' OR uuser LIKE '%' + @q + '%')");
+      }
 
+      const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
       request.query(`
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
                inspector_name, price, result, expire_date, lab_name
         FROM dbo.CAR_
-        WHERE (
-          (@carNo <> '' AND (LOWER(LTRIM(RTRIM(carNo))) = LOWER(LTRIM(RTRIM(@carNo))) OR carNo LIKE '%' + @carNo + '%'))
-          OR (@carNo = '' AND 1=1)
-        )
-        AND (
-          (@bash <> '' AND (bash = @bash OR bash LIKE '%' + @bash + '%'))
-          OR (@bash = '' AND 1=1)
-        )
-        AND (
-          (@plet <> '' AND (plet = @plet OR plet LIKE '%' + @plet + '%'))
-          OR (@plet = '' AND 1=1)
-        )
-        AND (
-          (@q <> '' AND (carNo LIKE '%' + @q + '%' OR chassis LIKE '%' + @q + '%' OR driver_name LIKE '%' + @q + '%' OR uuser LIKE '%' + @q + '%'))
-          OR (@q = '' AND 1=1)
-        )
+        ${whereSql}
         ORDER BY id DESC
       `).then(result => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

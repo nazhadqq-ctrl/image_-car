@@ -1906,9 +1906,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawH = cameraVideo.videoHeight;
     if (!rawW || !rawH) { alert('الکامیرا غیر جاهزة بعد'); return; }
 
-    // STANDARD LANDSCAPE HD DIMENSIONS (1280 x 720 — 16:9 Standard Automotive Inspection Format)
-    const TARGET_WIDTH = 1280;
-    const TARGET_HEIGHT = 720;
+    // COMPACT LANDSCAPE HD DIMENSIONS (1024 x 576 — 16:9 Standard Automotive Inspection Format, ~45-60 KB)
+    const TARGET_WIDTH = 1024;
+    const TARGET_HEIGHT = 576;
 
     gpsCanvas.width  = TARGET_WIDTH;
     gpsCanvas.height = TARGET_HEIGHT;
@@ -1932,26 +1932,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const vw = TARGET_WIDTH;
     const vh = TARGET_HEIGHT;
 
-    // 2. Render Crisp GPS & Location Stamp
+    // 2. Render Large, Print-Readable GPS & Location Stamp (Proportional to Image)
     if (capturedGPS) {
       const hasPlace = !!capturedGPS.placeName;
-      const barH = hasPlace ? 58 : 36;
-      const fontPrimary = Math.max(16, Math.round(vh * 0.026));
-      const fontSecondary = Math.max(12, Math.round(vh * 0.019));
+      const barH = hasPlace ? Math.round(vh * 0.21) : Math.round(vh * 0.13);
+      const fontPrimary = Math.max(24, Math.round(vh * 0.048));
+      const fontSecondary = Math.max(18, Math.round(vh * 0.034));
 
-      // Translucent Semi-Transparent Watermark Background (شبه مائی شفاف لإظهار تفاصیل ومعالم الصورة خلف النص)
-      // Modified to be darker for much better readability over bright images
+      // High-contrast dark backdrop so watermark text remains sharp on laser/inkjet A4 print
       const grad = ctx.createLinearGradient(0, vh - barH, 0, vh);
-      grad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0.95)');
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.84)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.96)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, vh - barH, vw, barH);
 
       // Top Subtle Cyan Highlight Line
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.75)';
-      ctx.fillRect(0, vh - barH, vw, 2);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+      ctx.fillRect(0, vh - barH, vw, 3);
 
-      // Enable Anti-Tamper Text Drop Shadow for Maximum Legibility over Translucent Photo Background
+      // Enable Anti-Tamper Text Drop Shadow for Maximum Legibility over Photo Background
       ctx.save();
       ctx.shadowColor = '#000000';
       ctx.shadowBlur = 6;
@@ -1960,44 +1959,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.direction = 'rtl'; // Set direction to RTL for proper Arabic rendering
+      ctx.direction = 'rtl'; // Set direction to RTL for proper Arabic/Kurdish rendering
 
-      const maxTextWidth = vw - 40; // 20px padding on each side
+      const maxTextWidth = vw - 28; // 14px padding on each side
 
       if (hasPlace) {
-        // Line 1: Place Name (with dynamic font sizing for long Arabic names)
+        // Line 1: Place Name (Large bold print-readable font)
         ctx.fillStyle = '#38bdf8'; // bright cyan
         let currentFont = fontPrimary;
-        let placeString = `${capturedGPS.placeName} 📍`; // Emoji at the end for RTL
+        let placeString = `${capturedGPS.placeName} 📍`;
         ctx.font = `bold ${currentFont}px 'Segoe UI', Tahoma, sans-serif`;
-        
-        // Dynamically reduce font size if text is too wide
-        while (ctx.measureText(placeString).width > maxTextWidth && currentFont > 10) {
+
+        while (ctx.measureText(placeString).width > maxTextWidth && currentFont > 14) {
           currentFont -= 1;
           ctx.font = `bold ${currentFont}px 'Segoe UI', Tahoma, sans-serif`;
         }
-        ctx.fillText(placeString, vw / 2, vh - barH * 0.65);
+        ctx.fillText(placeString, vw / 2, vh - barH * 0.68);
 
-        // Line 2: Coordinates + Accuracy + Timestamp
+        // Line 2: Coordinates + Accuracy + Date & Time (Large bold monospace)
         ctx.fillStyle = '#ffffff';
-        ctx.direction = 'ltr'; // Switch back to LTR for coordinates/numbers
+        ctx.direction = 'ltr';
         let subFont = fontSecondary;
-        const subLabel = `🌐 GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)  |  📅 ${capturedGPS.timestamp}`;
-        ctx.font = `600 ${subFont}px monospace`;
-        
-        while (ctx.measureText(subLabel).width > maxTextWidth && subFont > 8) {
+        const subLabel = `GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)  |  ${capturedGPS.timestamp}`;
+        ctx.font = `bold ${subFont}px monospace`;
+
+        while (ctx.measureText(subLabel).width > maxTextWidth && subFont > 12) {
           subFont -= 1;
-          ctx.font = `600 ${subFont}px monospace`;
+          ctx.font = `bold ${subFont}px monospace`;
         }
-        ctx.fillText(subLabel, vw / 2, vh - barH * 0.25);
+        ctx.fillText(subLabel, vw / 2, vh - barH * 0.27);
       } else {
         ctx.fillStyle = '#ffffff';
         ctx.direction = 'ltr';
         let gpsFont = fontPrimary;
-        const gpsLabel = `📍 GPS: ${capturedGPS.lat}, ${capturedGPS.lng}  ±${capturedGPS.accuracy}m  |  ${capturedGPS.timestamp}`;
+        const gpsLabel = `GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)  |  ${capturedGPS.timestamp}`;
         ctx.font = `bold ${gpsFont}px monospace`;
-        
-        while (ctx.measureText(gpsLabel).width > maxTextWidth && gpsFont > 10) {
+
+        while (ctx.measureText(gpsLabel).width > maxTextWidth && gpsFont > 14) {
           gpsFont -= 1;
           ctx.font = `bold ${gpsFont}px monospace`;
         }
@@ -2014,14 +2012,25 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // 3. High-Efficiency Compression (JPEG 0.80 -> reduces file from 5MB to ~150KB with zero visible loss)
-    const stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.80);
+    // 3. Smart Adaptive Compression (Target ~45-65 KB to cut 108 GB storage load while keeping large watermark crisp)
+    let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.68);
+    let approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+    for (const q of [0.58, 0.50]) {
+      if (approxKb <= 70) break;
+      stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', q);
+      approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+    }
     state.uploadedImageBase64 = stampedDataUrl;
 
-    const approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+    if (capturedGPS) {
+      state.lastCapturedGpsSummary = capturedGPS.placeName
+        ? `${capturedGPS.placeName} | GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) | ${capturedGPS.timestamp}`
+        : `GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) | ${capturedGPS.timestamp}`;
+    }
+
     const sizeBadge = document.getElementById('image-size-badge');
     if (sizeBadge) {
-      sizeBadge.textContent = `📐 1280×720 (أفقی ستاندارد) | 💾 حجم الحفظ: ~${approxKb} KB`;
+      sizeBadge.textContent = `📐 1024×576 (أفقی ستاندارد) | 💾 حجم الحفظ: ~${approxKb} KB`;
     }
 
     imgPreview.src = stampedDataUrl;
@@ -2714,6 +2723,16 @@ document.addEventListener('DOMContentLoaded', () => {
       uuser: (state.currentUser && state.currentUser.Username) ? state.currentUser.Username : 'کارمەند',
       bar_: generate10DigitBarcode()
     };
+
+    if (state.lastCapturedGpsSummary) {
+      try {
+        const cache = JSON.parse(localStorage.getItem('car_gps_meta_cache') || '{}');
+        const keys = Object.keys(cache);
+        if (keys.length > 50) delete cache[keys[0]];
+        cache[`${carNo}|${String(date_into).slice(0, 10)}`] = state.lastCapturedGpsSummary;
+        localStorage.setItem('car_gps_meta_cache', JSON.stringify(cache));
+      } catch (_) {}
+    }
 
     const submitBtn = document.getElementById('btn-save-scanner') || (document.getElementById('car-form') ? document.getElementById('car-form').querySelector('button[type="submit"]') : null);
     const origBtnContent = submitBtn ? submitBtn.innerHTML : '';
@@ -3757,6 +3776,43 @@ document.addEventListener('DOMContentLoaded', () => {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:38px; display:block; background:#ffffff;">${rects}</svg>`;
   }
 
+  function formatPhotoCaptureDateTime(r, dateInto, localTimeStr) {
+    if (r && r.DD) {
+      const iso = String(r.DD);
+      if (iso.length >= 19) {
+        return `${iso.slice(0, 10)}  ${iso.slice(11, 19)}`;
+      }
+    }
+    const d = dateInto || getLocalISODate();
+    const t = (r && (r.time_into || r.time_reg)) || localTimeStr || getLocalISOTime();
+    return `${String(d).slice(0, 10)}  ${t}`;
+  }
+
+  function buildPhotoCaptionHtml(r, dateInto, localTimeStr) {
+    const captureDT = formatPhotoCaptureDateTime(r, dateInto, localTimeStr);
+    const camUser = (r && r.uuser) ? String(r.uuser).trim() : 'کارمەند';
+    const labOrPlace = (() => {
+      if (r && r.gps_info) return String(r.gps_info).trim();
+      if (r && r.bar_ && !/^\d{6,}$/.test(String(r.bar_).trim())) {
+        return String(r.bar_).trim();
+      }
+      try {
+        const cache = JSON.parse(localStorage.getItem('car_gps_meta_cache') || '{}');
+        const key = `${String((r && r.carNo) || '').trim().toUpperCase()}|${String(dateInto || '').slice(0, 10)}`;
+        if (cache[key]) return cache[key];
+      } catch (_) {}
+      const parts = [r && r.lab_name, r && r.plet].filter(Boolean).map(s => String(s).trim());
+      return parts.length ? parts.join(' — ') : 'تاقیگەی ناوەندی';
+    })();
+
+    return `
+      <div class="car-photo-caption">
+        <div><strong>📷 کاتی وێنەگرتن:</strong> <span dir="ltr" style="font-family:'Courier New',monospace;">${escapeHtml(captureDT)}</span> &nbsp;|&nbsp; <strong>وێنەگر:</strong> ${escapeHtml(camUser)}</div>
+        <div><strong>📍 شوێن / لۆکەیشن:</strong> ${escapeHtml(labOrPlace)}</div>
+      </div>
+    `;
+  }
+
   window.printPassedInspectionCertificate = function(r) {
     if (!r) return;
     const logo = (window.CERT_ASSETS && window.CERT_ASSETS.logo) ? window.CERT_ASSETS.logo : '/logocharmoo1.jpg';
@@ -3806,6 +3862,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const photoHtml = r.pic
       ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
       : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+    const photoCaptionHtml = buildPhotoCaptionHtml(r, dateInto, localTimeStr);
 
     const certHtml = `<!DOCTYPE html>
 <html lang="ku" dir="rtl">
@@ -4039,11 +4096,17 @@ document.addEventListener('DOMContentLoaded', () => {
       position: relative;
       display: flex;
       justify-content: flex-end; /* In RTL: puts photo on LEFT matching RDLC */
-      align-items: center;
-      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
+      align-items: flex-start;
+      margin-top: 24mm;
       margin-bottom: 2px;
-      height: 42mm;
-      max-height: 42mm;
+      min-height: 42mm;
+    }
+    .photo-col-passed {
+      width: 88mm;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      z-index: 1;
     }
     .car-image-box {
       width: 88mm;
@@ -4053,6 +4116,18 @@ document.addEventListener('DOMContentLoaded', () => {
       padding: 2px;
       position: relative;
       z-index: 1;
+    }
+    .car-photo-caption {
+      width: 100%;
+      border: 1.5px solid #000000;
+      border-top: none;
+      background: #f8fafc;
+      padding: 2.5px 4px;
+      font-size: 7.4pt;
+      line-height: 1.35;
+      color: #000000;
+      text-align: right;
+      word-break: break-word;
     }
     .watermark-bg {
       position: absolute;
@@ -4342,8 +4417,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <img src="${watermark}" alt="Traffic Shield" />
       </div>
 
-      <div class="car-image-box">
-        ${photoHtml}
+      <div class="photo-col-passed">
+        <div class="car-image-box">
+          ${photoHtml}
+        </div>
+        ${photoCaptionHtml}
       </div>
     </div>
 
@@ -4436,6 +4514,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const photoHtml = r.pic
       ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
       : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+    const photoCaptionHtml = buildPhotoCaptionHtml(r, dateInto, localTimeStr);
 
     // Process Defects from dbo.BB matching: (AA = carNo AND BBB = bash AND CCC = plet AND date_ = date_into)
     let defectsList = [];
@@ -4704,7 +4783,7 @@ document.addEventListener('DOMContentLoaded', () => {
       flex-shrink: 0;
       position: relative;
       z-index: 1;
-      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
+      margin-top: 24mm;
     }
     .car-image-box {
       width: 86mm;
@@ -4713,6 +4792,18 @@ document.addEventListener('DOMContentLoaded', () => {
       background: #ffffff;
       padding: 2px;
       position: relative;
+    }
+    .car-photo-caption {
+      width: 100%;
+      border: 1.5px solid #000000;
+      border-top: none;
+      background: #f8fafc;
+      padding: 2.5px 4px;
+      font-size: 7.4pt;
+      line-height: 1.35;
+      color: #000000;
+      text-align: right;
+      word-break: break-word;
     }
     .watermark-bg {
       position: absolute;
@@ -5019,6 +5110,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="car-image-box">
           ${photoHtml}
         </div>
+        ${photoCaptionHtml}
       </div>
     </div>
 
@@ -5110,6 +5202,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const photoHtml = r.pic
       ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
       : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+    const photoCaptionHtml = buildPhotoCaptionHtml(r, dateInto, localTimeStr);
 
     // Process Remarks from dbo.BB matching: (AA = carNo AND BBB = bash AND CCC = plet AND date_ = date_into)
     let remarksList = [];
@@ -5380,7 +5473,7 @@ document.addEventListener('DOMContentLoaded', () => {
       flex-shrink: 0;
       position: relative;
       z-index: 1;
-      margin-top: 30mm; /* ٣ سم هێنراوەتە خوارتر بەپێی داواکاری بەکارهێنەر */
+      margin-top: 24mm;
     }
     .car-image-box {
       width: 86mm;
@@ -5389,6 +5482,18 @@ document.addEventListener('DOMContentLoaded', () => {
       background: #ffffff;
       padding: 2px;
       position: relative;
+    }
+    .car-photo-caption {
+      width: 100%;
+      border: 1.5px solid #000000;
+      border-top: none;
+      background: #f8fafc;
+      padding: 2.5px 4px;
+      font-size: 7.4pt;
+      line-height: 1.35;
+      color: #000000;
+      text-align: right;
+      word-break: break-word;
     }
     .watermark-bg {
       position: absolute;
@@ -5695,6 +5800,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="car-image-box">
           ${photoHtml}
         </div>
+        ${photoCaptionHtml}
       </div>
     </div>
 
