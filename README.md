@@ -7,5 +7,5 @@
 ## 👑 زانیاری گەشەپێدەر و خاوەندارێتی (Developer & Copyright)
 - **دیزاین، سەرپەرشتیاری و پرۆگرامسازی:** **NAZHAD Q. MAHAMMED**
 - **مافی لەبەرگرتنەوە:** هەموو مافەکانی پارێزراوە © 2026 NAZHAD Q. MAHAMMED (All Rights Reserved)
-- **وەشان:** 1.8.38 (Build 1285)
+- **وەشان:** 1.8.39 (Build 1290)
 - **بەڵگەنامەی گۆڕانکاری و مێژوو:** [CONVERSATION_HISTORY.md](CONVERSATION_HISTORY.md) | [SYNC_RULES_AND_STANDARDS.md](SYNC_RULES_AND_STANDARDS.md)

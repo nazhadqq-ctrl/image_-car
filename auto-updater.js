@@ -25,6 +25,7 @@ const FILES_TO_UPDATE = [
   'public/app.js',
   'public/config.js',
   'public/certificate-assets.js',
+  'public/fonts/LibreBarcode39Text-Regular.ttf',
   'public/logocharmoo1.jpg',
   'public/Screenshot20240821070132.png',
   'public/lucide.min.js',
@@ -38,11 +39,13 @@ const FILES_TO_UPDATE = [
   'android-system/android/app/src/main/assets/public/app.js',
   'android-system/android/app/src/main/assets/public/config.js',
   'android-system/android/app/src/main/assets/public/lucide.min.js',
+  'android-system/android/app/src/main/assets/public/fonts/LibreBarcode39Text-Regular.ttf',
   'android-system/www/styles.css',
   'android-system/www/index.html',
   'android-system/www/app.js',
   'android-system/www/config.js',
-  'android-system/www/lucide.min.js'
+  'android-system/www/lucide.min.js',
+  'android-system/www/fonts/LibreBarcode39Text-Regular.ttf'
 ];
 
 function fetchUrl(url, timeoutMs = 8000) {
@@ -83,14 +86,27 @@ function getLocalVersion() {
   return { version: '1.8.0', build: 1050 };
 }
 
+async function resolveLatestRawBaseUrl() {
+  try {
+    const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits/${BRANCH}`;
+    const raw = await fetchUrl(apiUrl, 5000);
+    const parsed = JSON.parse(raw.toString('utf8'));
+    if (parsed && parsed.sha && /^[0-9a-f]{7,40}$/i.test(parsed.sha)) {
+      return `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${parsed.sha}`;
+    }
+  } catch (_) {}
+  return BASE_RAW_URL;
+}
+
 async function checkForUpdates(force = false) {
   const localVer = getLocalVersion();
   let remoteVer = null;
   let hasUpdate = false;
+  const activeRawBaseUrl = await resolveLatestRawBaseUrl();
 
-  // 1. Try fetching remote version.json from GitHub
+  // 1. Try fetching remote version.json from GitHub (commit-SHA URL bypasses raw CDN cache)
   try {
-    const verData = await fetchUrl(`${BASE_RAW_URL}/version.json?t=${Date.now()}`, 6000);
+    const verData = await fetchUrl(`${activeRawBaseUrl}/version.json?t=${Date.now()}`, 6000);
     remoteVer = JSON.parse(verData.toString('utf8'));
     if (remoteVer.build && remoteVer.build > (localVer.build || 0)) {
       hasUpdate = true;
@@ -131,7 +147,7 @@ async function checkForUpdates(force = false) {
 
   for (const relPath of FILES_TO_UPDATE) {
     try {
-      const fileUrl = `${BASE_RAW_URL}/${relPath}?t=${Date.now()}`;
+      const fileUrl = `${activeRawBaseUrl}/${relPath}?t=${Date.now()}`;
       const content = await fetchUrl(fileUrl, 10000);
 
       const localPath = path.join(__dirname, relPath);
