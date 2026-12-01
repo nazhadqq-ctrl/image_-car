@@ -128,16 +128,14 @@ document.addEventListener('DOMContentLoaded', () => {
   function authFetch(url, options = {}) {
     const headers = options.headers || {};
     let token = state.sessionToken;
-    if (!token && state.currentUser) {
+    if (!token && state.currentUser && getEffectivePermission() === 'admin') {
       token = 'local-admin-token-' + Date.now();
       state.sessionToken = token;
       sessionStorage.setItem('car_app_token', token);
     }
-    if (!token) {
-      // Default fallback token for local intranet operations
-      token = 'local-admin-token-offline';
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
-    headers['Authorization'] = `Bearer ${token}`;
     const fullUrl = (url.startsWith('/') ? getApiBase() : '') + url;
     return fetch(fullUrl, { ...options, headers });
   }
@@ -174,6 +172,520 @@ document.addEventListener('DOMContentLoaded', () => {
     if (raw === 'user') return 'user';
     return raw || 'user';
   }
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // INTERNET CLOCK & OFFICIAL WORKING HOURS LOCK (قفڵکردنی سیستەم بە کاتژمێری ئینتەرنێت)
+  // هەینی: پشوو | شەممە و پێنجشەممە: 08:00-14:00 | یەکشەممە-چوارشەممە: 08:00-15:00
+  // تەنها بۆ یوزەرەکان (User / Data) — شمولی ئەدمین ناکات
+  // ══════════════════════════════════════════════════════════════════════════════
+  const workingHoursState = {
+    internetOffsetMs: null,
+    lastStatus: null,
+    adminDismissedLoginOverlay: false,
+    liveClockTimer: null,
+    pollTimer: null
+  };
+
+  function isCurrentUserAdmin() {
+    return !!(state.currentUser && getEffectivePermission() === 'admin');
+  }
+
+  function evaluateBaghdadWorkingHoursClient(utcMs) {
+    const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    let dayIndex, hour, minute, second, dateStr, timeStr;
+    try {
+      const fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Baghdad',
+        weekday: 'short',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23'
+      });
+      const parts = {};
+      for (const p of fmt.formatToParts(new Date(utcMs))) {
+        if (p.type !== 'literal') parts[p.type] = p.value;
+      }
+      dayIndex = weekdayMap[parts.weekday] !== undefined ? weekdayMap[parts.weekday] : new Date(utcMs + 3 * 3600000).getUTCDay();
+      hour = Number(parts.hour) % 24;
+      minute = Number(parts.minute);
+      second = Number(parts.second);
+      const pad = (n) => String(n).padStart(2, '0');
+      dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+      timeStr = `${pad(hour)}:${pad(minute)}:${pad(second)}`;
+    } catch (_) {
+      const b = new Date(utcMs + 3 * 3600000);
+      const pad = (n) => String(n).padStart(2, '0');
+      dayIndex = b.getUTCDay();
+      hour = b.getUTCHours();
+      minute = b.getUTCMinutes();
+      second = b.getUTCSeconds();
+      dateStr = `${b.getUTCFullYear()}-${pad(b.getUTCMonth() + 1)}-${pad(b.getUTCDate())}`;
+      timeStr = `${pad(hour)}:${pad(minute)}:${pad(second)}`;
+    }
+
+    const dayNamesKu = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+    const dayNameKu = dayNamesKu[dayIndex] || '';
+    const totalMinutes = hour * 60 + minute;
+
+    if (dayIndex === 5) {
+      return {
+        allowed: false,
+        reasonCode: 'FRIDAY_HOLIDAY',
+        dayIndex,
+        dayNameKu,
+        dateStr,
+        timeStr,
+        openTime: null,
+        closeTime: null,
+        scheduleLabel: 'پشووی فەرمی (هەینی)',
+        titleKu: 'ئەمڕۆ ڕۆژی هەینییە — پشووی فەرمییە!',
+        messageKu: 'ڕۆژی هەینی پشووە و کار ناکات، ناتوانیت کار بکەیت — سیستەم ڕاگیراوە.'
+      };
+    }
+
+    const isShortDay = (dayIndex === 6 || dayIndex === 4);
+    const openMinutes = 8 * 60;
+    const closeMinutes = isShortDay ? 14 * 60 : 15 * 60;
+    const openTime = '08:00';
+    const closeTime = isShortDay ? '14:00' : '15:00';
+    const scheduleLabel = `${openTime} بۆ ${closeTime}`;
+
+    if (totalMinutes < openMinutes) {
+      return {
+        allowed: false,
+        reasonCode: 'BEFORE_OPEN',
+        dayIndex,
+        dayNameKu,
+        dateStr,
+        timeStr,
+        openTime,
+        closeTime,
+        scheduleLabel,
+        titleKu: 'کاتی دەوامی فەرمی دەستی پێ نەکردووە!',
+        messageKu: 'کاتی دەوامی فەرمی دەستی پێ نەکردووە بۆیە ناتوانیت کار بکەیت — سیستەم بەردەست نییە.'
+      };
+    }
+
+    if (totalMinutes >= closeMinutes) {
+      return {
+        allowed: false,
+        reasonCode: 'AFTER_CLOSE',
+        dayIndex,
+        dayNameKu,
+        dateStr,
+        timeStr,
+        openTime,
+        closeTime,
+        scheduleLabel,
+        titleKu: 'کاتی دەوامی فەرمی کۆتایی هاتووە!',
+        messageKu: 'کاتی دەوامی فەرمی کۆتایی هاتووە ناتوانیت کار بکەیت — سیستەم ڕاگیراوە.'
+      };
+    }
+
+    return {
+      allowed: true,
+      reasonCode: 'OPEN',
+      dayIndex,
+      dayNameKu,
+      dateStr,
+      timeStr,
+      openTime,
+      closeTime,
+      scheduleLabel,
+      titleKu: 'کاتی دەوامی فەرمییە',
+      messageKu: 'سیستەم بەردەستە لە ناو کاتی دەوامی فەرمیدا.'
+    };
+  }
+
+  async function fetchInternetWorkingHoursStatus(forceSync = false) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const url = `${getApiBase()}/api/working-hours-status${forceSync ? '?sync=1' : ''}`;
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data.internetUtcMs === 'number') {
+          workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
+        }
+        workingHoursState.lastStatus = data;
+        return data;
+      }
+    } catch (_) {}
+
+    // Secondary fallback: query public internet time API directly
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch('https://timeapi.io/api/Time/current/zone?timeZone=Asia/Baghdad', { cache: 'no-store', signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const j = await res.json();
+        if (typeof j.year === 'number' && typeof j.month === 'number' && typeof j.day === 'number') {
+          const utcMs = Date.UTC(j.year, j.month - 1, j.day, (j.hour || 0) - 3, j.minute || 0, j.seconds || 0);
+          workingHoursState.internetOffsetMs = utcMs - Date.now();
+          const st = { ...evaluateBaghdadWorkingHoursClient(utcMs), internetUtcMs: utcMs, source: 'timeapi.io', isInternetSynced: true };
+          workingHoursState.lastStatus = st;
+          return st;
+        }
+      }
+    } catch (_) {}
+
+    // If we previously synced internet offset in this session, keep using internet offset (never trust changed local clock)
+    if (workingHoursState.internetOffsetMs !== null) {
+      const utcMs = Date.now() + workingHoursState.internetOffsetMs;
+      const st = { ...evaluateBaghdadWorkingHoursClient(utcMs), internetUtcMs: utcMs, source: 'cached-internet-offset', isInternetSynced: true };
+      workingHoursState.lastStatus = st;
+      return st;
+    }
+
+    return null;
+  }
+
+  function updateLoginWorkingHoursBanner(status) {
+    const banner = document.getElementById('login-working-hours-banner');
+    if (!banner) return;
+    if (!status || status.allowed || isCurrentUserAdmin()) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      return;
+    }
+    banner.style.display = 'block';
+    banner.innerHTML = `⛔ <strong>${escapeHtml(status.titleKu)}</strong><br><span style="font-weight:500; color:#ffffff;">تەنها هەژماری ئەدمین (Admin) دەتوانێت لە دەرەوەی کاتی دەوام بچێتە ژوورەوە.</span>`;
+  }
+
+  function setWorkingHoursButtonsLocked(locked) {
+    const btnScannerSave = document.getElementById('btn-save-scanner');
+    if (btnScannerSave) {
+      btnScannerSave.disabled = !!locked;
+      btnScannerSave.style.opacity = locked ? '0.4' : '1';
+      btnScannerSave.style.cursor = locked ? 'not-allowed' : 'pointer';
+    }
+    const btnCdSave = document.getElementById('btn-save-car-details');
+    if (btnCdSave) {
+      if (locked) {
+        btnCdSave.disabled = true;
+        btnCdSave.style.opacity = '0.4';
+        btnCdSave.style.cursor = 'not-allowed';
+      } else if (!window.__isCarBlockedByAZ) {
+        btnCdSave.disabled = false;
+        btnCdSave.style.opacity = '1';
+        btnCdSave.style.cursor = 'pointer';
+      }
+    }
+  }
+
+  function dismissWorkingHoursRedModal(unlockButtons = true) {
+    if (workingHoursState.liveClockTimer) {
+      clearInterval(workingHoursState.liveClockTimer);
+      workingHoursState.liveClockTimer = null;
+    }
+    const existing = document.getElementById('working-hours-red-modal');
+    if (existing) existing.remove();
+    if (unlockButtons) {
+      setWorkingHoursButtonsLocked(false);
+    }
+  }
+
+  function triggerWorkingHoursRedModal(status) {
+    if (!status || status.allowed || isCurrentUserAdmin()) {
+      dismissWorkingHoursRedModal(true);
+      return;
+    }
+
+    const isLoggedInUser = !!state.currentUser;
+    if (isLoggedInUser) {
+      setWorkingHoursButtonsLocked(true);
+    }
+
+    if (workingHoursState.liveClockTimer) {
+      clearInterval(workingHoursState.liveClockTimer);
+      workingHoursState.liveClockTimer = null;
+    }
+    const existingModal = document.getElementById('working-hours-red-modal');
+    if (existingModal) existingModal.remove();
+
+    let mainHeadline = '';
+    let subDescription = '';
+    let iconEmoji = '⛔';
+
+    if (status.reasonCode === 'BEFORE_OPEN') {
+      iconEmoji = '🕒';
+      mainHeadline = 'کاتی دەوامی فەرمی دەستی پێ نەکردووە، بۆیە ناتوانیت کار بکەیت';
+      subDescription = 'سیستەم بەردەست نییە تا کاتژمێر 08:00 ی بەیانی — تکایە لە کاتی دەوامی فەرمیدا دووبارە هەوڵبدەرەوە';
+    } else if (status.reasonCode === 'AFTER_CLOSE') {
+      iconEmoji = '🛑';
+      mainHeadline = 'کاتی دەوامی فەرمی کۆتایی هاتووە، ناتوانیت کار بکەیت';
+      subDescription = 'سیستەم ڕاگیراوە — کارکردن تەنها لە کاتی دەوامی فەرمیدا ڕێگەپێدراوە';
+    } else {
+      iconEmoji = '📅';
+      mainHeadline = 'ڕۆژی هەینی پشووە و کار ناکات';
+      subDescription = 'سیستەم ڕاگیراوە — دەوامی فەرمی لە ڕۆژی شەممە کاتژمێر 08:00 دەست پێ دەکاتەوە';
+    }
+
+    const modal = document.createElement('div');
+    modal.id = 'working-hours-red-modal';
+    modal.setAttribute('role', 'alertdialog');
+    modal.style.cssText = `
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100vw; height: 100vh;
+      z-index: 99999998;
+      background: radial-gradient(circle at center, #dc2626 0%, #991b1b 50%, #450a0a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      direction: rtl;
+      text-align: center;
+      box-sizing: border-box;
+      font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
+      animation: whRedFadeIn 0.25s ease-out forwards;
+    `;
+
+    const actionButtonsHtml = !isLoggedInUser
+      ? `
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <button type="button" id="btn-wh-recheck" style="
+            flex: 1 1 200px;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 1.1rem;
+            font-weight: 900;
+            padding: 15px 18px;
+            border-radius: 14px;
+            border: 2.5px solid #ffffff;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+          ">🔄 پشکنینی دووبارەی کاتی ئینتەرنێت</button>
+          <button type="button" id="btn-wh-admin-login" style="
+            flex: 1 1 200px;
+            background: rgba(15, 23, 42, 0.95);
+            color: #fef08a;
+            font-size: 1.1rem;
+            font-weight: 900;
+            padding: 15px 18px;
+            border-radius: 14px;
+            border: 2px solid #f59e0b;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">🔐 چوونەژوورەوەی ئەدمین (Admin)</button>
+        </div>
+      `
+      : `
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <button type="button" id="btn-wh-recheck" style="
+            flex: 1 1 200px;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 1.1rem;
+            font-weight: 900;
+            padding: 15px 18px;
+            border-radius: 14px;
+            border: 2.5px solid #ffffff;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+          ">🔄 پشکنینی دووبارەی کاتی ئینتەرنێت</button>
+          <button type="button" id="btn-wh-logout" style="
+            flex: 1 1 200px;
+            background: rgba(15, 23, 42, 0.95);
+            color: #fecaca;
+            font-size: 1.1rem;
+            font-weight: 900;
+            padding: 15px 18px;
+            border-radius: 14px;
+            border: 2px solid #fca5a5;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">⎋ چوونەدەرەوە (Logout)</button>
+        </div>
+      `;
+
+    modal.innerHTML = `
+      <style>
+        @keyframes whRedFadeIn {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes whPulseBorder {
+          0% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
+          50% { box-shadow: 0 0 80px #ef4444, 0 0 140px rgba(239,68,68,0.7); border-color: #ffffff; }
+          100% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
+        }
+        @keyframes whBlinkIcon {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.15); }
+        }
+      </style>
+      <div style="
+        background: rgba(10, 15, 30, 0.96);
+        border: 4px solid #ef4444;
+        border-radius: 22px;
+        padding: 36px 28px;
+        max-width: 720px;
+        width: 100%;
+        color: #ffffff;
+        animation: whPulseBorder 1.8s infinite alternate;
+        box-shadow: 0 25px 70px rgba(0,0,0,0.9);
+      ">
+        <div style="font-size: 4.5rem; margin-bottom: 10px; animation: whBlinkIcon 1.2s infinite ease-in-out;">${iconEmoji}</div>
+
+        <h1 style="font-size: 1.85rem; font-weight: 900; color: #fca5a5; margin-bottom: 16px; letter-spacing: 0.3px; text-shadow: 0 2px 10px rgba(239,68,68,0.5);">
+          ${escapeHtml(status.titleKu || 'سیستەم قفڵکراوە')}
+        </h1>
+
+        <div style="
+          background: rgba(220, 38, 38, 0.28);
+          border: 2px solid #ef4444;
+          border-radius: 14px;
+          padding: 20px 22px;
+          margin-bottom: 18px;
+        ">
+          <div style="font-size: 1.45rem; font-weight: 900; color: #ffffff; line-height: 1.65; margin-bottom: 14px;">
+            ${escapeHtml(mainHeadline)}
+          </div>
+          <div style="font-size: 1.15rem; font-weight: 700; color: #fecaca; line-height: 1.8; border-top: 1.5px dashed rgba(239, 68, 68, 0.7); padding-top: 12px;">
+            ${escapeHtml(subDescription)}
+          </div>
+        </div>
+
+        <div style="
+          display: flex;
+          justify-content: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          background: rgba(0, 0, 0, 0.65);
+          border: 1px solid #991b1b;
+          border-radius: 10px;
+          padding: 12px 18px;
+          margin-bottom: 14px;
+          font-size: 1rem;
+          color: #fef08a;
+        ">
+          <span>📅 ڕۆژ: <strong>${escapeHtml(status.dayNameKu || '')}</strong></span>
+          <span>🌐 کاتی ئینتەرنێت: <strong id="wh-live-clock" dir="ltr">${escapeHtml(status.timeStr || '')}</strong></span>
+          <span>⏰ دەوامی ئەمڕۆ: <strong>${escapeHtml(status.scheduleLabel || '')}</strong></span>
+        </div>
+
+        <div style="
+          font-size: 0.85rem;
+          color: #fca5a5;
+          margin-bottom: 22px;
+          line-height: 1.7;
+        ">
+          شەممە و پێنجشەممە: <strong dir="ltr">08:00 – 14:00</strong> &nbsp;|&nbsp;
+          یەکشەممە تا چوارشەممە: <strong dir="ltr">08:00 – 15:00</strong> &nbsp;|&nbsp;
+          هەینی: <strong>پشووە</strong>
+        </div>
+
+        ${actionButtonsHtml}
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    // Live ticking internet clock inside modal
+    workingHoursState.liveClockTimer = setInterval(() => {
+      const clockEl = document.getElementById('wh-live-clock');
+      if (!clockEl) return;
+      const offset = workingHoursState.internetOffsetMs !== null ? workingHoursState.internetOffsetMs : 0;
+      const nowUtc = Date.now() + offset;
+      const evalNow = evaluateBaghdadWorkingHoursClient(nowUtc);
+      clockEl.textContent = evalNow.timeStr;
+      if (evalNow.allowed) {
+        checkAndEnforceWorkingHours(state.activeTab, true);
+      }
+    }, 1000);
+
+    const recheckBtn = document.getElementById('btn-wh-recheck');
+    if (recheckBtn) {
+      recheckBtn.addEventListener('click', async () => {
+        recheckBtn.disabled = true;
+        recheckBtn.textContent = '⏳ پشکنینی کاتی ئینتەرنێت...';
+        await checkAndEnforceWorkingHours(state.activeTab || 'login', true);
+        if (document.getElementById('btn-wh-recheck')) {
+          recheckBtn.disabled = false;
+          recheckBtn.textContent = '🔄 پشکنینی دووبارەی کاتی ئینتەرنێت';
+        }
+      });
+    }
+
+    const adminLoginBtn = document.getElementById('btn-wh-admin-login');
+    if (adminLoginBtn) {
+      adminLoginBtn.addEventListener('click', () => {
+        workingHoursState.adminDismissedLoginOverlay = true;
+        dismissWorkingHoursRedModal(false);
+        updateLoginWorkingHoursBanner(status);
+        const uInput = document.getElementById('login-username');
+        if (uInput) uInput.focus();
+      });
+    }
+
+    const whLogoutBtn = document.getElementById('btn-wh-logout');
+    if (whLogoutBtn) {
+      whLogoutBtn.addEventListener('click', () => {
+        dismissWorkingHoursRedModal(false);
+        if (logoutBtn) {
+          logoutBtn.click();
+        } else {
+          state.currentUser = null;
+          state.sessionToken = '';
+          updateSessionUI();
+        }
+      });
+    }
+  }
+
+  async function ensureWorkingHoursAllowedForAction(viewContext) {
+    if (isCurrentUserAdmin()) return true;
+    const status = await fetchInternetWorkingHoursStatus(false);
+    if (status && !status.allowed) {
+      triggerWorkingHoursRedModal(status);
+      return false;
+    }
+    return true;
+  }
+
+  async function checkAndEnforceWorkingHours(targetViewId, forceSync = false) {
+    const activeView = targetViewId || state.activeTab || (state.currentUser ? 'scanner' : 'login');
+
+    if (isCurrentUserAdmin()) {
+      dismissWorkingHoursRedModal(true);
+      updateLoginWorkingHoursBanner(null);
+      return { allowed: true, adminBypass: true };
+    }
+
+    const status = await fetchInternetWorkingHoursStatus(forceSync);
+    if (activeView === 'login') {
+      updateLoginWorkingHoursBanner(status);
+    }
+
+    if (status && !status.allowed) {
+      if (activeView === 'login') {
+        if (!workingHoursState.adminDismissedLoginOverlay) {
+          triggerWorkingHoursRedModal(status);
+        }
+      } else if (activeView === 'scanner' || activeView === 'car-details') {
+        triggerWorkingHoursRedModal(status);
+      }
+      return status;
+    }
+
+    if (status && status.allowed) {
+      workingHoursState.adminDismissedLoginOverlay = false;
+      dismissWorkingHoursRedModal(true);
+      updateLoginWorkingHoursBanner(null);
+    }
+    return status;
+  }
+  window.checkAndEnforceWorkingHours = checkAndEnforceWorkingHours;
 
   // --- 1. ROUTING & TAB NAVIGATION ---
   function showView(viewId) {
@@ -261,6 +773,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.lucide) lucide.createIcons();
     if (typeof bindEnterNavigationToAllInputs === 'function') {
       setTimeout(bindEnterNavigationToAllInputs, 50);
+    }
+
+    if (viewId === 'login' || viewId === 'scanner' || viewId === 'car-details') {
+      if (viewId !== 'login') {
+        workingHoursState.adminDismissedLoginOverlay = false;
+      }
+      if (typeof window.checkAndEnforceWorkingHours === 'function') {
+        window.checkAndEnforceWorkingHours(viewId, false);
+      }
     }
   }
 
@@ -446,12 +967,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
       }
+
+      if (perm === 'admin') {
+        dismissWorkingHoursRedModal(true);
+      }
     } else {
       loggedUserName.textContent = 'Not Logged In';
       logoutBtn.style.display = 'none';
       adminTabsNav.style.display = 'none';
       const cdUsernameEl = document.getElementById('cd-username');
       if (cdUsernameEl) cdUsernameEl.value = '';
+      workingHoursState.adminDismissedLoginOverlay = false;
       showView('login');
     }
   }
@@ -809,6 +1335,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'search' && hash !== 'about-me') hash = 'car-details';
       showView(hash);
     }
+
+    if (!workingHoursState.pollTimer) {
+      workingHoursState.pollTimer = setInterval(() => {
+        if (state.activeTab === 'login' || state.activeTab === 'scanner' || state.activeTab === 'car-details') {
+          checkAndEnforceWorkingHours(state.activeTab, false);
+        }
+      }, 20000);
+    }
   }
 
   // Helper to check master admin passwords
@@ -869,6 +1403,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
 
         if (data.success) {
+          workingHoursState.adminDismissedLoginOverlay = false;
           state.currentUser = data.user;
           state.sessionToken = data.token || '';
           sessionStorage.setItem('car_app_user', JSON.stringify(data.user));
@@ -881,6 +1416,17 @@ document.addEventListener('DOMContentLoaded', () => {
           const targetView = (perm === 'data') ? 'car-details' : 'scanner';
           showView(targetView);
         } else {
+          if (data.workingHoursLocked && data.workingHoursStatus) {
+            workingHoursState.adminDismissedLoginOverlay = false;
+            workingHoursState.lastStatus = data.workingHoursStatus;
+            if (typeof data.workingHoursStatus.internetUtcMs === 'number') {
+              workingHoursState.internetOffsetMs = data.workingHoursStatus.internetUtcMs - Date.now();
+            }
+            triggerWorkingHoursRedModal(data.workingHoursStatus);
+            updateLoginWorkingHoursBanner(data.workingHoursStatus);
+            return;
+          }
+          // If username was admin and password was typed, grant local admin login as fallback
           // If username was admin and password was typed, grant local admin login as fallback
           if (username.toLowerCase() === 'admin') {
             const adminUser = { id: 1, User_: 'admin', Username: 'admin', Role: 'Admin', permetion: 'Admin', isAdmin: true };
@@ -2723,6 +3269,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // Verify working hours immediately on scanner save for non-admin accounts
+    if (!isCurrentUserAdmin()) {
+      const whOk = await ensureWorkingHoursAllowedForAction('scanner');
+      if (!whOk) return;
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // پشکنینی وێنە: پێویست بە داواکردنی وێنە ناکات ئەگەر پێشتر لە خشتەی CAR_ تۆمار کرابێت!
     // گەڕان بکە بزانە وێنە تۆمار کراوە لە تەیبڵەکە، پاشان گەر تۆمار کرابوو فەرمانی Update بدە (تێپەڕاندن)
@@ -2807,7 +3359,11 @@ document.addEventListener('DOMContentLoaded', () => {
         resetScannerForm();
         loadCarRecords();
       } else {
-        alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + (data.error || 'هەڵەیەکی نەزانراو لە ڕاژەکار'));
+        if (data.workingHoursLocked && data.workingHoursStatus) {
+          triggerWorkingHoursRedModal(data.workingHoursStatus);
+        } else {
+          alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + (data.error || 'هەڵەیەکی نەزانراو لە ڕاژەکار'));
+        }
       }
     } catch (err) {
       alert('❌ هەڵەی پەیوەندی بە سێرڤەر: ' + err.message);
@@ -3457,6 +4013,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (!isCurrentUserAdmin()) {
+      const whOk = await ensureWorkingHoursAllowedForAction('car-details');
+      if (!whOk) return;
+    }
+
     // پشکنینی توندوتۆڵی AZ بە هەرسێ مەرجی (ژمارە + بەش + پارێزگا) پێش تۆمارکردن
     if (carNo && bash && plet) {
       try {
@@ -3622,7 +4183,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (carNoInput) carNoInput.focus();
       } else {
-        alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
+        if (data.workingHoursLocked && data.workingHoursStatus) {
+          triggerWorkingHoursRedModal(data.workingHoursStatus);
+        } else {
+          alert('⚠️ ' + (data.error || 'هەڵە ڕوویدا لە ئەپدەیتکردن'));
+        }
       }
     } catch (err) {
       alert('❌ هەڵەی ڕاژەکار یان هێڵ: ' + err.message);

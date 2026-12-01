@@ -20,6 +20,7 @@ function getLocalISOTime(d = new Date()) {
 
 require('dotenv').config();
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
@@ -164,6 +165,310 @@ function recordFailedLogin(clientIp) {
 
 function clearFailedLogin(clientIp) {
   loginAttempts.delete(clientIp);
+}
+
+// ══════════════════════════════════════════════════════════════════
+// INTERNET CLOCK & OFFICIAL WORKING HOURS GUARD (Asia/Baghdad UTC+3)
+// قفڵکردنی سیستەم بە کاتژمێری ئینتەرنێت بۆ یوزەرەکان (شەممە-پێنجشەممە، هەینی پشوو، ئەدمین کراوەیە)
+// ══════════════════════════════════════════════════════════════════
+const internetTimeCache = {
+  offsetMs: 0,
+  source: 'server-clock',
+  lastSyncAt: 0,
+  isInternetSynced: false,
+  syncInFlight: null
+};
+
+function fetchHttpDateHeaderUtc(targetUrl, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const startedAt = Date.now();
+    const req = https.request(targetUrl, { method: 'HEAD', timeout: timeoutMs }, (res) => {
+      const dateHeader = res.headers && res.headers.date;
+      res.resume();
+      if (!dateHeader) return reject(new Error('Missing Date header'));
+      const parsedMs = Date.parse(dateHeader);
+      if (isNaN(parsedMs) || parsedMs < Date.UTC(2024, 0, 1)) {
+        return reject(new Error('Invalid Date header'));
+      }
+      const rttHalf = Math.round((Date.now() - startedAt) / 2);
+      resolve(parsedMs + rttHalf);
+    });
+    req.on('timeout', () => { req.destroy(new Error('Timeout')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function fetchJsonInternetUtc(targetUrl, extractUtcMs, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'CarInspectionApp/1.0' } }, (res) => {
+      let raw = '';
+      res.on('data', (chunk) => { raw += chunk; });
+      res.on('end', () => {
+        try {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            return reject(new Error(`HTTP ${res.statusCode}`));
+          }
+          const json = JSON.parse(raw);
+          const utcMs = extractUtcMs(json);
+          if (!utcMs || isNaN(utcMs) || utcMs < Date.UTC(2024, 0, 1)) {
+            return reject(new Error('Invalid JSON time'));
+          }
+          resolve(utcMs);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+    req.on('timeout', () => { req.destroy(new Error('Timeout')); });
+    req.on('error', reject);
+  });
+}
+
+async function syncInternetTime(force = false) {
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+  if (!force && internetTimeCache.lastSyncAt > 0 && (Date.now() - internetTimeCache.lastSyncAt) < CACHE_TTL_MS) {
+    return internetTimeCache;
+  }
+  if (internetTimeCache.syncInFlight) {
+    return internetTimeCache.syncInFlight;
+  }
+
+  internetTimeCache.syncInFlight = (async () => {
+    const sources = [
+      { name: 'google.com', fn: () => fetchHttpDateHeaderUtc('https://www.google.com') },
+      { name: 'cloudflare.com', fn: () => fetchHttpDateHeaderUtc('https://cloudflare.com') },
+      {
+        name: 'worldtimeapi.org',
+        fn: () => fetchJsonInternetUtc('https://worldtimeapi.org/api/timezone/Asia/Baghdad', (j) => {
+          if (typeof j.unixtime === 'number') return j.unixtime * 1000;
+          if (j.utc_datetime) return Date.parse(j.utc_datetime);
+          if (j.datetime) return Date.parse(j.datetime);
+          return NaN;
+        })
+      },
+      {
+        name: 'timeapi.io',
+        fn: () => fetchJsonInternetUtc('https://timeapi.io/api/Time/current/zone?timeZone=Asia/Baghdad', (j) => {
+          if (typeof j.year === 'number' && typeof j.month === 'number' && typeof j.day === 'number') {
+            return Date.UTC(j.year, j.month - 1, j.day, (j.hour || 0) - 3, j.minute || 0, j.seconds || 0);
+          }
+          return NaN;
+        })
+      }
+    ];
+
+    for (const src of sources) {
+      try {
+        const utcMs = await src.fn();
+        internetTimeCache.offsetMs = utcMs - Date.now();
+        internetTimeCache.source = src.name;
+        internetTimeCache.lastSyncAt = Date.now();
+        internetTimeCache.isInternetSynced = true;
+        return internetTimeCache;
+      } catch (_) {
+        // try next source
+      }
+    }
+
+    // Fallback to SQL Server UTC clock if connected, else server clock
+    if (isSqlServerConnected && sql) {
+      try {
+        const r = await new sql.Request().query("SELECT DATEDIFF_BIG(MILLISECOND, '1970-01-01T00:00:00Z', SYSUTCDATETIME()) AS utcMs");
+        const sqlUtcMs = r && r.recordset && r.recordset[0] ? Number(r.recordset[0].utcMs) : NaN;
+        if (sqlUtcMs && !isNaN(sqlUtcMs)) {
+          internetTimeCache.offsetMs = sqlUtcMs - Date.now();
+          internetTimeCache.source = 'sql-server-clock';
+          internetTimeCache.lastSyncAt = Date.now();
+          internetTimeCache.isInternetSynced = false;
+          return internetTimeCache;
+        }
+      } catch (_) {}
+    }
+
+    internetTimeCache.offsetMs = 0;
+    internetTimeCache.source = 'server-clock';
+    internetTimeCache.lastSyncAt = Date.now();
+    internetTimeCache.isInternetSynced = false;
+    return internetTimeCache;
+  })();
+
+  try {
+    return await internetTimeCache.syncInFlight;
+  } finally {
+    internetTimeCache.syncInFlight = null;
+  }
+}
+
+// Initial background sync + periodic 5-minute refresh
+setTimeout(() => { syncInternetTime(true).catch(() => {}); }, 500);
+setInterval(() => { syncInternetTime(true).catch(() => {}); }, 5 * 60 * 1000);
+
+function getBaghdadTimeParts(utcMs) {
+  const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Baghdad',
+      weekday: 'short',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    });
+    const parts = {};
+    for (const p of fmt.formatToParts(new Date(utcMs))) {
+      if (p.type !== 'literal') parts[p.type] = p.value;
+    }
+    const dayIndex = weekdayMap[parts.weekday] !== undefined ? weekdayMap[parts.weekday] : new Date(utcMs + 3 * 3600000).getUTCDay();
+    const hour = Number(parts.hour) % 24;
+    const minute = Number(parts.minute);
+    const second = Number(parts.second);
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      dayIndex,
+      year: Number(parts.year),
+      month: Number(parts.month),
+      day: Number(parts.day),
+      hour,
+      minute,
+      second,
+      dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+      timeStr: `${pad(hour)}:${pad(minute)}:${pad(second)}`
+    };
+  } catch (_) {
+    // Pure UTC+3 fallback
+    const b = new Date(utcMs + 3 * 3600000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      dayIndex: b.getUTCDay(),
+      year: b.getUTCFullYear(),
+      month: b.getUTCMonth() + 1,
+      day: b.getUTCDate(),
+      hour: b.getUTCHours(),
+      minute: b.getUTCMinutes(),
+      second: b.getUTCSeconds(),
+      dateStr: `${b.getUTCFullYear()}-${pad(b.getUTCMonth() + 1)}-${pad(b.getUTCDate())}`,
+      timeStr: `${pad(b.getUTCHours())}:${pad(b.getUTCMinutes())}:${pad(b.getUTCSeconds())}`
+    };
+  }
+}
+
+function evaluateBaghdadWorkingHours(utcMs) {
+  const p = getBaghdadTimeParts(utcMs);
+  const dayNamesKu = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+  const dayNameKu = dayNamesKu[p.dayIndex] || '';
+  const totalMinutes = p.hour * 60 + p.minute;
+
+  // Friday (5): Holiday — Closed all day
+  if (p.dayIndex === 5) {
+    return {
+      allowed: false,
+      reasonCode: 'FRIDAY_HOLIDAY',
+      dayIndex: p.dayIndex,
+      dayNameKu,
+      dateStr: p.dateStr,
+      timeStr: p.timeStr,
+      openTime: null,
+      closeTime: null,
+      scheduleLabel: 'پشووی فەرمی (هەینی)',
+      titleKu: 'ئەمڕۆ ڕۆژی هەینییە — پشووی فەرمییە!',
+      messageKu: 'ڕۆژی هەینی پشووە و کار ناکات، ناتوانیت کار بکەیت — سیستەم ڕاگیراوە.'
+    };
+  }
+
+  // Saturday (6) & Thursday (4): 08:00 to 14:00
+  // Sunday (0) - Wednesday (3): 08:00 to 15:00
+  const isShortDay = (p.dayIndex === 6 || p.dayIndex === 4);
+  const openMinutes = 8 * 60;
+  const closeMinutes = isShortDay ? 14 * 60 : 15 * 60;
+  const openTime = '08:00';
+  const closeTime = isShortDay ? '14:00' : '15:00';
+  const scheduleLabel = `${openTime} بۆ ${closeTime}`;
+
+  if (totalMinutes < openMinutes) {
+    return {
+      allowed: false,
+      reasonCode: 'BEFORE_OPEN',
+      dayIndex: p.dayIndex,
+      dayNameKu,
+      dateStr: p.dateStr,
+      timeStr: p.timeStr,
+      openTime,
+      closeTime,
+      scheduleLabel,
+      titleKu: 'کاتی دەوامی فەرمی دەستی پێ نەکردووە!',
+      messageKu: 'کاتی دەوامی فەرمی دەستی پێ نەکردووە بۆیە ناتوانیت کار بکەیت — سیستەم بەردەست نییە.'
+    };
+  }
+
+  if (totalMinutes >= closeMinutes) {
+    return {
+      allowed: false,
+      reasonCode: 'AFTER_CLOSE',
+      dayIndex: p.dayIndex,
+      dayNameKu,
+      dateStr: p.dateStr,
+      timeStr: p.timeStr,
+      openTime,
+      closeTime,
+      scheduleLabel,
+      titleKu: 'کاتی دەوامی فەرمی کۆتایی هاتووە!',
+      messageKu: 'کاتی دەوامی فەرمی کۆتایی هاتووە ناتوانیت کار بکەیت — سیستەم ڕاگیراوە.'
+    };
+  }
+
+  return {
+    allowed: true,
+    reasonCode: 'OPEN',
+    dayIndex: p.dayIndex,
+    dayNameKu,
+    dateStr: p.dateStr,
+    timeStr: p.timeStr,
+    openTime,
+    closeTime,
+    scheduleLabel,
+    titleKu: 'کاتی دەوامی فەرمییە',
+    messageKu: 'سیستەم بەردەستە لە ناو کاتی دەوامی فەرمیدا.'
+  };
+}
+
+async function getWorkingHoursStatus(forceSync = false) {
+  await syncInternetTime(forceSync);
+  const internetUtcMs = Date.now() + internetTimeCache.offsetMs;
+  const evalResult = evaluateBaghdadWorkingHours(internetUtcMs);
+  return {
+    ...evalResult,
+    internetUtcMs,
+    source: internetTimeCache.source,
+    isInternetSynced: internetTimeCache.isInternetSynced
+  };
+}
+
+function isSessionAdmin(session) {
+  if (!session) return false;
+  const r = String(session.role || '').toLowerCase();
+  const u = String(session.username || '').toLowerCase();
+  return (r === 'admin' || r === 'manager' || u === 'admin');
+}
+
+async function enforceWorkingHoursForNonAdmin(req, res) {
+  const session = verifySession(req);
+  if (isSessionAdmin(session)) return true;
+  const status = await getWorkingHoursStatus(false);
+  if (!status.allowed) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      success: false,
+      workingHoursLocked: true,
+      workingHoursStatus: status,
+      error: status.messageKu
+    }));
+    return false;
+  }
+  return true;
 }
 
 // Default Config Structure (Stored in local config.json on the server/client)
@@ -917,14 +1222,14 @@ const server = http.createServer((req, res) => {
 
   // --- HARDENED SECURITY HEADERS ---
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://nominatim.openstreetmap.org");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -945,6 +1250,19 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/status' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ status: 'ok', port: PORT }));
+  }
+
+  // --- API 0.5: INTERNET CLOCK & OFFICIAL WORKING HOURS STATUS ---
+  if (pathname === '/api/working-hours-status' && req.method === 'GET') {
+    const forceSync = parsedUrl.query && parsedUrl.query.sync === '1';
+    getWorkingHoursStatus(forceSync).then(status => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(status));
+    }).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+    return;
   }
 
   if (pathname === '/api/system/version' && req.method === 'GET') {
@@ -1469,9 +1787,25 @@ const server = http.createServer((req, res) => {
       }
 
       if (user) {
+        const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
+        const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
+        const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin');
+
+        if (!isAdminAccount) {
+          const whStatus = await getWorkingHoursStatus(false);
+          if (!whStatus.allowed) {
+            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({
+              success: false,
+              workingHoursLocked: true,
+              workingHoursStatus: whStatus,
+              error: whStatus.messageKu
+            }));
+          }
+        }
+
         clearFailedLogin(clientIp);
         const token = createSession(user);
-        const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
@@ -1479,7 +1813,7 @@ const server = http.createServer((req, res) => {
           token,
           user: {
             UserId: user.id || user.UserId,
-            Username: user.User_id || user.User_ || user.Username,
+            Username: resolvedUsername,
             Role: effectivePerm,
             Permission: effectivePerm,
             Status: user.on_off || 'on'
@@ -1760,6 +2094,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Defects list cannot be empty.' }));
       }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       let parsedPsulla = body.Psulla ? parseInt(body.Psulla) : null;
       if (isNaN(parsedPsulla) || !parsedPsulla) {
@@ -1880,6 +2215,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Invalid or missing defect ID' }));
       }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
       try {
         const id = parseInt(body.id, 10);
         if (isSqlServerConnected && sql) {
@@ -1911,6 +2247,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: false, error: 'Invalid record payload' }));
       }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       try {
         const {
@@ -2211,6 +2548,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: false, error: 'Invalid update payload' }));
       }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       try {
         const {

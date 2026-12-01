@@ -1739,5 +1739,188 @@ svg, [data-lucide] {
   border-color: rgba(99, 102, 241, 0.4);
 }
 
+/* ─── Artistic Centered RTL Scanner Form (زانیاری ئوتومبێل — Minimal Scroll) ─── */
+.scanner-compact-card {
+  padding: 1.1rem 1.35rem !important;
+  margin-bottom: 1rem !important;
+}
+
+.scanner-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.85rem;
+  direction: rtl;
+}
+
+.scanner-header-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.scanner-date-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.85), rgba(30, 41, 59, 0.75));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  padding: 0.32rem 0.7rem;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.scanner-date-pill label {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--accent-cyan);
+  white-space: nowrap;
+  padding-left: 0;
+}
+
+.scanner-date-pill input[type="date"] {
+  width: auto !important;
+  min-width: 138px;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0.25rem 0.5rem !important;
+  font-size: 0.86rem !important;
+  font-weight: 700;
+  opacity: 0.88;
+  cursor: not-allowed;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #e2e8f0;
+  border-radius: 6px;
+}
+
+.scanner-compact-form {
+  gap: 0.65rem !important;
+}
+
+.scanner-row1-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 0.75rem;
+  direction: rtl;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(56, 189, 248, 0.08) 50%, rgba(139, 92, 246, 0.08) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.scanner-row1-card > .form-group {
+  margin-bottom: 0;
+  gap: 0.3rem;
+}
+
+.scanner-row1-card > .form-group > label {
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #bae6fd;
+  letter-spacing: 0.2px;
+  padding-left: 0;
+  white-space: nowrap;
+}
+
+.scanner-row1-card input,
+.scanner-row1-card select {
+  height: 42px;
+  min-height: 42px;
+  padding: 0.4rem 0.65rem !important;
+  border-radius: 9px;
+  font-size: 0.92rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Explicit RTL field lengths: ژمارە (8 chars), بەش (10 chars), پارێزگا (15-20 chars), پشکنینی (15 chars) */
+.scanner-field-carno {
+  flex: 0 1 135px;
+  width: 135px;
+}
+
+.scanner-field-carno input {
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 800;
+  font-size: 1rem !important;
+  direction: ltr;
+  text-align: center;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.scanner-field-bash {
+  flex: 0 1 155px;
+  width: 155px;
+}
+
+.scanner-field-bash select {
+  cursor: pointer;
+  font-weight: 600;
+  text-align: center;
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+.scanner-field-plet {
+  flex: 0 1 205px;
+  width: 205px;
+}
+
+.scanner-field-plet input {
+  cursor: pointer;
+  font-weight: 600;
+  border-color: rgba(167, 139, 250, 0.42);
+}
+
+.scanner-field-plet .combobox-arrow-btn {
+  height: 42px;
+}
+
+.scanner-field-pshknin {
+  flex: 0 1 160px;
+  width: 160px;
+}
+
+.scanner-field-pshknin select {
+  cursor: pointer;
+  font-weight: 800;
+  background-color: #0c1324;
+  color: #38bdf8;
+  text-align: center;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+@media (max-width: 767px) {
+  .scanner-row1-card {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    gap: 0.55rem !important;
+    padding: 0.7rem !important;
+  }
+
+  .scanner-row1-card > .form-group {
+    flex: 1 1 calc(50% - 0.35rem) !important;
+    min-width: 125px !important;
+    width: calc(50% - 0.35rem) !important;
+  }
+
+  .scanner-date-pill {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
 
 
