@@ -463,37 +463,8 @@ document.addEventListener('DOMContentLoaded', () => {
             cursor: pointer;
             transition: all 0.2s ease-in-out;
             box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
-          ">🔄 پشکنینی دووبارەی کاتی ئینتەرنێت</button>
-          <button type="button" id="btn-wh-admin-login" style="
-            flex: 1 1 200px;
-            background: rgba(15, 23, 42, 0.95);
-            color: #fef08a;
-            font-size: 1.1rem;
-            font-weight: 900;
-            padding: 15px 18px;
-            border-radius: 14px;
-            border: 2px solid #f59e0b;
-            cursor: pointer;
-            transition: all 0.2s ease-in-out;
-          ">🔐 چوونەژوورەوەی ئەدمین (Admin)</button>
-        </div>
-      `
-      : `
-        <div style="display:flex; gap:12px; flex-wrap:wrap;">
-          <button type="button" id="btn-wh-recheck" style="
-            flex: 1 1 200px;
-            background: #dc2626;
-            color: #ffffff;
-            font-size: 1.1rem;
-            font-weight: 900;
-            padding: 15px 18px;
-            border-radius: 14px;
-            border: 2.5px solid #ffffff;
-            cursor: pointer;
-            transition: all 0.2s ease-in-out;
-            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
-          ">🔄 پشکنینی دووبارەی کاتی ئینتەرنێت</button>
-          <button type="button" id="btn-wh-logout" style="
+          ">🔄 پشکنینی دووبارە</button>
+          <button type="button" id="btn-wh-exit" style="
             flex: 1 1 200px;
             background: rgba(15, 23, 42, 0.95);
             color: #fecaca;
@@ -501,10 +472,51 @@ document.addEventListener('DOMContentLoaded', () => {
             font-weight: 900;
             padding: 15px 18px;
             border-radius: 14px;
-            border: 2px solid #fca5a5;
+            border: 2px solid #ef4444;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
-          ">⎋ چوونەدەرەوە (Logout)</button>
+          ">🚪 دەرچوون لە سیستەم</button>
+        </div>
+      `
+      : `
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <button type="button" id="btn-wh-recheck" style="
+            flex: 1 1 180px;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 15px 16px;
+            border-radius: 14px;
+            border: 2.5px solid #ffffff;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+          ">🔄 پشکنینی دووبارە</button>
+          <button type="button" id="btn-wh-logout" style="
+            flex: 1 1 180px;
+            background: rgba(15, 23, 42, 0.95);
+            color: #fef08a;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 15px 16px;
+            border-radius: 14px;
+            border: 2px solid #f59e0b;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">⎋ چوونەدەرەوە</button>
+          <button type="button" id="btn-wh-exit" style="
+            flex: 1 1 180px;
+            background: rgba(15, 23, 42, 0.95);
+            color: #fecaca;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 15px 16px;
+            border-radius: 14px;
+            border: 2px solid #ef4444;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">🚪 دەرچوون لە سیستەم</button>
         </div>
       `;
 
@@ -535,7 +547,7 @@ document.addEventListener('DOMContentLoaded', () => {
         animation: whPulseBorder 1.8s infinite alternate;
         box-shadow: 0 25px 70px rgba(0,0,0,0.9);
       ">
-        <div style="font-size: 4.5rem; margin-bottom: 10px; animation: whBlinkIcon 1.2s infinite ease-in-out;">${iconEmoji}</div>
+        <div id="wh-modal-icon" style="font-size: 4.5rem; margin-bottom: 10px; animation: whBlinkIcon 1.2s infinite ease-in-out; cursor: default;">${iconEmoji}</div>
 
         <h1 style="font-size: 1.85rem; font-weight: 900; color: #fca5a5; margin-bottom: 16px; letter-spacing: 0.3px; text-shadow: 0 2px 10px rgba(239,68,68,0.5);">
           ${escapeHtml(status.titleKu || 'سیستەم قفڵکراوە')}
@@ -570,18 +582,19 @@ document.addEventListener('DOMContentLoaded', () => {
           color: #fef08a;
         ">
           <span>📅 ڕۆژ: <strong>${escapeHtml(status.dayNameKu || '')}</strong></span>
-          <span>🌐 کاتی ئینتەرنێت: <strong id="wh-live-clock" dir="ltr">${escapeHtml(status.timeStr || '')}</strong></span>
+          <span>🕒 <strong id="wh-live-clock" dir="ltr">${escapeHtml(status.timeStr || '')}</strong></span>
           <span>⏰ دەوامی ئەمڕۆ: <strong>${escapeHtml(status.scheduleLabel || '')}</strong></span>
         </div>
 
         <div style="
-          font-size: 0.85rem;
+          font-size: 0.88rem;
           color: #fca5a5;
           margin-bottom: 22px;
-          line-height: 1.7;
+          line-height: 1.8;
+          direction: rtl;
         ">
-          شەممە و پێنجشەممە: <strong dir="ltr">08:00 – 14:00</strong> &nbsp;|&nbsp;
-          یەکشەممە تا چوارشەممە: <strong dir="ltr">08:00 – 15:00</strong> &nbsp;|&nbsp;
+          شەممە و پێنجشەممە: <strong style="display:inline-block; direction:rtl; unicode-bidi:isolate;"><span dir="ltr">08:00</span> – <span dir="ltr">14:00</span></strong> &nbsp;|&nbsp;
+          یەکشەممە تا چوارشەممە: <strong style="display:inline-block; direction:rtl; unicode-bidi:isolate;"><span dir="ltr">08:00</span> – <span dir="ltr">15:00</span></strong> &nbsp;|&nbsp;
           هەینی: <strong>پشووە</strong>
         </div>
 
@@ -608,23 +621,82 @@ document.addEventListener('DOMContentLoaded', () => {
     if (recheckBtn) {
       recheckBtn.addEventListener('click', async () => {
         recheckBtn.disabled = true;
-        recheckBtn.textContent = '⏳ پشکنینی کاتی ئینتەرنێت...';
+        recheckBtn.textContent = '⏳ پشکنینی دووبارە...';
         await checkAndEnforceWorkingHours(state.activeTab || 'login', true);
         if (document.getElementById('btn-wh-recheck')) {
           recheckBtn.disabled = false;
-          recheckBtn.textContent = '🔄 پشکنینی دووبارەی کاتی ئینتەرنێت';
+          recheckBtn.textContent = '🔄 پشکنینی دووبارە';
         }
       });
     }
 
-    const adminLoginBtn = document.getElementById('btn-wh-admin-login');
-    if (adminLoginBtn) {
-      adminLoginBtn.addEventListener('click', () => {
-        workingHoursState.adminDismissedLoginOverlay = true;
-        dismissWorkingHoursRedModal(false);
-        updateLoginWorkingHoursBanner(status);
-        const uInput = document.getElementById('login-username');
-        if (uInput) uInput.focus();
+    const exitBtn = document.getElementById('btn-wh-exit');
+    if (exitBtn) {
+      exitBtn.addEventListener('click', () => {
+        try {
+          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && typeof window.Capacitor.Plugins.App.exitApp === 'function') {
+            window.Capacitor.Plugins.App.exitApp();
+            return;
+          }
+        } catch (_) {}
+        try {
+          if (window.electronAPI && typeof window.electronAPI.quit === 'function') {
+            window.electronAPI.quit();
+            return;
+          }
+        } catch (_) {}
+        try {
+          window.open('', '_self');
+          window.close();
+        } catch (_) {}
+        setTimeout(() => {
+          dismissWorkingHoursRedModal(false);
+          document.body.innerHTML = `
+            <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:#060910; color:#f8fafc; font-family:'NRT Reg',Tahoma,Arial,sans-serif; direction:rtl; text-align:center; padding:24px;">
+              <div style="max-width:460px; background:rgba(15,23,42,0.95); border:2px solid rgba(239,68,68,0.5); border-radius:18px; padding:32px;">
+                <div style="font-size:3.5rem; margin-bottom:12px;">🛑</div>
+                <h2 style="color:#fca5a5; margin-bottom:10px;">سیستەم داخرا</h2>
+                <p style="color:#cbd5e1; font-size:0.95rem; line-height:1.7;">دەرچوویت لە سیستەم. دەتوانیت ئەم پەنجەرەیە دابخەیت.</p>
+              </div>
+            </div>
+          `;
+        }, 120);
+      });
+    }
+
+    // Discreet Admin unlock on Login screen (3 clicks on icon or Ctrl+Shift+A)
+    const iconEl = document.getElementById('wh-modal-icon');
+    if (iconEl && !isLoggedInUser) {
+      let iconClicks = 0;
+      let iconClickTimer = null;
+      iconEl.addEventListener('click', () => {
+        iconClicks++;
+        clearTimeout(iconClickTimer);
+        iconClickTimer = setTimeout(() => { iconClicks = 0; }, 1200);
+        if (iconClicks >= 3) {
+          iconClicks = 0;
+          workingHoursState.adminDismissedLoginOverlay = true;
+          dismissWorkingHoursRedModal(false);
+          updateLoginWorkingHoursBanner(status);
+          const uInput = document.getElementById('login-username');
+          if (uInput) uInput.focus();
+        }
+      });
+    }
+
+    if (!isLoggedInUser && !window.__whAdminKeyHook) {
+      window.__whAdminKeyHook = true;
+      document.addEventListener('keydown', (ev) => {
+        if (ev.ctrlKey && ev.shiftKey && (ev.key === 'A' || ev.key === 'a') && !state.currentUser) {
+          const m = document.getElementById('working-hours-red-modal');
+          if (m) {
+            workingHoursState.adminDismissedLoginOverlay = true;
+            dismissWorkingHoursRedModal(false);
+            updateLoginWorkingHoursBanner(workingHoursState.lastStatus);
+            const uInput = document.getElementById('login-username');
+            if (uInput) uInput.focus();
+          }
+        }
       });
     }
 
