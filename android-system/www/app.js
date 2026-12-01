@@ -3259,12 +3259,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const cdChassis = document.getElementById('cd-chassis');
   const cdBarcode = document.getElementById('cd-barcode');
-  if (cdChassis && cdBarcode) {
-    cdBarcode.readOnly = true;
-    cdBarcode.tabIndex = -1;
-    cdBarcode.style.cursor = 'not-allowed';
-    cdBarcode.style.background = 'rgba(0, 0, 0, 0.25)';
+  const cdBarcodeVisual = document.getElementById('cd-barcode-visual');
 
+  function renderCdBarcodeVisual(rawVal) {
+    if (!cdBarcodeVisual) return;
+    const clean = String(rawVal || '').trim();
+    if (!clean) {
+      cdBarcodeVisual.classList.remove('has-barcode');
+      cdBarcodeVisual.innerHTML = '';
+      return;
+    }
+    cdBarcodeVisual.classList.add('has-barcode');
+    const svgHtml = (typeof generateCode128Svg === 'function')
+      ? generateCode128Svg(clean).replace('height:38px;', 'height:44px;')
+      : '';
+    cdBarcodeVisual.innerHTML = `${svgHtml}<div class="cd-barcode-text">*${escapeHtml(clean)}*</div>`;
+  }
+
+  if (cdBarcode) {
+    // Keep raw numeric string in cdBarcode.value (safe for DB insert/update)
+    // while automatically updating the enlarged RDLC Code128 SVG display on every change.
+    const nativeInputDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (nativeInputDesc && nativeInputDesc.get && nativeInputDesc.set) {
+      Object.defineProperty(cdBarcode, 'value', {
+        configurable: true,
+        get() {
+          return nativeInputDesc.get.call(this);
+        },
+        set(newVal) {
+          nativeInputDesc.set.call(this, newVal == null ? '' : String(newVal));
+          renderCdBarcodeVisual(this.value);
+        }
+      });
+    }
+    renderCdBarcodeVisual(cdBarcode.value);
+  }
+
+  if (cdChassis && cdBarcode) {
     const updateBarcodeFromChassis = () => {
       const chassisVal = cdChassis.value.trim();
       if (chassisVal.length > 0) {

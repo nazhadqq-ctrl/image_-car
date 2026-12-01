@@ -789,27 +789,25 @@
         
         <form id="car-details-form" class="form-wrapper" dir="rtl" autocomplete="off" onsubmit="return false;">
           <input type="hidden" id="cd-recordId" value="">
-          <!-- Header Area: Title + Barcode (2cm gap) + Constant Fields -->
-          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.5rem; gap: 0.75rem;">
-            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem 2cm;">
+          <!-- Header Area: Title + Barcode (5cm away, Centered RDLC Code128) + Constant Fields -->
+          <div class="cd-header-bar">
+            <div class="cd-header-title-barcode">
               <h2 class="card-title" style="margin-bottom: 0;">
                 <i data-lucide="file-text" style="color: var(--accent-cyan);"></i>
                 <span>ئەنجام و وردەکاری ئۆتۆمبێل</span>
               </h2>
-              <div class="form-group" style="width: 145px; margin-bottom: 0;">
-                <label style="font-size: 0.78rem; margin-bottom: 2px;">بارکۆد</label>
-                <input type="text" id="cd-barcode" required readonly tabindex="-1" autocomplete="off"
-                  placeholder="١٠ ژمارەی خۆکار"
-                  inputmode="numeric" lang="en"
-                  style="letter-spacing: 1.5px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.85rem; direction: ltr; text-align: center; padding: 0.35rem 0.5rem; height: 34px; background: rgba(0, 0, 0, 0.25); cursor: not-allowed; opacity: 0.88;">
+              <div class="form-group cd-barcode-wrap" style="margin-bottom: 0; align-items: center; text-align: center;">
+                <label style="font-size: 0.78rem; margin-bottom: 3px; text-align: center; padding-left: 0;">بارکۆد</label>
+                <input type="hidden" id="cd-barcode" value="">
+                <div id="cd-barcode-visual" class="cd-barcode-visual" aria-label="بارکۆد"></div>
               </div>
             </div>
-            <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-              <div class="form-group" style="width: 220px; margin-bottom: 0;">
+            <div class="cd-header-meta-fields">
+              <div class="form-group" style="width: 195px; margin-bottom: 0;">
                 <label>ناوی تاقیگە</label>
                 <input type="text" id="cd-labName" dir="ltr" class="kurdish-input" value="Charmoo" disabled tabindex="-1" style="font-size: 0.9rem; font-weight: bold; padding: 0.5rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--text-color); text-align: center; opacity: 0.75; cursor: not-allowed;">
               </div>
-              <div class="form-group" style="width: 200px; margin-bottom: 0;">
+              <div class="form-group" style="width: 190px; margin-bottom: 0;">
                 <label>ناوی بەکارهێنەری تۆمارکردن</label>
                 <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input" placeholder="ناوی بەکارهێنەر..." disabled tabindex="-1" style="font-size: 0.9rem; font-weight: bold; padding: 0.5rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--text-color); border-radius: 6px; opacity: 0.75; cursor: not-allowed;">
               </div>
