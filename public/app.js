@@ -3261,6 +3261,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const cdBarcode = document.getElementById('cd-barcode');
   const cdBarcodeVisual = document.getElementById('cd-barcode-visual');
 
+  function fitHeaderMetaInputWidth(el) {
+    if (!el) return;
+    const text = String(el.value || el.placeholder || '').trim();
+    const chLen = Math.max(6, text.length + 2.5);
+    el.style.width = `${chLen}ch`;
+  }
+
   function renderCdBarcodeVisual(rawVal) {
     if (!cdBarcodeVisual) return;
     const clean = String(rawVal || '').trim();
@@ -3270,11 +3277,26 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     cdBarcodeVisual.classList.add('has-barcode');
-    const svgHtml = (typeof generateCode128Svg === 'function')
-      ? generateCode128Svg(clean).replace('height:38px;', 'height:44px;')
-      : '';
-    cdBarcodeVisual.innerHTML = `${svgHtml}<div class="cd-barcode-text">*${escapeHtml(clean)}*</div>`;
+    cdBarcodeVisual.innerHTML = `<span class="cd-barcode-39">*${escapeHtml(clean)}*</span>`;
   }
+
+  // Auto-fit lab & registration username inputs to their text content
+  ['cd-labName', 'cd-username'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const nativeDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (nativeDesc && nativeDesc.get && nativeDesc.set) {
+      Object.defineProperty(el, 'value', {
+        configurable: true,
+        get() { return nativeDesc.get.call(this); },
+        set(v) {
+          nativeDesc.set.call(this, v == null ? '' : String(v));
+          fitHeaderMetaInputWidth(this);
+        }
+      });
+    }
+    fitHeaderMetaInputWidth(el);
+  });
 
   if (cdBarcode) {
     // Keep raw numeric string in cdBarcode.value (safe for DB insert/update)
