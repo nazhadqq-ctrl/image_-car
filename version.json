@@ -1,7 +1,7 @@
 {
-  "version": "1.8.33",
-  "build": 1260,
+  "version": "1.8.34",
+  "build": 1265,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.33: سەنتەرکردنی هەردوو دێڕی زانیاری وێنە لە ژێر وێنەکەوە لە هەرسێ RDLC + ڕێکخستنی فۆڕمی گەڕان لە یەک ڕیزدا (ژمارەی ئۆتۆمبێل + پارێزگا + بەش + گەڕان + پاککردنەوە) و گەڕان بە مەرجی تەواوی هەرسێ خانەکە و لادانی دەقی Search Database Records",
-  "lastSha": "v1.8.33-rdlc-caption-center-and-single-row-3cond-search"
+  "description": "وەشانی نوێ v1.8.34: گۆڕینی ناوی تاقیگە لە «تاقیگەی ناوەندی» بۆ «Charmoo» و قفڵکردنی (disabled) هەردوو خانەی ناوی تاقیگە و ناوی بەکارهێنەری تۆمارکردن",
+  "lastSha": "v1.8.34-labname-charmoo-and-disable-lab-and-reg-user"
 }

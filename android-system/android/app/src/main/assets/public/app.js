@@ -232,10 +232,19 @@ document.addEventListener('DOMContentLoaded', () => {
       loadDefectsSuggestions();
       loadDefectsBBHistory();
     } else if (viewId === 'car-details') {
+      // Lock lab name to Charmoo and disable both lab name & registration username fields
+      const cdLabName = document.getElementById('cd-labName');
+      if (cdLabName) {
+        cdLabName.value = 'Charmoo';
+        cdLabName.disabled = true;
+      }
       // Auto-fill username if available and empty
       const cdUsername = document.getElementById('cd-username');
-      if (cdUsername && !cdUsername.value && state.currentUser) {
-        cdUsername.value = state.currentUser.Username;
+      if (cdUsername) {
+        if (!cdUsername.value && state.currentUser) {
+          cdUsername.value = state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '';
+        }
+        cdUsername.disabled = true;
       }
 
       // Auto-fill today's date if empty
@@ -376,6 +385,17 @@ document.addEventListener('DOMContentLoaded', () => {
       loggedUserName.textContent = `${displayName} (${permLabel})`;
       logoutBtn.style.display = 'inline-flex';
 
+      const cdLabEl = document.getElementById('cd-labName');
+      if (cdLabEl) {
+        cdLabEl.value = 'Charmoo';
+        cdLabEl.disabled = true;
+      }
+      const cdUsernameEl = document.getElementById('cd-username');
+      if (cdUsernameEl) {
+        cdUsernameEl.value = state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '';
+        cdUsernameEl.disabled = true;
+      }
+
       // Always show top navigation bar for logged in users
       adminTabsNav.style.display = 'flex';
 
@@ -430,6 +450,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loggedUserName.textContent = 'Not Logged In';
       logoutBtn.style.display = 'none';
       adminTabsNav.style.display = 'none';
+      const cdUsernameEl = document.getElementById('cd-username');
+      if (cdUsernameEl) cdUsernameEl.value = '';
       showView('login');
     }
   }
@@ -3289,17 +3311,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
         if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
-        if (rec.lab_name && document.getElementById('cd-labName')) document.getElementById('cd-labName').value = rec.lab_name || '';
+        if (document.getElementById('cd-labName')) {
+          document.getElementById('cd-labName').value = 'Charmoo';
+          document.getElementById('cd-labName').disabled = true;
+        }
         if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
         if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
         if (document.getElementById('cd-username')) {
           if (rec.user_reg) {
             document.getElementById('cd-username').value = rec.user_reg;
-          } else if (state.currentUser && state.currentUser.Username) {
-            document.getElementById('cd-username').value = state.currentUser.Username;
+          } else if (state.currentUser && (state.currentUser.Username || state.currentUser.User_)) {
+            document.getElementById('cd-username').value = state.currentUser.Username || state.currentUser.User_;
           } else if (!document.getElementById('cd-username').value.trim()) {
             document.getElementById('cd-username').value = 'کارمەند';
           }
+          document.getElementById('cd-username').disabled = true;
         }
 
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
@@ -3827,7 +3853,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cache[key]) return cache[key];
       } catch (_) {}
       const parts = [r && r.lab_name, r && r.plet].filter(Boolean).map(s => String(s).trim());
-      return parts.length ? parts.join(' — ') : 'تاقیگەی ناوەندی';
+      return parts.length ? parts.join(' — ') : 'Charmoo';
     })();
 
     return `
@@ -5900,7 +5926,6 @@ document.addEventListener('DOMContentLoaded', () => {
       'cd-notes',
       'cd-recordId',
       'cd-expiryDate',
-      'cd-labName',
       'cd-km',
       'cd-qurs'
     ];
@@ -5908,6 +5933,18 @@ document.addEventListener('DOMContentLoaded', () => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
+
+    const cdLabEl = document.getElementById('cd-labName');
+    if (cdLabEl) {
+      cdLabEl.value = 'Charmoo';
+      cdLabEl.disabled = true;
+    }
+    const cdUserEl = document.getElementById('cd-username');
+    if (cdUserEl) {
+      const activeU = (state.currentUser && (state.currentUser.Username || state.currentUser.User_ || state.currentUser.username)) || '';
+      if (activeU) cdUserEl.value = activeU;
+      cdUserEl.disabled = true;
+    }
 
     const cdDate = document.getElementById('cd-date_');
     if (cdDate) cdDate.value = getLocalISODate();

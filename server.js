@@ -2400,7 +2400,7 @@ const server = http.createServer((req, res) => {
               plet: updatedRow.plet || cleanPlet,
               Date_: toValidDateOrNull(date_into || updatedRow.date_into) || getLocalISODate(),
               driver_name: updatedRow.driver_name || cleanDriverName,
-              lab_name: cleanLabName || updatedRow.lab_name || 'تاقیگەی ناوەندی',
+              lab_name: cleanLabName || updatedRow.lab_name || 'Charmoo',
               car_type: updatedRow.car_type || cleanCarType,
               Gear: updatedRow.gear || cleanGear,
               color: updatedRow.color || cleanColor,
