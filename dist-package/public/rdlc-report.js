@@ -1026,19 +1026,19 @@
     modal.style.display = 'flex';
 
     // Direct silent print immediately without opening Print Dialog
-    executeDirectPrint(payload);
+    return executeDirectPrint(payload);
   }
 
   global.openRdlcReportForm = openRdlcReportForm;
   global.closeRdlcReportModal = closeRdlcReportModal;
   global.printPassedInspectionCertificate = function (r) {
-    openRdlcReportForm(r, 'passed');
+    return openRdlcReportForm(r, 'passed');
   };
   global.printFailedInspectionCertificate = function (r) {
-    openRdlcReportForm(r, 'failed');
+    return openRdlcReportForm(r, 'failed');
   };
   global.printPassedWithNotesInspectionCertificate = function (r) {
-    openRdlcReportForm(r, 'passed-notes');
+    return openRdlcReportForm(r, 'passed-notes');
   };
   global.getPrintCertificateFunction = function (result) {
     const { variant } = resolveVariantAndCopies(result);

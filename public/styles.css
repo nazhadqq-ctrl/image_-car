@@ -959,6 +959,19 @@ svg, [data-lucide] {
 }
 
 /* ─── Mobile Optimization (max-width: 768px) ─── */
+#cd-action-buttons-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  gap: 0.6rem !important;
+  align-items: stretch !important;
+}
+
+#cd-action-buttons-row > button {
+  min-width: 0 !important;
+  white-space: nowrap !important;
+}
+
 @media (max-width: 768px) {
   html {
     font-size: 15px;

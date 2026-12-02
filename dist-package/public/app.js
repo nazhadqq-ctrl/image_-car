@@ -4426,40 +4426,51 @@ document.addEventListener('DOMContentLoaded', () => {
           syncNotes += `\n⚠️ ئاگاداری: ${data.azSync.error}`;
         }
 
-        alert(`✅ زانیارییەکان بە سەرکەوتوویی لە سیستەم تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!${syncNotes}`);
         state.lastCarRecord = payload;
         loadCarRecords();
 
-        // پێشنیاری چاپکردن لەسەر داتای پاشەکەوتکراو (لەگەڵ هێنانەوەی وێنە و کەموکوڕییەکان لە CAR_ و BB)
+        // پاش تۆمارکردن ڕاستەوخۆ بەبێ پرسیارکردن (confirm) فۆرمی RDLC چاپ بکە: دەرچووە = ٢ پەڕە / دەرنەچووە = ١ پەڕە
         const curResult = payload.result || "";
-        const shouldPrint = confirm(`✅ تۆمارکردن سەرکەوتوو بوو!\n\nئایا دەتەوێت ئێستا پسوولەی پشکنین بۆ (${carNo}) چاپ بکەیت؟`);
-        if (shouldPrint) {
-          let printRecord = { ...payload };
-          try {
-            const targetId = data.updatedId || id;
-            const recUrl = targetId
-              ? `${getApiBase()}/api/car-record?id=${encodeURIComponent(targetId)}`
-              : `${getApiBase()}/api/car-record?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(date_into)}&N_pshknin=${encodeURIComponent(N_pshknin)}`;
-            const recRes = await authFetch(recUrl);
-            if (recRes.ok) {
-              const fetchedRec = await recRes.json();
-              if (fetchedRec && (fetchedRec.id || fetchedRec.carNo)) {
-                printRecord = {
-                  ...fetchedRec,
-                  ...payload,
-                  pic: fetchedRec.pic || payload.pic || null,
-                  defects: Array.isArray(fetchedRec.defects) ? fetchedRec.defects : (payload.defects || [])
-                };
-                state.lastCarRecord = printRecord;
-              }
-            }
-          } catch (fetchPrintErr) {
-            console.warn('Could not fetch car photo/defects for post-save print:', fetchPrintErr);
-          }
+        const isFailedPrint = String(curResult).includes("دەرنەچوو");
+        const autoPrintPages = isFailedPrint ? "١ پەڕە (دەرنەچووە)" : "٢ پەڕە (دەرچووە)";
 
-          const printFn = getPrintCertificateFunction(curResult);
-          printFn(printRecord);
+        const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
+        if (assuranceBadge) {
+          assuranceBadge.style.display = 'flex';
+          assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
+          assuranceBadge.style.border = '1.5px solid #10b981';
+          assuranceBadge.style.color = '#34d399';
+          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${carNo}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${autoPrintPages}</span>`;
         }
+        if ((data.vaSync && data.vaSync.error) || (data.azSync && data.azSync.error)) {
+          console.warn('Sync notice:', syncNotes);
+        }
+
+        let printRecord = { ...payload };
+        try {
+          const targetId = data.updatedId || id;
+          const recUrl = targetId
+            ? `${getApiBase()}/api/car-record?id=${encodeURIComponent(targetId)}`
+            : `${getApiBase()}/api/car-record?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(date_into)}&N_pshknin=${encodeURIComponent(N_pshknin)}`;
+          const recRes = await authFetch(recUrl);
+          if (recRes.ok) {
+            const fetchedRec = await recRes.json();
+            if (fetchedRec && (fetchedRec.id || fetchedRec.carNo)) {
+              printRecord = {
+                ...fetchedRec,
+                ...payload,
+                pic: fetchedRec.pic || payload.pic || null,
+                defects: Array.isArray(fetchedRec.defects) ? fetchedRec.defects : (payload.defects || [])
+              };
+              state.lastCarRecord = printRecord;
+            }
+          }
+        } catch (fetchPrintErr) {
+          console.warn('Could not fetch car photo/defects for post-save print:', fetchPrintErr);
+        }
+
+        const printFn = getPrintCertificateFunction(curResult);
+        await printFn(printRecord);
 
         // هەمیشە دوای تۆمارکردن هەموو خانەکان بەتەواوی بەتاڵ بکەرەوە
         if (typeof window.clearCarDetailsAllFields === "function") {
@@ -4631,23 +4642,88 @@ document.addEventListener('DOMContentLoaded', () => {
   window.__RDLC_GET_API_BASE = getApiBase;
   window.__RDLC_GET_QUEUED_DEFECTS = () => state.queuedDefects;
   window.__RDLC_GET_CURRENT_USER = () => (state.currentUser && state.currentUser.Username) || '';
+
+  async function ensureRdlcReportModuleLoaded() {
+    if (typeof window.getPrintCertificateFunction === 'function') return true;
+
+    const apiBase = (typeof getApiBase === 'function' ? getApiBase() : '') || '';
+    const scriptUrls = Array.from(new Set([
+      `./rdlc-report.js?t=${Date.now()}`,
+      apiBase ? `${apiBase}/rdlc-report.js?t=${Date.now()}` : `/rdlc-report.js?t=${Date.now()}`
+    ]));
+
+    for (const url of scriptUrls) {
+      try {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = url;
+          s.onload = resolve;
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+        if (typeof window.getPrintCertificateFunction === 'function') return true;
+      } catch (_) {}
+    }
+
+    const fetchUrls = [
+      ...scriptUrls,
+      `https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/rdlc-report.js?t=${Date.now()}`
+    ];
+    for (const url of fetchUrls) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const code = await res.text();
+        if (code && code.includes('getPrintCertificateFunction')) {
+          (new Function(code))();
+          if (typeof window.getPrintCertificateFunction === 'function') return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
   function getPrintCertificateFunction(result) {
     if (typeof window.getPrintCertificateFunction === 'function') {
       return window.getPrintCertificateFunction(result);
     }
     return async function(record) {
       try {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = `${getApiBase()}/rdlc-report.js?t=${Date.now()}`;
-          s.onload = resolve;
-          s.onerror = () => reject(new Error('نەتوانرا مۆدیوڵی ڕاپۆرتی RDLC باربکرێت'));
-          document.head.appendChild(s);
-        });
-        if (typeof window.getPrintCertificateFunction === 'function') {
-          return window.getPrintCertificateFunction(result)(record);
+        const loaded = await ensureRdlcReportModuleLoaded();
+        if (loaded && typeof window.getPrintCertificateFunction === 'function') {
+          return await window.getPrintCertificateFunction(result)(record);
         }
-        throw new Error('مۆدیوڵی ڕاپۆرتی RDLC بەردەست نییە');
+        // Offline / fallback: open independent modal & send direct 2-page / 1-page print request
+        const resText = String((record && record.result) || result || '').trim();
+        const isFailed = resText.includes('دەرنەچوو');
+        const copies = isFailed ? 1 : 2;
+        const modal = document.getElementById('rdlc-report-modal');
+        const iframe = document.getElementById('rdlc-report-iframe');
+        const pill = document.getElementById('rdlc-print-status-pill');
+        const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const fallbackHtml = `<!DOCTYPE html><html dir="rtl" lang="ckb"><head><meta charset="utf-8"><style>@page{size:A4;margin:8mm;}body{font-family:Tahoma,Arial,sans-serif;direction:rtl;padding:18px;background:#fff;color:#111;}.box{border:2px solid #0f172a;padding:16px;border-radius:8px;}h2{margin:0 0 12px;text-align:center;}table{width:100%;border-collapse:collapse;}td,th{border:1px solid #334155;padding:7px 10px;font-size:13px;}</style></head><body><div class="box"><h2>بڕوانامەی پشکنینی ئۆتۆمبێل — چارمۆ</h2><table><tr><th>ژمارەی ئۆتۆمبێل</th><td>${esc(record.carNo)} (${esc(record.plet)})</td><th>بەش</th><td>${esc(record.bash)}</td></tr><tr><th>جۆر / مۆدێل</th><td>${esc(record.car_type)} / ${esc(record.Model)}</td><th>شاصی</th><td>${esc(record.chassis || record.qamara)}</td></tr><tr><th>ئەنجام</th><td><strong>${esc(resText || 'دەرچووە')}</strong></td><th>بەروار</th><td>${esc(record.date_into)}</td></tr><tr><th>تێبینی</th><td colspan="3">${esc(record.Nnote || '-')}</td></tr></table></div></body></html>`;
+        if (modal && iframe) {
+          iframe.srcdoc = fallbackHtml;
+          modal.style.display = 'flex';
+          const closeBtn = document.getElementById('rdlc-btn-close-modal');
+          if (closeBtn && !closeBtn.__fbBound) {
+            closeBtn.__fbBound = true;
+            closeBtn.addEventListener('click', () => { modal.style.display = 'none'; iframe.srcdoc = ''; });
+          }
+          if (pill) pill.textContent = `⏳ خەریکی چاپی ڕاستەوخۆ (${copies === 2 ? '٢ پەڕە' : '١ پەڕە'})...`;
+        }
+        const apiBase = (typeof getApiBase === 'function' ? getApiBase() : '') || '';
+        const prRes = await fetch(`${apiBase}/api/print-direct`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ html: fallbackHtml, copies, result: resText, variant: isFailed ? 'failed' : 'passed', carNo: record.carNo || '', autoNo: record.id || '' })
+        });
+        const prData = await prRes.json().catch(() => ({}));
+        if (pill) {
+          pill.textContent = (prRes.ok && prData.success)
+            ? `✅ ${copies === 2 ? '٢ پەڕە' : '١ پەڕە'} ڕاستەوخۆ چاپ کرا`
+            : `⚠️ چاپی دستی بەکاربهێنە (${prData.error || 'Server'})`;
+        }
       } catch (e) {
         alert('❌ هەڵە لە بارکردنی فۆرمی چاپ: ' + (e.message || e));
       }
@@ -4818,10 +4894,10 @@ document.addEventListener('DOMContentLoaded', () => {
       record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
       record.time_reg = record.time_reg || record.time_into || new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
 
-            // Branch printing based on inspection result (3 RDLC templates):
+      // Branch printing based on inspection result (3 RDLC templates):
       const finalResult = String(record.result || '').trim();
       const printCertificateFn = getPrintCertificateFunction(finalResult);
-      printCertificateFn(record);
+      await printCertificateFn(record);
 
       // ١. لەکاتی پرنت کردن کە کارەکە تەواو بوو هەموو خانەکان بەتاڵ بکەرەوە
       if (typeof window.clearCarDetailsAllFields === 'function') {

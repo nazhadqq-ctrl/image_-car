@@ -3865,9 +3865,42 @@ try {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
+  function fetchMissingPublicAsset(relAssetPath, targetFilePath, callback) {
+    const cleanRel = String(relAssetPath || '').replace(/^\/+/, '');
+    const rawUrl = `https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/${cleanRel}`;
+    https.get(rawUrl, { timeout: 12000 }, (ghRes) => {
+      if (ghRes.statusCode !== 200) {
+        ghRes.resume();
+        return callback(new Error(`HTTP ${ghRes.statusCode}`));
+      }
+      const chunks = [];
+      ghRes.on('data', (c) => chunks.push(c));
+      ghRes.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        try {
+          fs.mkdirSync(path.dirname(targetFilePath), { recursive: true });
+          fs.writeFileSync(targetFilePath, buf);
+        } catch (_) {}
+        callback(null, buf);
+      });
+    }).on('error', callback);
+  }
+
   fs.readFile(filePath, (err, content) => {
     if (err) {
       if (err.code === 'ENOENT') {
+        const lowerSafe = String(safePath || '').replace(/\\/g, '/').toLowerCase();
+        if (lowerSafe === 'rdlc-report.js' || lowerSafe === 'certificate-assets.js') {
+          return fetchMissingPublicAsset(lowerSafe, filePath, (dlErr, dlContent) => {
+            if (!dlErr && dlContent && dlContent.length > 100) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+              res.writeHead(200, { 'Content-Type': contentType });
+              return res.end(dlContent);
+            }
+            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            res.end('404 Not Found');
+          });
+        }
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         res.end('404 Not Found');
       } else {
@@ -3890,4 +3923,24 @@ try {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🔒 [SECURE SHIELD ACTIVE] 3-Page App running at http://localhost:${PORT}`);
+  // Self-heal missing standalone RDLC report script on disk if older updater missed it
+  try {
+    const rdlcDiskPath = path.join(PUBLIC_DIR, 'rdlc-report.js');
+    if (!fs.existsSync(rdlcDiskPath)) {
+      https.get('https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/rdlc-report.js', { timeout: 12000 }, (ghRes) => {
+        if (ghRes.statusCode === 200) {
+          const chunks = [];
+          ghRes.on('data', (c) => chunks.push(c));
+          ghRes.on('end', () => {
+            try {
+              const buf = Buffer.concat(chunks);
+              if (buf.length > 500) fs.writeFileSync(rdlcDiskPath, buf);
+            } catch (_) {}
+          });
+        } else {
+          ghRes.resume();
+        }
+      }).on('error', () => {});
+    }
+  } catch (_) {}
 });
