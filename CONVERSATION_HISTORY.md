@@ -2,7 +2,18 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.47 (Build 1330)
+- **دوایین وەشان:** v1.8.48 (Build 1335)
+
+---
+
+## پوختەی وەشانی v1.8.48 (Build 1335):
+- **هاوتەریبکردنی پەنەڵی زانیاری ئۆتۆمبێل، پشکنین و چاککردنی فەنکشنەکانی ناردنی داتا، و کەمکردنەوەی قەبارەی وێنە بە پاراستنی کوالێتی لە [styles.css](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/styles.css) و [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js):**
+  1. **هاوتەریبکردنی پەنەڵی ڕاست لەگەڵ بۆکسی وێنە و فۆنتی گەورەتر:** بەکارهێنانی `align-items: stretch` و `justify-content: space-evenly` لە `.scanner-row1-card` لەگەڵ گەورەکردنی فۆنتی ناونیشانەکان (`0.94rem`) و خانەکان (`48px` بەرزی و `1.04rem` / `1.18rem` فۆنت) تا هەردوو ستوونەکە ڕێک هاوتەریب بن.
+  2. **چاککردنی فەنکشنەکانی ناردن و دۆزینەوەی وێنە (`handleScannerSave` و `checkScannerCarImageStatus` و `resetScannerForm`):**
+     - ناردنی `N_pshknin` و `date_into` بۆ `/api/find-car` تا گەڕان و نوێکردنەوەی تۆماری پێشوو بە دروستی کار بکات (و بەستنەوەی ڕووداوی `change` بۆ `#car-N_pshknin`).
+     - چاککردنی ID ی بۆکسی پێشاندانی وێنە لە `checkScannerCarImageStatus` و `handleScannerSave` بۆ `#image-preview` و `#capture-preview-wrap` (لە بری `#captured-image` و `#camera-preview` ی نەبوو).
+     - پاراستنی تەواوی دژ بە تۆماری بلۆککراوی AZ لەسەر `#btn-save-scanner` و پاککردنەوەی تەواوی پێشبینین لە `resetScannerForm()`.
+  3. **بچووککردنەوەی وێنە بەبێ تێکدانی کوالێتی (`captureFrameWithGPS`):** گۆڕینی قەبارە بۆ `896×504` (16:9 ستاندارد، دابەشکراو بەسەر ١٦ بۆ JPEG) و پەستاندنی زیرەکی گونجاو بۆ ئامانجی `<= 38 KB` (`~25–38 KB`) تا کەمترین جێگا لە داتابەیس بگرێت و کوالێتی وێنە و نووسینی GPS بە ڕوونی بمێنێتەوە.
 
 ---
 

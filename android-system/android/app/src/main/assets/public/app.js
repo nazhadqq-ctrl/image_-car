@@ -2676,9 +2676,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawH = cameraVideo.videoHeight;
     if (!rawW || !rawH) { alert('الکامیرا غیر جاهزة بعد'); return; }
 
-    // COMPACT LANDSCAPE HD DIMENSIONS (1024 x 576 — 16:9 Standard Automotive Inspection Format, ~45-60 KB)
-    const TARGET_WIDTH = 1024;
-    const TARGET_HEIGHT = 576;
+    // COMPACT LANDSCAPE HD DIMENSIONS (896 x 504 — 16:9 Standard Automotive Inspection Format, ~25-38 KB)
+    const TARGET_WIDTH = 896;
+    const TARGET_HEIGHT = 504;
 
     gpsCanvas.width  = TARGET_WIDTH;
     gpsCanvas.height = TARGET_HEIGHT;
@@ -2695,7 +2695,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.drawImage(cameraVideo, -TARGET_HEIGHT / 2, -TARGET_WIDTH / 2, TARGET_HEIGHT, TARGET_WIDTH);
       ctx.restore();
     } else {
-      // Normal horizontal orientation -> draw scaled to 1280x720
+      // Normal horizontal orientation -> draw scaled to 896x504
       ctx.drawImage(cameraVideo, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
     }
 
@@ -2782,11 +2782,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // 3. Smart Adaptive Compression (Target ~45-65 KB to cut 108 GB storage load while keeping large watermark crisp)
-    let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.68);
+    // 3. Smart Adaptive Compression (Target ~25-38 KB to minimize DB storage while keeping image & GPS watermark crisp)
+    let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.66);
     let approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
-    for (const q of [0.58, 0.50]) {
-      if (approxKb <= 70) break;
+    for (const q of [0.58, 0.50, 0.44, 0.38]) {
+      if (approxKb <= 38) break;
       stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', q);
       approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
     }
@@ -2800,9 +2800,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sizeBadge = document.getElementById('image-size-badge');
     if (sizeBadge) {
-      sizeBadge.textContent = `📐 1024×576 (أفقی ستاندارد) | 💾 حجم الحفظ: ~${approxKb} KB`;
+      sizeBadge.textContent = `📐 ${TARGET_WIDTH}×${TARGET_HEIGHT} (16:9 ستاندارد) | 💾 قەبارەی پاشەکەوت: ~${approxKb} KB`;
     }
 
+    delete imgPreview.dataset.fromDb;
     imgPreview.src = stampedDataUrl;
     previewWrap.style.display = 'block';
 
@@ -3503,11 +3504,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // Reset photo & camera preview
     state.uploadedImageBase64 = null;
     const previewWrap = document.getElementById('capture-preview-wrap');
+    const previewImg = document.getElementById('image-preview');
     const openCameraBtn = document.getElementById('open-camera-btn');
     const cameraLiveWrap = document.getElementById('camera-live-wrap');
+    const statusBadge = document.getElementById('car-search-status-badge');
+    if (previewImg) {
+      previewImg.removeAttribute('src');
+      delete previewImg.dataset.fromDb;
+    }
     if (previewWrap) previewWrap.style.display = 'none';
     if (cameraLiveWrap) cameraLiveWrap.style.display = 'none';
     if (openCameraBtn) openCameraBtn.style.display = 'flex';
+    if (statusBadge) statusBadge.style.display = 'none';
 
     if (typeof stopCameraStream === 'function') {
       try { stopCameraStream(); } catch(e) {}
@@ -3559,13 +3567,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!whOk) return;
     }
 
+    if (window.__isCarBlockedByAZ) {
+      alert('⛔ تۆمارکردن قەدەغەیە! ئەم ئۆتۆمبێلە لە تاقیگەیەکی تر پشکنینی بۆ کراوە و ڕاگیراوە.');
+      return;
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // پشکنینی وێنە: پێویست بە داواکردنی وێنە ناکات ئەگەر پێشتر لە خشتەی CAR_ تۆمار کرابێت!
     // گەڕان بکە بزانە وێنە تۆمار کراوە لە تەیبڵەکە، پاشان گەر تۆمار کرابوو فەرمانی Update بدە (تێپەڕاندن)
     // ══════════════════════════════════════════════════════════════════
     let existingRec = null;
     try {
-      const checkRes = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`);
+      const checkRes = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(carNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(N_pshknin)}&date_into=${encodeURIComponent(date_into)}`);
       if (checkRes.ok) {
         const checkData = await checkRes.json();
         if (checkData.success && checkData.record) {
@@ -3576,7 +3589,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ئەگەر وێنەی نوێ نەگیرابوو:
     if (!pic) {
-      const previewImg = document.getElementById('captured-image');
+      const previewImg = document.getElementById('image-preview');
       if (previewImg && previewImg.src && (previewImg.src.startsWith('data:') || previewImg.src.startsWith('http'))) {
         pic = previewImg.src;
       }
@@ -3675,6 +3688,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const bash = document.getElementById('car-bash') ? document.getElementById('car-bash').value.trim() : '';
     const plet = document.getElementById('car-plet') ? document.getElementById('car-plet').value.trim() : '';
+    const nPshknin = document.getElementById('car-N_pshknin') ? document.getElementById('car-N_pshknin').value.trim() : '';
+    const dateInto = document.getElementById('car-date_into') ? document.getElementById('car-date_into').value.trim() : getLocalISODate();
     // ══════════════════════════════════════════════════════════════════════════════
     // 🚨 ١. پشکنینی تەیبڵی AZ (تەنها کاتێک ژمارەی ئۆتۆمبێل + بەش + پارێزگا بوونیان هەیە):
     // ناکرێت بەس بە ژمارەی ئۆتۆمبێل قفڵ بێت چونکە ژمارەی تەنها بەس نیە (پارێزگای تر هەیە وەک هەولێر، دهۆک... یاخود بەش وەک کرێ، بار، بیناسازی...)
@@ -3692,13 +3707,15 @@ document.addEventListener('DOMContentLoaded', () => {
             // گەر لە AZ نەبوو یان پارێزگاکەی جیاواز بوو، ڕێگرییەکە لادەبات
             if (window.__isCarBlockedByAZ) {
               window.__isCarBlockedByAZ = false;
-              const btnSave = document.getElementById('btn-save-car-details');
-              if (btnSave) {
-                btnSave.disabled = false;
-                btnSave.style.opacity = '1';
-                btnSave.style.cursor = 'pointer';
-                btnSave.title = '';
-              }
+              ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
+                const btnSave = document.getElementById(btnId);
+                if (btnSave) {
+                  btnSave.disabled = false;
+                  btnSave.style.opacity = '1';
+                  btnSave.style.cursor = 'pointer';
+                  btnSave.title = '';
+                }
+              });
               const existingModal = document.getElementById('az-red-screen-modal');
               if (existingModal) existingModal.remove();
             }
@@ -3709,7 +3726,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     try {
-      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}`);
+      const previewImg = document.getElementById('image-preview');
+      const camPreview = document.getElementById('capture-preview-wrap');
+      const sizeBadge = document.getElementById('image-size-badge');
+      const gpsOvl = document.getElementById('gps-overlay-label');
+
+      if (!bash || !plet || !nPshknin) {
+        if (badge) badge.style.display = 'none';
+        return;
+      }
+
+      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}&date_into=${encodeURIComponent(dateInto)}`);
       const data = await res.json();
       if (data.success && data.record) {
         const rec = data.record;
@@ -3727,18 +3754,21 @@ document.addEventListener('DOMContentLoaded', () => {
           `;
         }
         // ئەگەر وێنەی هەبوو، لە بۆکسی وێنەکەدا نیشانی بدە
-        if (rec.pic && !state.uploadedImageBase64) {
-          const previewImg = document.getElementById('captured-image');
-          if (previewImg) {
-            previewImg.src = rec.pic;
-            previewImg.style.display = 'block';
-          }
-          const camPreview = document.getElementById('camera-preview');
-          if (camPreview) camPreview.style.display = 'block';
+        if (rec.pic && !state.uploadedImageBase64 && previewImg && camPreview) {
+          previewImg.src = rec.pic;
+          previewImg.dataset.fromDb = '1';
+          camPreview.style.display = 'block';
+          if (sizeBadge) sizeBadge.textContent = `📷 وێنەی تۆمارکراوی پێشوو (#${rec.id})`;
+          if (gpsOvl) gpsOvl.style.display = 'none';
         }
       } else {
         if (badge) {
           badge.style.display = 'none';
+        }
+        if (!state.uploadedImageBase64 && previewImg && previewImg.dataset.fromDb === '1') {
+          previewImg.removeAttribute('src');
+          delete previewImg.dataset.fromDb;
+          if (camPreview) camPreview.style.display = 'none';
         }
       }
     } catch (_) {}
@@ -3778,6 +3808,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
     }, 450));
   }
+  const scannerNPshkninInput = document.getElementById('car-N_pshknin');
+  if (scannerNPshkninInput) {
+    scannerNPshkninInput.addEventListener('change', () => {
+      if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
+    });
+  }
 
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -3790,13 +3826,15 @@ document.addEventListener('DOMContentLoaded', () => {
     window.__isCarBlockedByAZ = true;
 
     // پەکخستنی تەواوەتی دوگمەکانی تۆمارکردن بۆ ڕێگری ڕەها
-    const btnSave = document.getElementById('btn-save-car-details');
-    if (btnSave) {
-      btnSave.disabled = true;
-      btnSave.style.opacity = '0.4';
-      btnSave.style.cursor = 'not-allowed';
-      btnSave.title = 'تۆمارکردن قەدەغەیە! ئەم ئۆتۆمبێلە لە تاقیگەیەکی تر تۆمارکراوە';
-    }
+    ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
+      const btnSave = document.getElementById(btnId);
+      if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.style.opacity = '0.4';
+        btnSave.style.cursor = 'not-allowed';
+        btnSave.title = 'تۆمارکردن قەدەغەیە! ئەم ئۆتۆمبێلە لە تاقیگەیەکی تر تۆمارکراوە';
+      }
+    });
 
     // لابردنی مۆداڵی پێشوو ئەگەر هەبێت
     const existingModal = document.getElementById('az-red-screen-modal');
