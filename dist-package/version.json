@@ -1,7 +1,7 @@
 {
-  "version": "1.8.42",
-  "build": 1305,
+  "version": "1.8.43",
+  "build": 1310,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.42: هێنانەوەی لیستی پارێزگاکان لە خشتەی parz بە ڕیزبەندی (ORDER BY id DESC) و سەگێست لە هەموو فۆرمەکاندا لەگەڵ پشتگیری تەواوی کیبۆردی کوردی سۆرانی (C4Kurd)",
-  "lastSha": "v1.8.42-parz-provinces-suggest-and-c4kurd-support"
+  "description": "وەشانی نوێ v1.8.43: مۆدیوڵ و فۆرمی سەربەخۆی ڕاپۆرتی RDLC (بێ پەنجەرەی براوسەر)، چاپی ڕاستەوخۆ بێ Print Dialog، چاپکردنی ٢ پەڕە بۆ دەرچووە و ١ پەڕە بۆ دەرنەچووە",
+  "lastSha": "v1.8.43-standalone-rdlc-form-and-direct-silent-print"
 }

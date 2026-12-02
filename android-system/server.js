@@ -25,6 +25,8 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 const crypto = require('crypto');
+const os = require('os');
+const { execFile } = require('child_process');
 const bcrypt = require('bcryptjs');
 
 // Prevent crash if stdout/stderr is detached or closed in GUI/background mode
@@ -3565,6 +3567,206 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify(filtered.slice(0, 100)));
     }
+    return;
+  }
+
+  // --- API 10d: DIRECT SILENT A4 PRINTING WITHOUT PRINT DIALOG ---
+  if (pathname === '/api/print-direct' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      if (err || !body || typeof body.html !== 'string' || !body.html.trim()) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'ناوەڕۆکی ڕاپۆرت بۆ چاپ بوونی نییە' }));
+      }
+
+      if (process.platform !== 'win32') {
+        res.writeHead(501, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'چاپی ڕاستەوخۆ تەنها لەسەر سیستەمی ویندۆز بەردەستە' }));
+      }
+
+      const isFailed = String(body.result || '').includes('دەرنەچووە');
+      const copies = (body.copies === 1 || body.copies === 2) ? body.copies : (isFailed ? 1 : 2);
+      const carNo = String(body.carNo || 'CarReport').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || 'CarReport';
+
+      const browserCandidates = [
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe')
+      ];
+      const browserExe = browserCandidates.find(p => fs.existsSync(p));
+      if (!browserExe) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'وەگەڕخەری پەڕە (Edge/Chrome) نەدۆزرایەوە بۆ ئامادەکردنی چاپ' }));
+      }
+
+      const stamp = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const tmpDir = os.tmpdir();
+      const tmpHtml = path.join(tmpDir, `rdlc_print_${stamp}.html`);
+      const tmpPng = path.join(tmpDir, `rdlc_print_${stamp}.png`);
+      const tmpPs1 = path.join(tmpDir, `rdlc_print_${stamp}.ps1`);
+
+      const cleanupFiles = () => {
+        [tmpHtml, tmpPng, tmpPs1].forEach(f => {
+          try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+        });
+      };
+
+      try {
+        // Inline Barcode 39 font as base64 if present so headless render has zero external deps
+        let fontCss = '';
+        try {
+          const fontPath = path.join(PUBLIC_DIR, 'fonts', 'LibreBarcode39Text-Regular.ttf');
+          if (fs.existsSync(fontPath)) {
+            const b64 = fs.readFileSync(fontPath).toString('base64');
+            fontCss = `@font-face { font-family: 'Barcode 39'; src: url('data:font/ttf;base64,${b64}') format('truetype'); font-weight: 400; font-style: normal; }`;
+          }
+        } catch (_) {}
+
+        const headlessOverrideStyle = `
+          <base href="http://127.0.0.1:${PORT}/">
+          <style>
+            ${fontCss}
+            html, body {
+              width: 210mm !important;
+              height: 297mm !important;
+              margin: 0 !important;
+              padding: 4mm 8mm 18mm 8mm !important;
+              background: #ffffff !important;
+              overflow: hidden !important;
+              box-sizing: border-box !important;
+            }
+            .no-print-toolbar, .print-copy-2 { display: none !important; }
+            .cert-container {
+              width: 194mm !important;
+              max-width: 194mm !important;
+              height: 268mm !important;
+              max-height: 268mm !important;
+              margin: 0 auto !important;
+              padding: 0 !important;
+              box-shadow: none !important;
+              border-radius: 0 !important;
+            }
+          </style>
+        `;
+
+        let finalHtml = body.html;
+        if (/<\/head>/i.test(finalHtml)) {
+          finalHtml = finalHtml.replace(/<\/head>/i, `${headlessOverrideStyle}</head>`);
+        } else {
+          finalHtml = headlessOverrideStyle + finalHtml;
+        }
+        fs.writeFileSync(tmpHtml, finalHtml, 'utf8');
+
+        const fileUrl = 'file:///' + tmpHtml.replace(/\\/g, '/');
+        await new Promise((resolve, reject) => {
+          execFile(browserExe, [
+            '--headless=new',
+            '--disable-gpu',
+            '--no-sandbox',
+            '--hide-scrollbars',
+            '--disable-background-networking',
+            '--window-size=794,1123',
+            '--force-device-scale-factor=2',
+            `--screenshot=${tmpPng}`,
+            fileUrl
+          ], { timeout: 25000, windowsHide: true }, (execErr) => {
+            if (execErr) return reject(execErr);
+            if (!fs.existsSync(tmpPng)) return reject(new Error('وێنەی A4 دروست نەبوو'));
+            resolve();
+          });
+        });
+
+        // Silent .NET PrintDocument using StandardPrintController (no dialog)
+        const psScript = `
+param(
+  [string]$ImagePath,
+  [int]$Copies = 1,
+  [string]$DocName = "RDLC_Report"
+)
+Add-Type -AssemblyName System.Drawing
+$printers = [System.Drawing.Printing.PrinterSettings]::InstalledPrinters
+if ($printers.Count -eq 0) {
+  Write-Error "NO_PRINTER_INSTALLED"
+  exit 2
+}
+$pd = New-Object System.Drawing.Printing.PrintDocument
+if (-not $pd.PrinterSettings.IsValid) {
+  Write-Error "INVALID_DEFAULT_PRINTER"
+  exit 3
+}
+$pd.DocumentName = $DocName
+$pd.PrintController = New-Object System.Drawing.Printing.StandardPrintController
+$pd.DefaultPageSettings.Landscape = $false
+$pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
+foreach ($ps in $pd.PrinterSettings.PaperSizes) {
+  if ($ps.Kind -eq [System.Drawing.Printing.PaperKind]::A4) {
+    $pd.DefaultPageSettings.PaperSize = $ps
+    break
+  }
+}
+$img = [System.Drawing.Image]::FromFile($ImagePath)
+$script:currentPage = 0
+$pd.add_PrintPage({
+  param($sender, $e)
+  $script:currentPage++
+  $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+  $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+  $bounds = $e.PageBounds
+  $ratio = [Math]::Min($bounds.Width / [double]$img.Width, $bounds.Height / [double]$img.Height)
+  $drawW = [int]([double]$img.Width * $ratio)
+  $drawH = [int]([double]$img.Height * $ratio)
+  $drawX = [int](($bounds.Width - $drawW) / 2)
+  $drawY = [int](($bounds.Height - $drawH) / 2)
+  $e.Graphics.DrawImage($img, $drawX, $drawY, $drawW, $drawH)
+  $e.HasMorePages = ($script:currentPage -lt $Copies)
+})
+try {
+  $pd.Print()
+  Write-Output ("PRINTED_OK|" + $pd.PrinterSettings.PrinterName + "|" + $Copies)
+} finally {
+  $img.Dispose()
+  $pd.Dispose()
+}
+`;
+        fs.writeFileSync(tmpPs1, '\ufeff' + psScript, 'utf8');
+
+        const psOut = await new Promise((resolve, reject) => {
+          execFile('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy', 'Bypass',
+            '-File', tmpPs1,
+            tmpPng,
+            String(copies),
+            `RDLC_${carNo}`
+          ], { timeout: 30000, windowsHide: true }, (psErr, stdout, stderr) => {
+            if (psErr) {
+              return reject(new Error(stderr || psErr.message || 'Printer execution failed'));
+            }
+            resolve(String(stdout || '').trim());
+          });
+        });
+
+        const parts = psOut.split('|');
+        const printerName = parts[1] || 'Default Printer';
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          copies,
+          printerName
+        }));
+      } catch (printErr) {
+        console.error('/api/print-direct error:', printErr);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: false,
+          error: printErr.message || 'هەڵە لە کاتی چاپی ڕاستەوخۆ'
+        }));
+      } finally {
+        cleanupFiles();
+      }
+    });
     return;
   }
 

@@ -2,7 +2,15 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.42 (Build 1305)
+- **دوایین وەشان:** v1.8.43 (Build 1310)
+
+---
+
+## پوختەی وەشانی v1.8.43 (Build 1310):
+- **فۆرمی سەربەخۆی RDLC و چاپی ڕاستەوخۆ بێ Print Dialog لە [rdlc-report.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/rdlc-report.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js) و [auto-updater.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/auto-updater.js):**
+  1. **مۆدیوڵ و فۆرمی سەربەخۆی RDLC:** لابردنی تەواوی `window.open` و جیاکردنەوەی هەموو تێمپلەیتەکانی RDLC بۆ [rdlc-report.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/rdlc-report.js) و کردنەوەیان لە فۆرمی تایبەتی `#rdlc-report-modal` بە `<iframe>` ی جیاکراوە.
+  2. **چاپی ڕاستەوخۆ بێ دایالۆگ (`POST /api/print-direct`):** ئامادەکردنی پەڕەی A4 و ناردنی ڕاستەوخۆ بۆ پرنتەری سەرەکی ویندۆز بە `StandardPrintController` بێ هیچ پەنجەرە و دایالۆگێکی چاپ.
+  3. **ڕاکێشانی ٢ پەڕە بۆ دەرچووە و ١ پەڕە بۆ دەرنەچووە:** دیاریکردنی خۆکاری ژمارەی پەڕەکان بەپێی ئەنجامی پشکنین.
 
 ---
 
