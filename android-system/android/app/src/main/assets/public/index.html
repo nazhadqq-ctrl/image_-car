@@ -205,30 +205,17 @@
               oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
           </div>
 
-          <div class="form-group" style="flex: 1 1 240px; max-width: 280px; min-width: 210px; margin-bottom: 0;">
+          <div class="form-group" style="flex: 1 1 240px; max-width: 280px; min-width: 210px; margin-bottom: 0; position: relative;">
             <label style="font-size: 0.82rem; white-space: nowrap;">ناوی پارێزگا یان شوێن</label>
-            <select id="search-car-plet" dir="rtl" style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.92rem; font-weight: 500;">
-              <option value="">-- هەموو پارێزگاکان --</option>
-              <option value="سلێمانى">سلێمانى</option>
-              <option value="هەولێر">هەولێر</option>
-              <option value="دهۆك">دهۆك</option>
-              <option value="کەرکووک">کەرکووک</option>
-              <option value="هەڵەبجە">هەڵەبجە</option>
-              <option value="بەغداد">بەغداد</option>
-              <option value="نەینەوا">نەینەوا</option>
-              <option value="سەلاحەدین">سەلاحەدین</option>
-              <option value="دیالە">دیالە</option>
-              <option value="ئەنبار">ئەنبار</option>
-              <option value="بابل">بابل</option>
-              <option value="کەربەلا">کەربەلا</option>
-              <option value="نەجەف">نەجەف</option>
-              <option value="قادسیە">قادسیە</option>
-              <option value="موسەنا">موسەنا</option>
-              <option value="واسیت">واسیت</option>
-              <option value="میسان">میسان</option>
-              <option value="زیقار">زیقار</option>
-              <option value="بەسرە">بەسرە</option>
-            </select>
+            <div class="custom-combobox-wrap" id="search-plet-combobox-wrap">
+              <input type="text" id="search-car-plet" maxlength="40" dir="rtl"
+                placeholder="🔍 هەڵبژێرە یان بنووسە..."
+                autocomplete="off"
+                class="kurdish-input"
+                style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; font-size: 0.92rem; font-weight: 500;">
+              <button type="button" class="combobox-arrow-btn" id="search-plet-arrow-btn" tabindex="-1" title="کردنەوەی لیست" style="height: 40px;">▼</button>
+              <div id="search-plet-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+            </div>
           </div>
 
           <div class="form-group" style="flex: 0 1 190px; max-width: 210px; min-width: 165px; margin-bottom: 0;">
@@ -436,7 +423,7 @@
               <div class="form-group scanner-field-plet" style="position: relative;">
                 <label for="car-plet">پارێزگا یان شوێن</label>
                 <div class="custom-combobox-wrap" id="plet-combobox-wrap">
-                  <input type="text" id="car-plet" maxlength="20" dir="rtl" required
+                  <input type="text" id="car-plet" maxlength="50" dir="rtl" required
                     value="سلێمانى"
                     placeholder="🔍 هەڵبژێرە..."
                     autocomplete="off"

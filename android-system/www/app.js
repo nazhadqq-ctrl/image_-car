@@ -66,6 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
            e.target.id === 'cd-carNo' ||
            e.target.id === 'car-plet' ||
            e.target.id === 'cd-plet' ||
+           e.target.id === 'df-CCC' ||
+           e.target.id === 'search-car-plet' ||
            e.target.id === 'car-bash' ||
            e.target.id === 'cd-bash' ||
            e.target.id === 'car-N_pshknin' ||
@@ -1282,8 +1284,19 @@ document.addEventListener('DOMContentLoaded', () => {
         el.dataset.autofillGuard = '1';
         el.readOnly = true;
 
+        const unlockReadOnly = () => {
+          if (el.dataset.autofillGuard === '1' && el.readOnly) {
+            el.readOnly = false;
+          }
+        };
+
+        el.addEventListener('pointerdown', unlockReadOnly, true);
+        el.addEventListener('compositionstart', unlockReadOnly, true);
+        el.addEventListener('beforeinput', unlockReadOnly, true);
+
         el.addEventListener('focus', () => {
           if (el.dataset.autofillGuard !== '1') return;
+          const isComboboxInput = !!(el.closest && el.closest('.custom-combobox-wrap'));
           setTimeout(() => {
             el.readOnly = false;
             try {
@@ -1294,14 +1307,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
               }
             } catch (_) {}
-          }, 25);
+          }, isComboboxInput ? 0 : 25);
         });
 
-        el.addEventListener('keydown', () => {
-          if (el.dataset.autofillGuard === '1' && el.readOnly) {
-            el.readOnly = false;
-          }
-        }, true);
+        el.addEventListener('keydown', unlockReadOnly, true);
 
         el.addEventListener('blur', () => {
           if (el.dataset.autofillGuard === '1') {
@@ -1320,6 +1329,7 @@ document.addEventListener('DOMContentLoaded', () => {
       el.__hasEnterNav = true;
 
       el.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
         const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
         if (!isEnter) return;
 
@@ -1371,6 +1381,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
     document.addEventListener('keydown', function(e) {
+      if (e.isComposing || e.keyCode === 229) return;
       const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
       if (!isEnter) return;
 
@@ -1473,6 +1484,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }, true);
 
+    if (typeof loadParzSuggestions === 'function') {
+      loadParzSuggestions();
+    }
     disableAllBrowserAutofill();
     bindEnterNavigationToAllInputs();
 
@@ -1764,6 +1778,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await res.json();
         if (result.success && result.connected) {
           alert(`Successfully switched to: ${selected.server} (${selected.database})`);
+          if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
         } else {
           alert(result.error ? result.error : `Saved profile, but connection warning: ${result.lastSqlError || 'Check IP/Credentials'}`);
         }
@@ -1875,6 +1890,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data.success) {
         alert(data.message || '✅ ڕێکخستنەکان بە سەرکەوتوویی پاشەکەوتکران');
         await fetchServerStatus();
+        if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
       } else {
         alert('✅ ڕێکخستنەکان پاشەکەوتکران: ' + (data.message || 'پاشەکەوتکراوە'));
       }
@@ -2094,13 +2110,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return String(str)
       .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
       .replace(/ـ/g, '')
-      .replace(/[ەھه]/g, 'ه')
-      .replace(/[ییيىێ]/g, 'ی')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/[ەھهةہۀ]/g, 'ه')
+      .replace(/ه+/g, 'ه')
+      .replace(/[ییيىێئ]/g, 'ی')
       .replace(/[ۆوؤ]/g, 'و')
+      .replace(/و+/g, 'و')
       .replace(/[کك]/g, 'ک')
       .replace(/[ڵل]/g, 'ل')
       .replace(/[ڕر]/g, 'ر')
-      .replace(/ناوخؤ/g, 'ناوخۆ')
+      .replace(/ناوخؤ/g, 'ناوخو')
+      .replace(/\s+/g, ' ')
       .toLowerCase()
       .trim();
   }
@@ -2451,10 +2472,11 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    ['search-car-no', 'search-car-plet', 'search-car-bash'].forEach(id => {
+    ['search-car-no', 'search-car-bash'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('keydown', (e) => {
+          if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') {
             e.preventDefault();
             performDatabaseSearch(false);
@@ -2996,7 +3018,67 @@ document.addEventListener('DOMContentLoaded', () => {
   const pletMenu = document.getElementById('plet-dropdown-menu');
   const pletArrowBtn = document.getElementById('plet-arrow-btn');
 
+  // Fallback ordered strictly by dbo.parz (ORDER BY id DESC)
   const pletList = [
+    "سلێمانى",
+    "هه‌ولێر",
+    "دهۆک",
+    "هاتووچۆ",
+    "كاتی هەولێر",
+    "هەڵەبجە",
+    "كاتی سلێمانى",
+    "كاتی دهۆک",
+    "كرکوک",
+    "کشتوکاڵ",
+    "كشتوکاڵ و سەرچاوەکانى ئاو",
+    "گواستنەوە و گەیاندن",
+    "مثنى",
+    "میسان",
+    "ناوخۆ",
+    "نینوى",
+    "ديالى",
+    "دیالى فحص مؤقت",
+    "ژمارەى بیانی",
+    "ڕۆشنبیری",
+    "ڕێکخراوەکان",
+    "ڕەگەزنامە",
+    "زیقار",
+    "واست",
+    "وەزارەتی پێشمەرگە",
+    "ئاوەدان کردنەوە",
+    "ئەوروپی",
+    "كار",
+    "كاروباری كۆمه‌ڵایه‌تی",
+    "وه‌زاره‌تی سامانه‌ سروشتیه‌كان",
+    "وه‌زاره‌تی ئه‌وقاف و كاروباری ئایینی",
+    "ژووری بازرگانی و پیشه‌سازی",
+    "ده‌سته‌ی وه‌به‌رهینان",
+    "وه‌به‌رهێنان",
+    "پۆلیسی ئاماده‌",
+    "ئولیمپیای كوردستان",
+    "پلان دانان",
+    "شاره‌وانی",
+    "شارەوانى و گەشت و گوزار",
+    "صلاح الدین",
+    "فحص مؤقت  مثنى",
+    "فحص موقت البصرة",
+    "فحص موقت النجف",
+    "فحص مؤقت ديالى",
+    "فحص موقت كركوك",
+    "فحص موقت نينوى",
+    "فحص مؤقت الانبار",
+    "فحص مؤقت انبار",
+    "فحص مؤقت بابل",
+    "فحص مؤقت بغداد",
+    "فحص مؤقت زیقار",
+    "فحص مؤقت صلاح الدین",
+    "فحص مؤقت قادسیة",
+    "فحص مؤقت کربلاء",
+    "فحص مؤقت میسان",
+    "فحص مؤقت نینوى",
+    "فحص مؤقت واسط",
+    "كارەبا",
+    "كربلاء",
     "الاردن تصدیر",
     "الانبار",
     "البصرة",
@@ -3020,79 +3102,57 @@ document.addEventListener('DOMContentLoaded', () => {
     "خوێندنی باڵا",
     "داد",
     "دارایی",
-    "دەزگای مین",
-    "دهۆک",
-    "ديالى",
-    "دیالى فحص مؤقت",
-    "ژمارەى بیانی",
-    "ڕۆشنبیری",
-    "ڕێکخراوەکان",
-    "ڕەگەزنامە",
-    "زیقار",
-    "سلێمانى",
-    "شارەوانى و گەشت و گوزار",
-    "صلاح الدین",
-    "فحص مؤقت  مثنى",
-    "فحص موقت البصرة",
-    "فحص موقت النجف",
-    "فحص موقت ديالى",
-    "فحص موقت كركوك",
-    "فحص موقت نينوى",
-    "فحص مؤقت الانبار",
-    "فحص مؤقت انبار",
-    "فحص مؤقت بابل",
-    "فحص مؤقت بغداد",
-    "فحص مؤقت زیقار",
-    "فحص مؤقت صلاح الدین",
-    "فحص مؤقت قادسیة",
-    "فحص مؤقت کربلاء",
-    "فحص مؤقت میسان",
-    "فحص مؤقت نینوى",
-    "فحص مؤقت واسط",
-    "كارەبا",
-    "كربلاء",
-    "كاتی دهۆک",
-    "كاتی سلێمانى",
-    "كاتی هەولێر",
-    "كرکوک",
-    "کشتوکاڵ",
-    "كشتوکاڵ و سەرچاوەکانى ئاو",
-    "گواستنەوە و گەیاندن",
-    "مثنى",
-    "میسان",
-    "ناوخؤ",
-    "نینوى",
-    "هاتووچۆ",
-    "هەڵەبجە",
-    "ههولێر",
-    "واست",
-    "وەزارەتی پێشمەرگە",
-    "ئاوەدان کردنەوە",
-    "ئەوروپی",
-    "کاتى هەڵەبجە",
-    "بازرگانی و پیشەسازی",
-    "پۆلیسی نەوت و گاز",
-    "ناوخۆ",
-    "تصدیر الامارات",
-    "مافی مرۆڤ",
-    "وەزیران",
-    "پلان دانان",
-    "دەستەی ژینگە",
-    "ئاکرێ",
-    "ئامێدی",
-    "بەردەڕەش",
-    "دەربەندیخان",
-    "ڕانیە",
-    "زاخۆ",
-    "شەقڵاوە",
-    "شەنگال",
-    "کەلار",
-    "کۆیە",
-    "قەڵادزێ",
-    "مەخمور"
+    "دەزگای مین"
   ];
 
+  // ─── FETCH PROVINCES FROM dbo.parz (ORDER BY id DESC) FOR ALL FORMS ───
+  async function loadParzSuggestions() {
+    try {
+      const res = await fetch(getApiBase() + '/api/parz-list');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.success) {
+        const rawItems = Array.isArray(data.provinces)
+          ? data.provinces
+          : (Array.isArray(data.items) ? data.items.map(x => (x && x.par) || x) : []);
+        const seen = new Set();
+        const fresh = [];
+        for (const item of rawItems) {
+          const val = String(item || '').trim();
+          if (val && !seen.has(val)) {
+            seen.add(val);
+            fresh.push(val);
+          }
+        }
+        if (fresh.length > 0) {
+          pletList.splice(0, pletList.length, ...fresh);
+        }
+      }
+    } catch (err) {
+      console.warn('loadParzSuggestions error:', err);
+    }
+  }
+
   // ─── UNIFIED CUSTOM SEARCHABLE COMBOBOX SETUP WITH AUTO-SUGGEST & ENTER-TO-NEXT ───
+  function filterCustomComboboxList(dataList, filterText) {
+    const source = dataList || [];
+    const raw = String(filterText || '').trim();
+    if (!raw) return source;
+    const nQ = normalizeKurdish(raw);
+    if (!nQ) return source;
+
+    const primary = source.filter(item => normalizeKurdish(item).includes(nQ));
+    const nQNoVowels = nQ.replace(/ه/g, '');
+    if (nQNoVowels.length >= 3) {
+      const primarySet = new Set(primary);
+      const secondary = source.filter(item =>
+        !primarySet.has(item) && normalizeKurdish(item).replace(/ه/g, '').includes(nQNoVowels)
+      );
+      return primary.concat(secondary);
+    }
+    return primary;
+  }
+
   function setupCustomCombobox(configOrPrefix, dataList) {
     let inputId, menuId, arrowId, wrapId;
     if (typeof configOrPrefix === 'string') {
@@ -3118,11 +3178,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let isSelecting = false;
 
     function renderMenu(filterText = '') {
-      const nQ = normalizeKurdish(filterText);
-      currentFiltered = filterText
-        ? (dataList || []).filter(item => normalizeKurdish(item).includes(nQ))
-        : (dataList || []);
-
+      currentFiltered = filterCustomComboboxList(dataList, filterText);
       highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
       if (currentFiltered.length === 0) {
@@ -3152,12 +3208,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    function applySelection(value) {
+    function applySelection(value, silentChange = false) {
       isSelecting = true;
       input.value = value;
       menu.style.display = 'none';
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      setTimeout(() => { isSelecting = false; }, 150);
+      if (!silentChange) {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      setTimeout(() => { isSelecting = false; }, 120);
     }
 
     input.addEventListener('focus', () => {
@@ -3167,15 +3225,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!isSelecting) renderMenu(input.value.trim());
     });
 
-    const debouncedRenderMenu = debounce((val) => {
-      if (!isSelecting) renderMenu(val);
-    }, 80);
-
     ['input', 'paste', 'compositionend'].forEach(evt => {
-      input.addEventListener(evt, () => debouncedRenderMenu(input.value.trim()));
+      input.addEventListener(evt, () => {
+        if (!isSelecting) renderMenu(input.value.trim());
+      });
     });
 
     input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -3204,9 +3261,13 @@ document.addEventListener('DOMContentLoaded', () => {
         e.stopPropagation();
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
-          applySelection(selectedVal);
+          applySelection(selectedVal, inputId === 'search-car-plet');
         } else {
           menu.style.display = 'none';
+        }
+        if (inputId === 'search-car-plet') {
+          performDatabaseSearch(false);
+          return;
         }
         if (e.shiftKey) {
           window.focusPreviousElement(input);
@@ -3239,12 +3300,20 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    menu.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.custom-dropdown-item')) {
+        e.preventDefault();
+      }
+    });
+
     menu.addEventListener('click', (e) => {
       const item = e.target.closest('.custom-dropdown-item');
       if (item && item.dataset.value) {
         e.preventDefault();
         applySelection(item.dataset.value);
-        window.focusNextElement(input);
+        if (inputId !== 'search-car-plet') {
+          window.focusNextElement(input);
+        }
       }
     });
 
@@ -3261,12 +3330,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // چالاککردنی کۆمبۆبۆکسی پارێزگا لە فۆرمی وێنەگرتن (Scanner)
+  // چالاککردنی کۆمبۆبۆکسی پارێزگا لە فۆرمی وێنەگرتن (Scanner) و فۆرمی گەڕان (Search)
   setupCustomCombobox({
     inputId: 'car-plet',
     menuId: 'plet-dropdown-menu',
     arrowId: 'plet-arrow-btn',
     wrapId: 'plet-combobox-wrap'
+  }, pletList);
+
+  setupCustomCombobox({
+    inputId: 'search-car-plet',
+    menuId: 'search-plet-dropdown-menu',
+    arrowId: 'search-plet-arrow-btn',
+    wrapId: 'search-plet-combobox-wrap'
   }, pletList);
 
   // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان

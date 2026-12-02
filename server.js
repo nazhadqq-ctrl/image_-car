@@ -547,6 +547,93 @@ let defectsXXXList = [
 ];
 let defectsBBRecords = [];
 
+// In-Memory Fallback parz (Province) List ordered by id DESC
+const defaultParzList = [
+  { id: 8, par: 'سلێمانى' },
+  { id: 7, par: 'هه‌ولێر' },
+  { id: 6, par: 'دهۆک' },
+  { id: 5, par: 'هاتووچۆ' },
+  { id: 4, par: 'كاتی هەولێر' },
+  { id: 3, par: 'هەڵەبجە' },
+  { id: 2, par: 'كاتی سلێمانى' },
+  { id: 1, par: 'كاتی دهۆک' },
+  { id: null, par: 'كرکوک' },
+  { id: null, par: 'کشتوکاڵ' },
+  { id: null, par: 'كشتوکاڵ و سەرچاوەکانى ئاو' },
+  { id: null, par: 'گواستنەوە و گەیاندن' },
+  { id: null, par: 'مثنى' },
+  { id: null, par: 'میسان' },
+  { id: null, par: 'ناوخۆ' },
+  { id: null, par: 'نینوى' },
+  { id: null, par: 'ديالى' },
+  { id: null, par: 'دیالى فحص مؤقت' },
+  { id: null, par: 'ژمارەى بیانی' },
+  { id: null, par: 'ڕۆشنبیری' },
+  { id: null, par: 'ڕێکخراوەکان' },
+  { id: null, par: 'ڕەگەزنامە' },
+  { id: null, par: 'زیقار' },
+  { id: null, par: 'واست' },
+  { id: null, par: 'وەزارەتی پێشمەرگە' },
+  { id: null, par: 'ئاوەدان کردنەوە' },
+  { id: null, par: 'ئەوروپی' },
+  { id: null, par: 'كار' },
+  { id: null, par: 'كاروباری كۆمه‌ڵایه‌تی' },
+  { id: null, par: 'وه‌زاره‌تی سامانه‌ سروشتیه‌كان' },
+  { id: null, par: 'وه‌زاره‌تی ئه‌وقاف و كاروباری ئایینی' },
+  { id: null, par: 'ژووری بازرگانی و پیشه‌سازی' },
+  { id: null, par: 'ده‌سته‌ی وه‌به‌رهینان' },
+  { id: null, par: 'وه‌به‌رهێنان' },
+  { id: null, par: 'پۆلیسی ئاماده‌' },
+  { id: null, par: 'ئولیمپیای كوردستان' },
+  { id: null, par: 'پلان دانان' },
+  { id: null, par: 'شاره‌وانی' },
+  { id: null, par: 'شارەوانى و گەشت و گوزار' },
+  { id: null, par: 'صلاح الدین' },
+  { id: null, par: 'فحص مؤقت  مثنى' },
+  { id: null, par: 'فحص موقت البصرة' },
+  { id: null, par: 'فحص موقت النجف' },
+  { id: null, par: 'فحص موقت ديالى' },
+  { id: null, par: 'فحص موقت كركوك' },
+  { id: null, par: 'فحص موقت نينوى' },
+  { id: null, par: 'فحص مؤقت الانبار' },
+  { id: null, par: 'فحص مؤقت انبار' },
+  { id: null, par: 'فحص مؤقت بابل' },
+  { id: null, par: 'فحص مؤقت بغداد' },
+  { id: null, par: 'فحص مؤقت زیقار' },
+  { id: null, par: 'فحص مؤقت صلاح الدین' },
+  { id: null, par: 'فحص مؤقت قادسیة' },
+  { id: null, par: 'فحص مؤقت کربلاء' },
+  { id: null, par: 'فحص مؤقت میسان' },
+  { id: null, par: 'فحص مؤقت نینوى' },
+  { id: null, par: 'فحص مؤقت واسط' },
+  { id: null, par: 'كارەبا' },
+  { id: null, par: 'كربلاء' },
+  { id: null, par: 'الاردن تصدیر' },
+  { id: null, par: 'الانبار' },
+  { id: null, par: 'البصرة' },
+  { id: null, par: 'القادسية' },
+  { id: null, par: 'النجف' },
+  { id: null, par: 'انبار' },
+  { id: null, par: 'بابل' },
+  { id: null, par: 'بازگانی و پیشەسازی' },
+  { id: null, par: 'بصرة' },
+  { id: null, par: 'بغداد' },
+  { id: null, par: 'بێ ژمارە' },
+  { id: null, par: 'بێ سەرەتا' },
+  { id: null, par: 'بەرگری شارستانی' },
+  { id: null, par: 'بەرگری و شارستانی گەرمیان' },
+  { id: null, par: 'بەرگری و فریاکەوتن' },
+  { id: null, par: 'پۆلیسی دارستان' },
+  { id: null, par: 'تەندروستی' },
+  { id: null, par: 'پەروەردە' },
+  { id: null, par: 'پۆلیس' },
+  { id: null, par: 'پۆلیسی نەوت گاز' },
+  { id: null, par: 'خوێندنی باڵا' },
+  { id: null, par: 'داد' },
+  { id: null, par: 'دارایی' },
+  { id: null, par: 'دەزگای مین' }
+];
+
 // MSSQL driver integration
 let sql = null;
 try {
@@ -2085,6 +2172,38 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- API 8.3b: FETCH PROVINCE SUGGESTIONS FROM dbo.parz (ORDER BY id DESC) ---
+  if (pathname === '/api/parz-list' && req.method === 'GET') {
+    (async () => {
+      try {
+        let items = [];
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, par FROM dbo.parz WHERE par IS NOT NULL AND LTRIM(RTRIM(par)) <> '' ORDER BY id DESC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = typeof r.par === 'string' ? r.par.trim() : String(r.par || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              items.push({ id: r.id !== undefined ? r.id : null, par: val });
+            }
+          }
+        }
+        if (!items || items.length === 0) {
+          items = defaultParzList;
+        }
+        const provinces = items.map(x => x.par);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, items, provinces }));
+      } catch (err) {
+        const provinces = defaultParzList.map(x => x.par);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, items: defaultParzList, provinces }));
+      }
+    })();
+    return;
+  }
+
   // --- API 8.4: BATCH SAVE DEFECTS INTO dbo.BB ---
   if (pathname === '/api/defects-batch' && req.method === 'POST') {
     const session = verifySession(req);
@@ -3407,7 +3526,7 @@ const server = http.createServer((req, res) => {
       }
       if (plet) {
         request.input('plet', sql.NVarChar(50), plet);
-        whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@plet, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
+        whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
       }
       if (q) {
         request.input('q', sql.NVarChar(50), q);

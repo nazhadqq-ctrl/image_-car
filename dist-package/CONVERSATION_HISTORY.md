@@ -2,7 +2,15 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.41 (Build 1300)
+- **دوایین وەشان:** v1.8.42 (Build 1305)
+
+---
+
+## پوختەی وەشانی v1.8.42 (Build 1305):
+- **هێنانەوەی پارێزگاکان لە خشتەی `parz` و پشتگیری تەواوی کیبۆردی `C4Kurd` لە هەموو فۆرمەکان لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html) و [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js):**
+  1. **ئێندپۆینتی `/api/parz-list`:** هێنانەوەی خانەی `par` لە `dbo.parz` بە ڕیزبەندی `ORDER BY id DESC` بۆ سەرجەم فۆرمەکان.
+  2. **سەگێست (Suggest Combobox) لە هەموو فۆرمەکان:** گۆڕینی خانەی پارێزگا لە فۆرمی گەڕان (`#search-car-plet`) بۆ کۆمبۆبۆکسی سەگێست هاوتەریب لەگەڵ `#car-plet`، `#cd-plet` و `#df-CCC`.
+  3. **پشتگیری تەواوی کیبۆردی کوردی سۆرانی (C4Kurd):** چارەسەرکردنی کێشەی IME/readOnly و هاوتاکردنی پیتەکانی C4Kurd (`هه‌ولێر`/`هەولێر`/`ههولێر`، `سلێمانى`/`سلێمانی`، `ك`/`ک`، `ى`/`ی`، `کەرکوک`/`کرکوک`).
 
 ---
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.8.41",
-  "build": 1300,
+  "version": "1.8.42",
+  "build": 1305,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.41: سەنتەرکردنی سەردێڕی فۆرمی گەڕان، گۆڕینی لەیبڵی ڕێنمایی و خستنە لای ڕاست، لابردنی لەیبڵە ئینگلیزییەکان (Province / Plet و Category / Bash)، و لابردنی ناوی تەیبڵ و داتابەیس لە هەموو فۆرم و مەسج بۆکسەکان لەبەر ئاسایش",
-  "lastSha": "v1.8.41-search-form-layout-and-security-label-cleanup"
+  "description": "وەشانی نوێ v1.8.42: هێنانەوەی لیستی پارێزگاکان لە خشتەی parz بە ڕیزبەندی (ORDER BY id DESC) و سەگێست لە هەموو فۆرمەکاندا لەگەڵ پشتگیری تەواوی کیبۆردی کوردی سۆرانی (C4Kurd)",
+  "lastSha": "v1.8.42-parz-provinces-suggest-and-c4kurd-support"
 }
