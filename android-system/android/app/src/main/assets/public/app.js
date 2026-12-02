@@ -4635,7 +4635,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.getPrintCertificateFunction === 'function') {
       return window.getPrintCertificateFunction(result);
     }
-    return function() {};
+    return async function(record) {
+      try {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = `${getApiBase()}/rdlc-report.js?t=${Date.now()}`;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('نەتوانرا مۆدیوڵی ڕاپۆرتی RDLC باربکرێت'));
+          document.head.appendChild(s);
+        });
+        if (typeof window.getPrintCertificateFunction === 'function') {
+          return window.getPrintCertificateFunction(result)(record);
+        }
+        throw new Error('مۆدیوڵی ڕاپۆرتی RDLC بەردەست نییە');
+      } catch (e) {
+        alert('❌ هەڵە لە بارکردنی فۆرمی چاپ: ' + (e.message || e));
+      }
+    };
   }
 
   // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
@@ -4823,7 +4839,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.__printCarReport = async function(recordId) {
-    const btn = event && event.target ? event.target.closest('button') : null;
+    const evt = (typeof event !== 'undefined') ? event : window.event;
+    const btn = (evt && evt.target && evt.target.closest) ? evt.target.closest('button') : null;
     if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
 
     try {
@@ -4831,9 +4848,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
       const r = await res.json();
 
-            const finalResult = String(r.result || '').trim();
+      const finalResult = String(r.result || '').trim();
       const printCertificateFn = getPrintCertificateFunction(finalResult);
-      printCertificateFn(r);
+      await printCertificateFn(r);
     } catch (err) {
       alert('❌ هەڵە لە بارکردنی تۆمار بۆ چاپ: ' + err.message);
     } finally {

@@ -1378,6 +1378,9 @@ const server = http.createServer((req, res) => {
       } catch (e) { }
 
       try {
+        try {
+          delete require.cache[require.resolve('./auto-updater.js')];
+        } catch (_) {}
         const updater = require('./auto-updater.js');
         updater.checkForUpdates(isForce).then(result => {
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -3604,11 +3607,17 @@ const server = http.createServer((req, res) => {
       const tmpHtml = path.join(tmpDir, `rdlc_print_${stamp}.html`);
       const tmpPng = path.join(tmpDir, `rdlc_print_${stamp}.png`);
       const tmpPs1 = path.join(tmpDir, `rdlc_print_${stamp}.ps1`);
+      const tmpProfileDir = path.join(tmpDir, `rdlc_edge_prof_${stamp}`);
 
       const cleanupFiles = () => {
         [tmpHtml, tmpPng, tmpPs1].forEach(f => {
           try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
         });
+        try {
+          if (fs.existsSync(tmpProfileDir)) {
+            fs.rmSync(tmpProfileDir, { recursive: true, force: true });
+          }
+        } catch (_) {}
       };
 
       try {
@@ -3663,14 +3672,19 @@ const server = http.createServer((req, res) => {
             '--headless=new',
             '--disable-gpu',
             '--no-sandbox',
+            '--no-first-run',
+            '--no-default-browser-check',
             '--hide-scrollbars',
             '--disable-background-networking',
+            `--user-data-dir=${tmpProfileDir}`,
             '--window-size=794,1123',
             '--force-device-scale-factor=2',
             `--screenshot=${tmpPng}`,
             fileUrl
-          ], { timeout: 25000, windowsHide: true }, (execErr) => {
-            if (execErr) return reject(execErr);
+          ], { timeout: 25000, windowsHide: true }, (execErr, _stdout, stderr) => {
+            if (execErr && !fs.existsSync(tmpPng)) {
+              return reject(new Error(stderr || execErr.message || 'وێنەی A4 دروست نەبوو'));
+            }
             if (!fs.existsSync(tmpPng)) return reject(new Error('وێنەی A4 دروست نەبوو'));
             resolve();
           });
@@ -3704,7 +3718,8 @@ foreach ($ps in $pd.PrinterSettings.PaperSizes) {
     break
   }
 }
-$img = [System.Drawing.Image]::FromFile($ImagePath)
+$script:img = [System.Drawing.Image]::FromFile($ImagePath)
+$script:copiesToPrint = [Math]::Max(1, $Copies)
 $script:currentPage = 0
 $pd.add_PrintPage({
   param($sender, $e)
@@ -3713,19 +3728,19 @@ $pd.add_PrintPage({
   $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
   $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
   $bounds = $e.PageBounds
-  $ratio = [Math]::Min($bounds.Width / [double]$img.Width, $bounds.Height / [double]$img.Height)
-  $drawW = [int]([double]$img.Width * $ratio)
-  $drawH = [int]([double]$img.Height * $ratio)
+  $ratio = [Math]::Min($bounds.Width / [double]$script:img.Width, $bounds.Height / [double]$script:img.Height)
+  $drawW = [int]([double]$script:img.Width * $ratio)
+  $drawH = [int]([double]$script:img.Height * $ratio)
   $drawX = [int](($bounds.Width - $drawW) / 2)
   $drawY = [int](($bounds.Height - $drawH) / 2)
-  $e.Graphics.DrawImage($img, $drawX, $drawY, $drawW, $drawH)
-  $e.HasMorePages = ($script:currentPage -lt $Copies)
+  $e.Graphics.DrawImage($script:img, $drawX, $drawY, $drawW, $drawH)
+  $e.HasMorePages = ($script:currentPage -lt $script:copiesToPrint)
 })
 try {
   $pd.Print()
-  Write-Output ("PRINTED_OK|" + $pd.PrinterSettings.PrinterName + "|" + $Copies)
+  Write-Output ("PRINTED_OK|" + $pd.PrinterSettings.PrinterName + "|" + $script:copiesToPrint)
 } finally {
-  $img.Dispose()
+  if ($null -ne $script:img) { $script:img.Dispose() }
   $pd.Dispose()
 }
 `;

@@ -1,7 +1,7 @@
 {
-  "version": "1.8.43",
-  "build": 1310,
+  "version": "1.8.44",
+  "build": 1315,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.43: مۆدیوڵ و فۆرمی سەربەخۆی ڕاپۆرتی RDLC (بێ پەنجەرەی براوسەر)، چاپی ڕاستەوخۆ بێ Print Dialog، چاپکردنی ٢ پەڕە بۆ دەرچووە و ١ پەڕە بۆ دەرنەچووە",
-  "lastSha": "v1.8.43-standalone-rdlc-form-and-direct-silent-print"
+  "description": "وەشانی نوێ v1.8.44: چاککردنی تەواوی پرنتکردنی ڕاستەوخۆی RDLC (فۆڵباکی خودکار بۆ بارکردنی rdlc-report.js، جیاکردنەوەی پڕۆفایلی Edge Headless، و ڕێکخستنی سکوپی PowerShell PrintDocument و Auto-Updater)",
+  "lastSha": "v1.8.44-fix-rdlc-direct-print-and-auto-updater"
 }

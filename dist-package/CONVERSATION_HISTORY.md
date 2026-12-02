@@ -2,7 +2,15 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.43 (Build 1310)
+- **دوایین وەشان:** v1.8.44 (Build 1315)
+
+---
+
+## پوختەی وەشانی v1.8.44 (Build 1315):
+- **چاککردنی تەواوی کێشەی کارنەکردنی پرنت و ئەپدەیتی خودکار لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [auto-updater.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/auto-updater.js)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [rdlc-report.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/rdlc-report.js) و [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html):**
+  1. **چارەسەرکردنی قفڵبوونی پڕۆفایلی Edge لە کاتی چاپدا:** زیادکردنی `--user-data-dir` ی کاتی بۆ Edge Headless لە `/api/print-direct` تا کاتێک ئەپی سەرەکی کراوەیە بەبێ کێشە پەڕەی A4 دروست بکات.
+  2. **سکوپی دروستی `$script:` لە PowerShell `PrintDocument`:** جێگیرکردنی `$script:img` و `$script:copiesToPrint` و `$script:currentPage` لەناو `add_PrintPage` بۆ ناردنی ٢ پەڕە (دەرچووە) یان ١ پەڕە (دەرنەچووە).
+  3. **چاککردنی داونلۆدکردنی فایلی نوێ لە هەمان ئەپدەیتدا (`auto-updater.js`):** هەرکاتێک `auto-updater.js` نوێ دەبێتەوە، ڕاستەوخۆ فایلە زیادکراوە نوێیەکان (`rdlc-report.js`) لە هەمان هەنگاودا دادەبەزێنێت، لەگەڵ فۆڵباکی بارکردنی دینامیکی لە `app.js`.
 
 ---
 

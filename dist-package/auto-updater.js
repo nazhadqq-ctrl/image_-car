@@ -147,8 +147,14 @@ async function checkForUpdates(force = false) {
   // Perform Update
   const updatedFiles = [];
   const errors = [];
+  const filesQueue = [...FILES_TO_UPDATE];
+  const processedFiles = new Set();
 
-  for (const relPath of FILES_TO_UPDATE) {
+  for (let i = 0; i < filesQueue.length; i++) {
+    const relPath = filesQueue[i];
+    if (processedFiles.has(relPath)) continue;
+    processedFiles.add(relPath);
+
     try {
       const fileUrl = `${activeRawBaseUrl}/${relPath}?t=${Date.now()}`;
       const content = await fetchUrl(fileUrl, 10000);
@@ -165,6 +171,22 @@ async function checkForUpdates(force = false) {
 
       fs.writeFileSync(localPath, content);
       updatedFiles.push(relPath);
+
+      // If auto-updater.js itself changed, enqueue any newly added files immediately
+      if (relPath === 'auto-updater.js') {
+        try {
+          const freshText = content.toString('utf8');
+          const match = freshText.match(/const\s+FILES_TO_UPDATE\s*=\s*\[([\s\S]*?)\];/);
+          if (match) {
+            const items = Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g)).map(m => m[1]);
+            for (const item of items) {
+              if (!processedFiles.has(item) && !filesQueue.includes(item)) {
+                filesQueue.push(item);
+              }
+            }
+          }
+        } catch (_) {}
+      }
     } catch (err) {
       if (!err.message.includes('HTTP 404')) {
         errors.push(`${relPath}: ${err.message}`);

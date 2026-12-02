@@ -917,7 +917,13 @@
           result: payload.cleanResult
         })
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch (_) {
+        data = {};
+      }
       if (res.ok && data.success) {
         const printedCopies = data.copies === 2 ? '٢ پەڕە' : '١ پەڕە';
         setStatusPill(`✅ ${printedCopies} بە سەرکەوتوویی ڕاستەوخۆ چاپ کرا (${data.printerName || 'Printer'})`, 'success');
