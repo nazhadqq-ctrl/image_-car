@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل — SQL Server">
   <title>تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل</title>
-  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="styles.css?v=26">
   <script src="lucide.min.js"></script>
 </head>
 <body>
@@ -386,161 +386,170 @@
         </div>
 
         <form id="car-form" class="form-grid scanner-compact-form" autocomplete="off" onsubmit="return false;">
-          <!-- Row 1 (RTL Centered Artistic Bar): ژمارەی ئۆتۆمبێل (8) -> بەش (10) -> پارێزگا (15-20) -> پشکنینی (15) -->
-          <div class="form-group full-width" style="margin-bottom: 0;">
-            <div class="scanner-row1-card" dir="rtl">
-              <div class="form-group scanner-field-carno">
-                <label for="car-carNo">ژمارەی ئۆتۆمبێل</label>
-                <input type="text" id="car-carNo" maxlength="8" required autocomplete="off"
-                  placeholder="77481AB"
-                  inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
-                  oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
-              </div>
+          <div class="scanner-split-layout" dir="rtl">
+            <!-- Right Column (RTL): Vehicle Fields Stacked Vertically (Label on Right, Input on Left) -->
+            <div class="scanner-right-col">
+              <div class="scanner-row1-card" dir="rtl">
+                <div class="form-group scanner-field-carno">
+                  <label for="car-carNo">ژمارەی ئۆتۆمبێل</label>
+                  <input type="text" id="car-carNo" maxlength="8" required autocomplete="off"
+                    placeholder="77481AB"
+                    inputmode="latin" lang="en" autocapitalize="characters" spellcheck="false"
+                    oninput="if(window.__forceEnglishCarNo) window.__forceEnglishCarNo(this)">
+                </div>
 
-              <div class="form-group scanner-field-bash">
-                <label for="car-bash">بەش</label>
-                <select id="car-bash" dir="rtl">
-                  <option value="">-- هەڵبژێرە --</option>
-                  <option value="تایبەت">تایبەت</option>
-                  <option value="بار">بار</option>
-                  <option value="بار-پاشگر">بار-پاشگر</option>
-                  <option value="بار-پاشگر2">بار-پاشگر2</option>
-                  <option value="بار-پاشگر3">بار-پاشگر3</option>
-                  <option value="بیناسازی">بیناسازی</option>
-                  <option value="بیناسازی پاشگر1">بیناسازی پاشگر1</option>
-                  <option value="بیناسازی پاشگر2">بیناسازی پاشگر2</option>
-                  <option value="بیناسازی پاشگر3">بیناسازی پاشگر3</option>
-                  <option value="كرێ">كرێ</option>
-                  <option value="ماتۆڕ">ماتۆڕ</option>
-                  <option value="میری">میری</option>
-                  <option value="جۆری تر">جۆری تر</option>
-                  <option value="ناوخۆ">ناوخۆ</option>
-                  <option value="هاتووچۆ">هاتووچۆ</option>
-                  <option value="کشتوکاڵی">کشتوکاڵی</option>
-                </select>
-              </div>
+                <div class="form-group scanner-field-bash">
+                  <label for="car-bash">بەش</label>
+                  <select id="car-bash" dir="rtl">
+                    <option value="">-- هەڵبژێرە --</option>
+                    <option value="تایبەت">تایبەت</option>
+                    <option value="بار">بار</option>
+                    <option value="بار-پاشگر">بار-پاشگر</option>
+                    <option value="بار-پاشگر2">بار-پاشگر2</option>
+                    <option value="بار-پاشگر3">بار-پاشگر3</option>
+                    <option value="بیناسازی">بیناسازی</option>
+                    <option value="بیناسازی پاشگر1">بیناسازی پاشگر1</option>
+                    <option value="بیناسازی پاشگر2">بیناسازی پاشگر2</option>
+                    <option value="بیناسازی پاشگر3">بیناسازی پاشگر3</option>
+                    <option value="كرێ">كرێ</option>
+                    <option value="ماتۆڕ">ماتۆڕ</option>
+                    <option value="میری">میری</option>
+                    <option value="جۆری تر">جۆری تر</option>
+                    <option value="ناوخۆ">ناوخۆ</option>
+                    <option value="هاتووچۆ">هاتووچۆ</option>
+                    <option value="کشتوکاڵی">کشتوکاڵی</option>
+                  </select>
+                </div>
 
-              <div class="form-group scanner-field-plet" style="position: relative;">
-                <label for="car-plet">پارێزگا یان شوێن</label>
-                <div class="custom-combobox-wrap" id="plet-combobox-wrap">
-                  <input type="text" id="car-plet" maxlength="50" dir="rtl" required
-                    value="سلێمانى"
-                    placeholder="🔍 هەڵبژێرە..."
-                    autocomplete="off"
-                    class="kurdish-input">
-                  <button type="button" class="combobox-arrow-btn" id="plet-arrow-btn" tabindex="-1" title="Toggle List">▼</button>
-                  <div id="plet-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+                <div class="form-group scanner-field-plet" style="position: relative;">
+                  <label for="car-plet">پارێزگا یان شوێن</label>
+                  <div class="custom-combobox-wrap" id="plet-combobox-wrap">
+                    <input type="text" id="car-plet" maxlength="50" dir="rtl" required
+                      value="سلێمانى"
+                      placeholder="🔍 هەڵبژێرە..."
+                      autocomplete="off"
+                      class="kurdish-input">
+                    <button type="button" class="combobox-arrow-btn" id="plet-arrow-btn" tabindex="-1" title="Toggle List">▼</button>
+                    <div id="plet-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+                  </div>
+                </div>
+
+                <div class="form-group scanner-field-pshknin">
+                  <label for="car-N_pshknin">پشکنینی</label>
+                  <select id="car-N_pshknin" dir="rtl" required>
+                    <option value="یەکەم" selected>یەکەم</option>
+                    <option value="دووەم">دووەم</option>
+                    <option value="سێهەم">سێهەم</option>
+                    <option value="چوارەم">چوارەم</option>
+                    <option value="پێنجەم">پێنجەم</option>
+                    <option value="شەشەم">شەشەم</option>
+                  </select>
                 </div>
               </div>
 
-              <div class="form-group scanner-field-pshknin">
-                <label for="car-N_pshknin">پشکنینی</label>
-                <select id="car-N_pshknin" dir="rtl" required>
-                  <option value="یەکەم" selected>یەکەم</option>
-                  <option value="دووەم">دووەم</option>
-                  <option value="سێهەم">سێهەم</option>
-                  <option value="چوارەم">چوارەم</option>
-                  <option value="پێنجەم">پێنجەم</option>
-                  <option value="شەشەم">شەشەم</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <!-- Status badge for car search & matching in scanner form -->
-          <div id="car-search-status-badge" style="display: none; grid-column: 1 / -1; margin: 0.1rem 0 0.25rem; padding: 0.55rem 0.85rem; border-radius: 8px; font-size: 0.86rem; font-weight: 700; align-items: center; justify-content: space-between; direction: rtl; transition: all 0.3s ease;"></div>
-
-          <!-- Camera Capture + GPS Stamp (getUserMedia) -->
-          <div class="form-group full-width">
-            <label>📷 وێنەی ئۆتۆمبێل — کامێرای ڕاستەوخۆ و شوێنی جوگرافی</label>
-
-            <!-- GPS Status Bar -->
-            <div id="gps-status-bar" style="
-              display: flex; align-items: center; gap: 0.6rem;
-              background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.25);
-              border-radius: 8px; padding: 0.45rem 0.85rem; margin-bottom: 0.55rem;
-              font-size: 0.8rem; color: var(--text-muted);
-            ">
-              <span id="gps-dot" style="width:10px;height:10px;border-radius:50%;background:#6b7280;display:inline-block;flex-shrink:0;"></span>
-              <span id="gps-text">⏳ کرتە لەسەر دوگمەی کامێرا بکە بۆ چالاککردنی GPS و کردنەوەی کامێرا...</span>
+              <!-- Status badge for car search & matching in scanner form -->
+              <div id="car-search-status-badge" style="display: none; margin: 0.1rem 0 0; padding: 0.55rem 0.85rem; border-radius: 8px; font-size: 0.86rem; font-weight: 700; align-items: center; justify-content: space-between; direction: rtl; transition: all 0.3s ease;"></div>
             </div>
 
-            <!-- Open Camera Button -->
-            <button type="button" id="open-camera-btn" class="btn btn-secondary" style="
-              width: 100%; padding: 0.88rem; font-size: 0.98rem; margin-bottom: 0.5rem;
-              display: flex; align-items: center; justify-content: center; gap: 0.6rem;
-            ">
-              <i data-lucide="camera" style="width:20px;height:20px;"></i>
-              <span>📸 کامێرا بکەرەوە بۆ گرتنی وێنە</span>
-            </button>
+            <!-- Left Column (RTL): Camera + GPS + Picture Box + Save Button -->
+            <div class="scanner-left-col">
+              <div class="form-group scanner-camera-group">
+                <label>📷 وێنەی ئۆتۆمبێل — کامێرای ڕاستەوخۆ و شوێنی جوگرافی</label>
 
-            <!-- Live Camera View (hidden until activated) -->
-            <div id="camera-live-wrap" style="display:none; position:relative; border-radius:12px; overflow:hidden; border:2px solid var(--primary-violet); margin-bottom:0.75rem; aspect-ratio: 16/9; background:#000;">
-              <video id="camera-video" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; display:block; border-radius:10px;"></video>
-              
-              <!-- Standard Horizontal Alignment Guide -->
-              <div style="position:absolute; top:8px; left:8px; background:rgba(0,0,0,0.6); color:var(--accent-cyan); padding:0.25rem 0.6rem; border-radius:6px; font-size:0.75rem; font-weight:700; border:1px solid rgba(34,211,238,0.3);">
-                📐 دۆخی ئاسۆیی ستاندارد (16:9 Landscape)
+                <!-- GPS Status Bar -->
+                <div id="gps-status-bar" style="
+                  display: flex; align-items: center; gap: 0.6rem;
+                  background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.25);
+                  border-radius: 8px; padding: 0.42rem 0.85rem;
+                  font-size: 0.8rem; color: var(--text-muted);
+                ">
+                  <span id="gps-dot" style="width:10px;height:10px;border-radius:50%;background:#6b7280;display:inline-block;flex-shrink:0;"></span>
+                  <span id="gps-text">⏳ کرتە لەسەر دوگمەی کامێرا بکە بۆ چالاککردنی GPS و کردنەوەی کامێرا...</span>
+                </div>
+
+                <!-- Open Camera Button -->
+                <button type="button" id="open-camera-btn" class="btn btn-secondary" style="
+                  width: 100%; padding: 0.72rem; font-size: 0.96rem;
+                  display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+                ">
+                  <i data-lucide="camera" style="width:20px;height:20px;"></i>
+                  <span>📸 کامێرا بکەرەوە بۆ گرتنی وێنە</span>
+                </button>
+
+                <!-- PictureBox Container (Placeholder / Live Camera / Captured Preview) -->
+                <div id="scanner-picture-box" class="scanner-picture-box">
+                  <div class="scanner-picture-placeholder" aria-hidden="true">
+                    <i data-lucide="image"></i>
+                  </div>
+
+                  <!-- Live Camera View (hidden until activated) -->
+                  <div id="camera-live-wrap" style="display:none; position:relative; border-radius:12px; overflow:hidden; border:2px solid var(--primary-violet); background:#000; width:100%; height:100%; z-index:2;">
+                    <video id="camera-video" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; display:block; border-radius:10px;"></video>
+                    
+                    <!-- Standard Horizontal Alignment Guide -->
+                    <div style="position:absolute; top:8px; left:8px; background:rgba(0,0,0,0.6); color:var(--accent-cyan); padding:0.25rem 0.6rem; border-radius:6px; font-size:0.75rem; font-weight:700; border:1px solid rgba(34,211,238,0.3);">
+                      📐 دۆخی ئاسۆیی ستاندارد (16:9 Landscape)
+                    </div>
+
+                    <!-- Active Camera Badge -->
+                    <div id="camera-active-label" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,0.7); color:#10b981; padding:0.25rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700; border:1px solid rgba(16,185,129,0.35); z-index:10; display:flex; align-items:center; gap:0.3rem;">
+                      <span>📷 کامێرای دواوە (Rear)</span>
+                    </div>
+
+                    <div style="position:absolute; bottom:12px; left:0; right:0; display:flex; justify-content:center; align-items:center; gap:1.2rem; z-index:10;">
+                      <button type="button" id="switch-camera-btn" style="
+                        width:46px; height:46px; border-radius:50%; border:2px solid rgba(255,255,255,0.8);
+                        background:rgba(15,23,42,0.85); cursor:pointer; color:#38bdf8;
+                        font-size:1.25rem; display:flex; align-items:center; justify-content:center;
+                        box-shadow:0 4px 15px rgba(0,0,0,0.4); transition: transform 0.15s;
+                      " title="🔄 گۆڕینی کامێرا (پێشەوە / دواوە)">🔄</button>
+                      <button type="button" id="capture-photo-btn" style="
+                        width:66px; height:66px; border-radius:50%; border:4px solid #fff;
+                        background:rgba(239,68,68,0.9); cursor:pointer; box-shadow:0 4px 20px rgba(0,0,0,0.5);
+                        transition: transform 0.15s;
+                      " title="گرتنی وێنە"></button>
+                      <button type="button" id="close-camera-btn" style="
+                        width:46px; height:46px; border-radius:50%; border:2px solid rgba(255,255,255,0.8);
+                        background:rgba(100,100,100,0.75); cursor:pointer; color:#fff;
+                        font-size:1.25rem; display:flex; align-items:center; justify-content:center;
+                        box-shadow:0 4px 15px rgba(0,0,0,0.4);
+                      " title="داخستنی کامێرا">✕</button>
+                    </div>
+                  </div>
+
+                  <!-- Hidden canvas for GPS stamping & Landscape normalization -->
+                  <canvas id="gps-canvas" style="display:none;"></canvas>
+
+                  <!-- Preview after capture -->
+                  <div id="capture-preview-wrap" style="display:none; position:relative; border-radius:12px; overflow:hidden; border:2px solid var(--accent-emerald); background:#000; width:100%; height:100%; z-index:2;">
+                    <img id="image-preview" style="width:100%; height:100%; object-fit:contain; display:block; border-radius:10px;" alt="Preview">
+                    <div id="image-size-badge" style="
+                      position:absolute; top:8px; left:8px;
+                      background:rgba(16,185,129,0.85); color:#fff;
+                      padding:0.25rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700;
+                    ">📐 1280×720 (ئاسۆیی) | 💾 قەبارەی پاشەکەوت: ~150 KB</div>
+                    <div id="gps-overlay-label" style="
+                      position:absolute; bottom:0; left:0; right:0;
+                      background: linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.45) 100%);
+                      color:#fff; text-shadow:0 1px 3px rgba(0,0,0,0.9);
+                      font-size:0.75rem; padding:0.4rem 0.7rem;
+                      font-family: monospace; text-align:center; letter-spacing:0.5px;
+                    "></div>
+                    <!-- Retake button -->
+                    <button type="button" id="retake-btn" style="
+                      position:absolute; top:8px; right:8px;
+                      background:rgba(239,68,68,0.85); color:#fff; border:none; border-radius:8px;
+                      padding:0.4rem 0.8rem; font-size:0.8rem; cursor:pointer;
+                    ">🔄 دووبارە گرتنەوە</button>
+                  </div>
+                </div>
               </div>
 
-              <!-- Active Camera Badge -->
-              <div id="camera-active-label" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,0.7); color:#10b981; padding:0.25rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700; border:1px solid rgba(16,185,129,0.35); z-index:10; display:flex; align-items:center; gap:0.3rem;">
-                <span>📷 کامێرای دواوە (Rear)</span>
-              </div>
-
-              <div style="position:absolute; bottom:12px; left:0; right:0; display:flex; justify-content:center; align-items:center; gap:1.2rem; z-index:10;">
-                <button type="button" id="switch-camera-btn" style="
-                  width:46px; height:46px; border-radius:50%; border:2px solid rgba(255,255,255,0.8);
-                  background:rgba(15,23,42,0.85); cursor:pointer; color:#38bdf8;
-                  font-size:1.25rem; display:flex; align-items:center; justify-content:center;
-                  box-shadow:0 4px 15px rgba(0,0,0,0.4); transition: transform 0.15s;
-                " title="🔄 گۆڕینی کامێرا (پێشەوە / دواوە)">🔄</button>
-                <button type="button" id="capture-photo-btn" style="
-                  width:66px; height:66px; border-radius:50%; border:4px solid #fff;
-                  background:rgba(239,68,68,0.9); cursor:pointer; box-shadow:0 4px 20px rgba(0,0,0,0.5);
-                  transition: transform 0.15s;
-                " title="گرتنی وێنە"></button>
-                <button type="button" id="close-camera-btn" style="
-                  width:46px; height:46px; border-radius:50%; border:2px solid rgba(255,255,255,0.8);
-                  background:rgba(100,100,100,0.75); cursor:pointer; color:#fff;
-                  font-size:1.25rem; display:flex; align-items:center; justify-content:center;
-                  box-shadow:0 4px 15px rgba(0,0,0,0.4);
-                " title="داخستنی کامێرا">✕</button>
-              </div>
+              <button type="button" id="btn-save-scanner" class="btn btn-primary" style="padding: 0.78rem; font-size: 1.02rem; width: 100%;">
+                <i data-lucide="send"></i>
+                <span>داگرتن بۆ پاشەکەوت</span>
+              </button>
             </div>
-
-            <!-- Hidden canvas for GPS stamping & Landscape normalization -->
-            <canvas id="gps-canvas" style="display:none;"></canvas>
-
-            <!-- Preview after capture -->
-            <div id="capture-preview-wrap" style="display:none; position:relative; border-radius:12px; overflow:hidden; border:2px solid var(--accent-emerald); aspect-ratio: 16/9; background:#000;">
-              <img id="image-preview" style="width:100%; height:100%; object-fit:contain; display:block; border-radius:10px;" alt="Preview">
-              <div id="image-size-badge" style="
-                position:absolute; top:8px; left:8px;
-                background:rgba(16,185,129,0.85); color:#fff;
-                padding:0.25rem 0.65rem; border-radius:6px; font-size:0.75rem; font-weight:700;
-              ">📐 1280×720 (ئاسۆیی) | 💾 قەبارەی پاشەکەوت: ~150 KB</div>
-              <div id="gps-overlay-label" style="
-                position:absolute; bottom:0; left:0; right:0;
-                background: linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.45) 100%);
-                color:#fff; text-shadow:0 1px 3px rgba(0,0,0,0.9);
-                font-size:0.75rem; padding:0.4rem 0.7rem;
-                font-family: monospace; text-align:center; letter-spacing:0.5px;
-              "></div>
-              <!-- Retake button -->
-              <button type="button" id="retake-btn" style="
-                position:absolute; top:8px; right:8px;
-                background:rgba(239,68,68,0.85); color:#fff; border:none; border-radius:8px;
-                padding:0.4rem 0.8rem; font-size:0.8rem; cursor:pointer;
-              ">🔄 دووبارە گرتنەوە</button>
-            </div>
-          </div>
-
-          <div class="form-group full-width" style="margin-top: 0.35rem;">
-            <button type="button" id="btn-save-scanner" class="btn btn-primary" style="padding: 0.92rem; font-size: 1.02rem; width: 100%;">
-              <i data-lucide="send"></i>
-              <span>داگرتن بۆ پاشەکەوت</span>
-            </button>
           </div>
         </form>
       </div>
@@ -1285,9 +1294,9 @@
     </div>
   </main>
 
-  <script src="certificate-assets.js?v=1.8.45"></script>
-  <script src="config.js?v=1.8.45"></script>
-  <script src="rdlc-report.js?v=1.8.45"></script>
-  <script src="app.js?v=1.8.45"></script>
+  <script src="certificate-assets.js?v=1.8.46"></script>
+  <script src="config.js?v=1.8.46"></script>
+  <script src="rdlc-report.js?v=1.8.46"></script>
+  <script src="app.js?v=1.8.46"></script>
 </body>
 </html>

@@ -1824,33 +1824,101 @@ svg, [data-lucide] {
   gap: 0.65rem !important;
 }
 
+.scanner-split-layout {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 0.95rem;
+  align-items: stretch;
+  direction: rtl;
+  width: 100%;
+}
+
+.scanner-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.scanner-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.scanner-camera-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.scanner-picture-box {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 35vh, 340px);
+  border: 1.5px dashed rgba(56, 189, 248, 0.3);
+  border-radius: 12px;
+  background: rgba(6, 9, 16, 0.45);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scanner-picture-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+.scanner-picture-placeholder svg,
+.scanner-picture-placeholder i {
+  width: 48px;
+  height: 48px;
+}
+
 .scanner-row1-card {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 0.75rem;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0.65rem;
   direction: rtl;
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(56, 189, 248, 0.08) 50%, rgba(139, 92, 246, 0.08) 100%);
   border: 1px solid rgba(56, 189, 248, 0.26);
   border-radius: 14px;
-  padding: 0.85rem 1rem;
+  padding: 0.85rem 0.95rem;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 
 .scanner-row1-card > .form-group {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
   margin-bottom: 0;
-  gap: 0.3rem;
+  width: 100%;
 }
 
 .scanner-row1-card > .form-group > label {
-  text-align: center;
+  text-align: right;
   font-size: 0.78rem;
   font-weight: 700;
   color: #bae6fd;
   letter-spacing: 0.2px;
   padding-left: 0;
   white-space: nowrap;
+  margin: 0;
 }
 
 .scanner-row1-card input,
@@ -1863,10 +1931,9 @@ svg, [data-lucide] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-/* Explicit RTL field lengths: ژمارە (8 chars), بەش (10 chars), پارێزگا (15-20 chars), پشکنینی (15 chars) */
+/* Explicit RTL field styles inside right-side vertical stack */
 .scanner-field-carno {
-  flex: 0 1 135px;
-  width: 135px;
+  width: 100%;
 }
 
 .scanner-field-carno input {
@@ -1881,8 +1948,7 @@ svg, [data-lucide] {
 }
 
 .scanner-field-bash {
-  flex: 0 1 155px;
-  width: 155px;
+  width: 100%;
 }
 
 .scanner-field-bash select {
@@ -1893,8 +1959,7 @@ svg, [data-lucide] {
 }
 
 .scanner-field-plet {
-  flex: 0 1 205px;
-  width: 205px;
+  width: 100%;
 }
 
 .scanner-field-plet input {
@@ -1908,8 +1973,7 @@ svg, [data-lucide] {
 }
 
 .scanner-field-pshknin {
-  flex: 0 1 160px;
-  width: 160px;
+  width: 100%;
 }
 
 .scanner-field-pshknin select {
@@ -1921,20 +1985,25 @@ svg, [data-lucide] {
   border-color: rgba(56, 189, 248, 0.5);
 }
 
+@media (max-width: 900px) {
+  .scanner-split-layout {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .scanner-picture-box {
+    height: clamp(200px, 32vh, 300px);
+  }
+}
+
 @media (max-width: 767px) {
   .scanner-row1-card {
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: flex-end !important;
-    justify-content: center !important;
     gap: 0.55rem !important;
     padding: 0.7rem !important;
   }
 
   .scanner-row1-card > .form-group {
-    flex: 1 1 calc(50% - 0.35rem) !important;
-    min-width: 125px !important;
-    width: calc(50% - 0.35rem) !important;
+    grid-template-columns: 105px minmax(0, 1fr) !important;
   }
 
   .scanner-date-pill {
