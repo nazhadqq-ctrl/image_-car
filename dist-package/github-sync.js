@@ -16,7 +16,6 @@ const FILES_TO_SYNC = [
   'auto-updater.js',
   'server.js',
   'package.json',
-  'config.json',
   'Procfile',
   'render.yaml',
   'ecosystem.config.js',

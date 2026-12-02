@@ -82,17 +82,26 @@ function alignWithAATable(text) {
 }
 
 // --- SECURE SESSION STORE (ADMIN & OPERATOR TOKENS) ---
-// { [token]: { userId, username, role, expiresAt } }
+// { [token]: { userId, username, role, permission, expiresAt } }
 const activeSessions = new Map();
+
+function normalizeRoleName(rawRole, username = '') {
+  const r = String(rawRole || '').trim().toLowerCase();
+  const u = String(username || '').trim().toLowerCase();
+  if (r === 'admin' || r === 'manager' || u === 'admin') return 'admin';
+  if (r === 'data' || r === 'rr') return 'data';
+  return 'user';
+}
 
 function createSession(user) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
   const perm = String(user.Permission || user.permetion || user.Role || 'User').trim();
+  const uname = String(user.User_id || user.User_ || user.Username || '').trim();
   activeSessions.set(token, {
     userId: user.id || user.UserId,
-    username: user.User_id || user.User_ || user.Username,
-    role: perm.toLowerCase(),
+    username: uname,
+    role: normalizeRoleName(perm, uname),
     permission: perm,
     expiresAt
   });
@@ -103,17 +112,7 @@ function verifySession(req) {
   const authHeader = req.headers['authorization'] || '';
   if (!authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
-
-  // Recognize local standalone admin tokens or admin tokens
-  if (token.startsWith('local-admin-token-') || token.startsWith('admin-master-') || token.startsWith('admin-') || token === 'admin-offline-token') {
-    return {
-      userId: 1,
-      username: 'admin',
-      role: 'admin',
-      permission: 'Admin',
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000
-    };
-  }
+  if (!token || token.length < 32) return null;
 
   const session = activeSessions.get(token);
   if (!session) return null;
@@ -124,22 +123,60 @@ function verifySession(req) {
   return session;
 }
 
+function purgeUserSessions(username) {
+  const target = String(username || '').trim().toLowerCase();
+  if (!target) return;
+  for (const [tok, sess] of activeSessions.entries()) {
+    if (String(sess.username || '').trim().toLowerCase() === target) {
+      activeSessions.delete(tok);
+    }
+  }
+}
+
+function requireAuth(req, res, allowedRoles = null) {
+  const session = verifySession(req);
+  if (!session) {
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ success: false, error: 'Authentication required. Please log in.' }));
+    return null;
+  }
+  if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
+    const role = normalizeRoleName(session.role, session.username);
+    if (!allowedRoles.includes(role)) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, error: 'Access Denied: Insufficient permissions.' }));
+      return null;
+    }
+  }
+  return session;
+}
+
 function requireAdmin(req, res) {
   const session = verifySession(req);
   if (!session) {
-    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Authentication required.' }));
     return false;
   }
-  const r = (session.role || '').toLowerCase();
-  const u = (session.username || '').toLowerCase();
-  const isAdmin = (r === 'admin' || r === 'manager' || u === 'admin');
-  if (!isAdmin) {
-    res.writeHead(403, { 'Content-Type': 'application/json' });
+  const role = normalizeRoleName(session.role, session.username);
+  if (role !== 'admin') {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
     return false;
   }
   return true;
+}
+
+function getClientIp(req) {
+  const remoteAddr = (req.socket && req.socket.remoteAddress) ? String(req.socket.remoteAddress) : '127.0.0.1';
+  const isLoopbackProxy = (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
+  if (isLoopbackProxy && req.headers) {
+    const cfIp = req.headers['cf-connecting-ip'];
+    if (cfIp && typeof cfIp === 'string') return cfIp.split(',')[0].trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (xff && typeof xff === 'string') return xff.split(',')[0].trim();
+  }
+  return remoteAddr;
 }
 
 // Brute-force protection store: { [ip]: { attempts: number, lockUntil: number } }
@@ -473,27 +510,16 @@ async function enforceWorkingHoursForNonAdmin(req, res) {
   return true;
 }
 
-// Default Config Structure (Stored in local config.json on the server/client)
+// Default Config Structure (Loaded from .env and local gitignored config.json — never hardcoded in source)
 let dbConfig = {
-  server: '185.181.111.17',
-  database: 'image_coart',
-  user: 'ASA',
-  password: 'Nazhad9999',
-  port: 1433,
+  server: process.env.DB_SERVER || '',
+  database: process.env.DB_DATABASE || '',
+  user: process.env.DB_USER || '',
+  password: process.env.DB_PASSWORD || '',
+  port: parseInt(process.env.DB_PORT, 10) || 1433,
   windowsAuth: false,
-  setupCompleted: true,
-  savedServers: [
-    {
-      id: 'srv-185-181-111-17',
-      name: '185.181.111.17 (image_coart)',
-      server: '185.181.111.17',
-      database: 'image_coart',
-      user: 'ASA',
-      password: 'Nazhad9999',
-      port: 1433,
-      windowsAuth: false
-    }
-  ]
+  setupCompleted: !!(process.env.DB_SERVER && process.env.DB_DATABASE),
+  savedServers: []
 };
 
 // Load Saved Local Config File if exists
@@ -502,29 +528,48 @@ if (fs.existsSync(CONFIG_PATH)) {
     const saved = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
     dbConfig = { ...dbConfig, ...saved };
   } catch (e) {
-    console.error('Error loading local config.json:', e);
+    console.error('Error loading local config.json:', e.message);
   }
-} else {
-  // If config.json doesn't exist yet, create initial default
-  try {
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(dbConfig, null, 2), 'utf8');
-  } catch (e) { }
 }
 
 function saveLocalConfig() {
   try {
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(dbConfig, null, 2), 'utf8');
   } catch (err) {
-    console.error('Error saving local config.json:', err);
+    console.error('Error saving local config.json:', err.message);
   }
 }
 
-// In-Memory Fallback App Users Store (Removed weak defaults like 'admin' and '123456')
-const MASTER_ADMIN_PASSWORDS = ['Na2652014Va', 'ChangeMeInDotEnv123', process.env.ADMIN_PASSWORD].filter(Boolean);
-let inMemoryImageUsers = [
-  { id: 1, User_: 'admin', password: 'Na2652014Va', permetion: 'Admin', on_off: 'on' },
-  { id: 1, User_: 'admin', password: process.env.ADMIN_PASSWORD || 'ChangeMeInDotEnv123', permetion: 'Admin', on_off: 'on' }
-];
+function verifyEnvAdminPassword(candidate) {
+  if (!candidate || typeof candidate !== 'string') return false;
+  const passStr = String(candidate).trim();
+  if (!passStr) return false;
+
+  const envHash = process.env.ADMIN_PASSWORD_HASH;
+  if (envHash && (envHash.startsWith('$2a$') || envHash.startsWith('$2b$'))) {
+    try {
+      if (bcrypt.compareSync(passStr, envHash)) return true;
+    } catch (_) {}
+  }
+
+  const envPlain = process.env.ADMIN_PASSWORD;
+  if (envPlain && typeof envPlain === 'string') {
+    const a = Buffer.from(passStr, 'utf8');
+    const b = Buffer.from(envPlain.trim(), 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+
+  if (dbConfig && dbConfig.adminPasswordHash && (dbConfig.adminPasswordHash.startsWith('$2a$') || dbConfig.adminPasswordHash.startsWith('$2b$'))) {
+    try {
+      if (bcrypt.compareSync(passStr, dbConfig.adminPasswordHash)) return true;
+    } catch (_) {}
+  }
+
+  return false;
+}
+
+// In-Memory Fallback App Users Store (Populated dynamically from DB/env only; zero hardcoded passwords)
+let inMemoryImageUsers = [];
 
 // In-Memory Fallback CAR_ Table Records Store
 let carRecords = [];
@@ -656,16 +701,22 @@ async function initSqlServer(config) {
     try { await sql.close(); } catch (e) { }
 
     const rawServer = config.server || process.env.DB_SERVER;
-    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '185.181.111.17';
+    const finalServer = (rawServer && !rawServer.includes('*') && !rawServer.includes('$')) ? rawServer : '';
 
     const rawDb = config.database || process.env.DB_DATABASE;
-    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : 'image_coart';
+    const finalDb = (rawDb && !rawDb.includes('*') && !rawDb.includes('$')) ? rawDb : '';
 
     const rawUser = config.user || process.env.DB_USER;
-    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : 'ASA';
+    const finalUser = (rawUser && !rawUser.includes('*') && !rawUser.includes('$')) ? rawUser : '';
 
     const rawPass = config.password || process.env.DB_PASSWORD;
-    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : 'Nazhad9999';
+    const finalPassword = (rawPass && !rawPass.includes('*') && !rawPass.includes('$')) ? rawPass : '';
+
+    if (!finalServer || !finalDb) {
+      isSqlServerConnected = false;
+      lastSqlError = 'Database server configuration is missing.';
+      return false;
+    }
 
     const connConfig = {
       server: finalServer,
@@ -681,8 +732,8 @@ async function initSqlServer(config) {
         idleTimeoutMillis: 30000
       },
       options: {
-        encrypt: false,
-        trustServerCertificate: true,
+        encrypt: process.env.DB_ENCRYPT === 'true',
+        trustServerCertificate: process.env.DB_TRUST_CERT !== 'false',
         trustedConnection: !!config.windowsAuth
       }
     };
@@ -805,8 +856,6 @@ async function initSqlServer(config) {
               [on_off] [nvarchar](50) NULL,
               [password] [nvarchar](255) NULL
           );
-          INSERT INTO dbo.image_user (User_, password, permetion, on_off)
-          VALUES ('admin', 'Na2652014Va', 'Admin', 'on');
       END
       ELSE
       BEGIN
@@ -820,12 +869,6 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
           ELSE
               ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
-
-          IF NOT EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = 'admin')
-          BEGIN
-              INSERT INTO dbo.image_user (User_, password, permetion, on_off)
-              VALUES ('admin', 'Na2652014Va', 'Admin', 'on');
-          END
       END
 
       IF OBJECT_ID(N'dbo.AZ', N'U') IS NULL
@@ -957,12 +1000,13 @@ function toIntOrZero(val) {
 
 class AzTableService {
   constructor() {
+    const azCfg = (dbConfig && dbConfig.azConfig) || {};
     this.config = {
-      server: process.env.AZ_SERVER || '62.201.232.190',
-      database: process.env.AZ_DATABASE || 'Taqega',
-      user: process.env.AZ_USER || 'sa',
-      password: process.env.AZ_PASSWORD || 'Nazhad@5759',
-      port: parseInt(process.env.AZ_PORT) || 1433,
+      server: process.env.AZ_SERVER || azCfg.server || '',
+      database: process.env.AZ_DATABASE || azCfg.database || '',
+      user: process.env.AZ_USER || azCfg.user || '',
+      password: process.env.AZ_PASSWORD || azCfg.password || '',
+      port: parseInt(process.env.AZ_PORT || azCfg.port, 10) || 1433,
       connectionTimeout: 15000,
       requestTimeout: 30000,
       pool: {
@@ -971,8 +1015,8 @@ class AzTableService {
         idleTimeoutMillis: 30000
       },
       options: {
-        encrypt: false,
-        trustServerCertificate: true
+        encrypt: process.env.DB_ENCRYPT === 'true',
+        trustServerCertificate: process.env.DB_TRUST_CERT !== 'false'
       }
     };
     this.pool = null;
@@ -980,7 +1024,7 @@ class AzTableService {
   }
 
   async getPool() {
-    if (!sql) return null;
+    if (!sql || !this.config.server || !this.config.database || !this.config.user || !this.config.password) return null;
     if (this.pool && this.pool.connected) return this.pool;
     try {
       if (this.pool) {
@@ -1073,7 +1117,7 @@ class AzTableService {
   async insertRecordDetailed(data) {
     try {
       const pool = await this.getPool();
-      if (!pool) throw new Error('Could not connect to Taqega Server (62.201.232.190)');
+      if (!pool) throw new Error('Secondary AZ service unavailable');
 
       const req = new sql.Request(pool);
       this.bindTaqegaInputs(req, data, { isVa: false });
@@ -1134,7 +1178,7 @@ class AzTableService {
   async insertVaRecord(data) {
     try {
       const pool = await this.getPool();
-      if (!pool) throw new Error('Could not connect to Taqega Server (62.201.232.190)');
+      if (!pool) throw new Error('Secondary AZ service unavailable');
 
       const req = new sql.Request(pool);
       this.bindTaqegaInputs(req, data, { isVa: true });
@@ -1191,9 +1235,11 @@ class AzTableService {
     try {
       const pool = await this.getPool();
       if (!pool) return [];
+      const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 500);
       const req = new sql.Request(pool);
+      req.input('limit', sql.Int, safeLimit);
       const res = await req.query(`
-        SELECT TOP (${parseInt(limit) || 100})
+        SELECT TOP (@limit)
           id, Psulla, auto_no, bash, plet, Name_, Date_, resulat, car_type, shassy, color, Model, N_pshknin, date_insert
         FROM dbo.AZ
         ORDER BY id DESC;
@@ -1237,10 +1283,17 @@ async function verifyAdminPassword(adminPassword) {
     return false; // Strictly disallow empty or missing passwords
   }
   const passStr = String(adminPassword).trim();
-  if (MASTER_ADMIN_PASSWORDS.includes(passStr)) return true;
+  if (verifyEnvAdminPassword(passStr)) return true;
 
-  // 1. Check fallback inMemory master admin
-  const masterAdmin = inMemoryImageUsers.find(u => u.User_.toLowerCase() === 'admin' && (u.password === passStr || MASTER_ADMIN_PASSWORDS.includes(passStr)));
+  // 1. Check fallback inMemory master admin (hashed or constant-time)
+  const masterAdmin = inMemoryImageUsers.find(u => {
+    if (String(u.User_ || '').toLowerCase() !== 'admin') return false;
+    const stored = String(u.password || '');
+    if (stored.startsWith('$2a$') || stored.startsWith('$2b$')) {
+      return bcrypt.compareSync(passStr, stored);
+    }
+    return false;
+  });
   if (masterAdmin) return true;
 
   // 2. Check SQL Server [image_coart].[dbo].[Tbl_User]
@@ -1306,11 +1359,42 @@ function isApiThrottled(clientIp) {
   return record.count > 300; // max 300 requests per minute per IP
 }
 
-const server = http.createServer((req, res) => {
-  const clientIp = req.socket.remoteAddress || '127.0.0.1';
+// Periodic cleanup of expired sessions, login attempts, and rate limit entries
+setInterval(() => {
+  const now = Date.now();
+  for (const [tok, sess] of activeSessions.entries()) {
+    if (now > sess.expiresAt) activeSessions.delete(tok);
+  }
+  for (const [ip, rec] of loginAttempts.entries()) {
+    if (rec.lockUntil && now >= rec.lockUntil) loginAttempts.delete(ip);
+  }
+  for (const [ip, rec] of apiRateLimits.entries()) {
+    if (now > rec.resetTime) apiRateLimits.delete(ip);
+  }
+}, 15 * 60 * 1000).unref();
 
-  // --- HARDENED SECURITY HEADERS ---
-  res.setHeader('Access-Control-Allow-Origin', '*');
+const ENV_ALLOWED_ORIGINS = String(process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin || typeof origin !== 'string') return false;
+  if (ENV_ALLOWED_ORIGINS.includes(origin)) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  if (/^(capacitor|ionic):\/\/localhost$/i.test(origin)) return true;
+  return false;
+}
+
+const server = http.createServer((req, res) => {
+  const clientIp = getClientIp(req);
+
+  // --- HARDENED SECURITY HEADERS & ALLOWLISTED CORS ---
+  const reqOrigin = req.headers && req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+  if (reqOrigin && isAllowedOrigin(reqOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1318,7 +1402,7 @@ const server = http.createServer((req, res) => {
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -1348,8 +1432,9 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(status));
     }).catch(err => {
+      console.error('/api/working-hours-status error:', err);
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: err.message }));
+      res.end(JSON.stringify({ error: 'Failed to retrieve working hours status.' }));
     });
     return;
   }
@@ -1362,20 +1447,18 @@ const server = http.createServer((req, res) => {
         return res.end(fs.readFileSync(vPath, 'utf8'));
       }
     } catch (e) { }
-    return res.end(JSON.stringify({ version: '1.5.5', build: 1005 }));
+    return res.end(JSON.stringify({ version: '1.8.48', build: 1335 }));
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
-      let isForce = false;
-      try {
-        if (body) {
-          const parsed = JSON.parse(body);
-          if (parsed && parsed.force) isForce = true;
-        }
-      } catch (e) { }
+    if (!requireAdmin(req, res)) return;
+
+    sanitizeBody(req, (err, parsed) => {
+      if (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid payload' }));
+      }
+      const isForce = !!(parsed && parsed.force);
 
       try {
         try {
@@ -1405,13 +1488,15 @@ const server = http.createServer((req, res) => {
               process.exit(0);
             }, 2000);
           }
-        }).catch(err => {
+        }).catch(updateErr => {
+          console.error('/api/system/check-update error:', updateErr);
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: err.message }));
+          res.end(JSON.stringify({ success: false, error: 'System update check failed.' }));
         });
       } catch (e) {
+        console.error('/api/system/check-update error:', e);
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: e.message }));
+        res.end(JSON.stringify({ success: false, error: 'System update error.' }));
       }
     });
     return;
@@ -1451,7 +1536,7 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({
       setupCompleted: dbConfig.setupCompleted,
       isSqlServerConnected,
-      lastSqlError,
+      lastSqlError: isSqlServerConnected ? null : (lastSqlError ? 'Connection failed' : null),
       serverHost: dbConfig.server,
       dbName: dbConfig.database,
       port: dbConfig.port || 1433,
@@ -1463,6 +1548,11 @@ const server = http.createServer((req, res) => {
 
   // --- API 1.5: VERIFY ADMIN CREDENTIALS (TO UNLOCK SQL CONFIGURATION DETAILS) ---
   if (pathname === '/api/verify-admin' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: false, error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+
     sanitizeBody(req, async (err, body) => {
       if (err || !body || !body.password) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1472,16 +1562,24 @@ const server = http.createServer((req, res) => {
       const username = String(body.username || 'admin').trim();
       const password = String(body.password).trim();
 
-      // Verify username is admin
       let isValid = false;
 
-      // 1. Fallback master admin
-      const masterAdmin = inMemoryImageUsers.find(u => u.User_.toLowerCase() === username.toLowerCase() && u.password === password && u.on_off === 'on');
-      if (masterAdmin) {
+      // 1. Check .env / local hashed admin password when username is 'admin'
+      if (username.toLowerCase() === 'admin' && verifyEnvAdminPassword(password)) {
         isValid = true;
       }
 
-      // 2. Check SQL Server [image_coart].[dbo].[Tbl_User]
+      // 2. Fallback in-memory admin (hashed only)
+      if (!isValid) {
+        const masterAdmin = inMemoryImageUsers.find(u => {
+          if (String(u.User_ || '').toLowerCase() !== username.toLowerCase() || u.on_off !== 'on') return false;
+          const stored = String(u.password || '');
+          return (stored.startsWith('$2a$') || stored.startsWith('$2b$')) && bcrypt.compareSync(password, stored);
+        });
+        if (masterAdmin) isValid = true;
+      }
+
+      // 3. Check SQL Server [image_coart].[dbo].[Tbl_User]
       if (!isValid && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
@@ -1510,7 +1608,7 @@ const server = http.createServer((req, res) => {
         }
       }
 
-      // 3. Fallback to SQL Server dbo.image_user
+      // 4. Fallback to SQL Server dbo.image_user
       if (!isValid && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
@@ -1541,6 +1639,7 @@ const server = http.createServer((req, res) => {
       }
 
       if (isValid) {
+        clearFailedLogin(clientIp);
         const token = createSession({ id: 1, User_: username, permetion: 'Admin' });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
@@ -1550,6 +1649,7 @@ const server = http.createServer((req, res) => {
           user: { id: 1, Username: username, Role: 'Admin' }
         }));
       } else {
+        recordFailedLogin(clientIp);
         res.writeHead(401, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: false, error: '❌ ناوی بەکارهێنەر یان تێپەڕەوشەی ئەدمین هەڵەیە!' }));
       }
@@ -1559,6 +1659,11 @@ const server = http.createServer((req, res) => {
 
   // --- API 2: TEST CONNECTION (STRICT ADMIN ONLY OR VALID ADMIN PASSWORD) ---
   if (pathname === '/api/test-connection' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: false, error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+
     sanitizeBody(req, async (err, config) => {
       if (err || !config) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1566,16 +1671,18 @@ const server = http.createServer((req, res) => {
       }
 
       const session = verifySession(req);
-      const isSessionAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin');
-      const validAdminPass = config.adminPassword ? await verifyAdminPassword(config.adminPassword) : false;
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && config.adminPassword) ? await verifyAdminPassword(config.adminPassword) : false;
 
       if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
           success: false,
           error: '❌ تێپەڕەوشەی ئەدمین هەڵەیە یان نەنووسراوە! (Admin Authorization Required)'
         }));
       }
+      clearFailedLogin(clientIp);
 
       if (!sql) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1592,8 +1699,8 @@ const server = http.createServer((req, res) => {
           connectionTimeout: 8000,
           requestTimeout: 10000,
           options: {
-            encrypt: false,
-            trustServerCertificate: true,
+            encrypt: process.env.DB_ENCRYPT === 'true',
+            trustServerCertificate: process.env.DB_TRUST_CERT !== 'false',
             trustedConnection: !!config.windowsAuth
           }
         };
@@ -1609,10 +1716,11 @@ const server = http.createServer((req, res) => {
           message: `Connection successfully established to ${config.server} (${config.database})`
         }));
       } catch (sqlErr) {
+        console.error('/api/test-connection error:', sqlErr.message);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
           success: false,
-          error: 'A database error occurred'
+          error: 'A database connection error occurred'
         }));
       }
     });
@@ -1621,6 +1729,11 @@ const server = http.createServer((req, res) => {
 
   // --- API 3: SAVE & SWITCH SQL SERVER CONFIGURATION (STRICT ADMIN ONLY OR VALID ADMIN PASSWORD) ---
   if (pathname === '/api/save-sql-config' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+
     sanitizeBody(req, async (err, data) => {
       if (err || !data) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1628,21 +1741,22 @@ const server = http.createServer((req, res) => {
       }
 
       const session = verifySession(req);
-      const isSessionAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin');
-      const validAdminPass = data.adminPassword ? await verifyAdminPassword(data.adminPassword) : false;
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && data.adminPassword) ? await verifyAdminPassword(data.adminPassword) : false;
 
-      // Strictly require admin session or valid master password
       if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
           error: '❌ تێپەڕەوشەی ئەدمین پێویستە بۆ گۆڕینی سێرڤەر (Admin Authorization Required)'
         }));
       }
+      clearFailedLogin(clientIp);
 
       try {
-        dbConfig.server = String(data.server || '185.181.111.17').trim();
-        dbConfig.database = String(data.database || 'image_coart').trim();
-        dbConfig.user = String(data.user || 'ASA').trim();
+        dbConfig.server = String(data.server || dbConfig.server || '').trim();
+        dbConfig.database = String(data.database || dbConfig.database || '').trim();
+        dbConfig.user = String(data.user || dbConfig.user || '').trim();
         if (data.password !== undefined && data.password !== '') {
           dbConfig.password = String(data.password);
         }
@@ -1677,12 +1791,12 @@ const server = http.createServer((req, res) => {
           success: true,
           connected,
           isSqlServerConnected,
-          lastSqlError,
           message: connected
             ? `Successfully switched to SQL Server: ${dbConfig.server} (${dbConfig.database})`
-            : `Saved configuration, but connection failed: ${lastSqlError}`
+            : 'Saved configuration, but database connection failed. Please verify credentials and host.'
         }));
       } catch (saveErr) {
+        console.error('/api/save-sql-config error:', saveErr.message);
         res.writeHead(500, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'A database error occurred' }));
       }
@@ -1692,6 +1806,11 @@ const server = http.createServer((req, res) => {
 
   // --- API 4: SWITCH TO A SAVED SERVER PROFILE (STRICT ADMIN ONLY OR VALID ADMIN PASSWORD) ---
   if (pathname === '/api/switch-server' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+
     sanitizeBody(req, async (err, data) => {
       if (err || !data || !data.serverId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1699,24 +1818,17 @@ const server = http.createServer((req, res) => {
       }
 
       const session = verifySession(req);
-      const isSessionAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin');
-      const validAdminPass = await verifyAdminPassword(data.adminPassword);
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && data.adminPassword) ? await verifyAdminPassword(data.adminPassword) : false;
 
       if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
         res.writeHead(403, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
           error: '❌ تێپەڕەوشەی ئەدمین هەڵەیە یان نەنووسراوە! (Admin Authorization Required)'
         }));
       }
-
-      // STRICT ADMIN PASSWORD VERIFICATION
-      const validAdmin = await verifyAdminPassword(data.adminPassword);
-      if (!validAdmin) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
-          error: '❌ تێپەڕەوشەی ئەدمین پێویستە بۆ گۆڕینی سێرڤەر (Admin Password required to switch server).'
-        }));
-      }
+      clearFailedLogin(clientIp);
 
       try {
         const found = (dbConfig.savedServers || []).find(s => s.id === data.serverId);
@@ -1740,11 +1852,11 @@ const server = http.createServer((req, res) => {
           success: true,
           connected,
           isSqlServerConnected,
-          lastSqlError,
           serverHost: dbConfig.server,
           dbName: dbConfig.database
         }));
       } catch (switchErr) {
+        console.error('/api/switch-server error:', switchErr.message);
         res.writeHead(500, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'A database error occurred' }));
       }
@@ -1790,14 +1902,17 @@ const server = http.createServer((req, res) => {
 
       let user = null;
 
-      // 1. Fallback master admin check (supports case-insensitive 'admin' and all master passwords)
+      // 1. Check .env / local hashed admin password (never bypasses password check when SQL is disconnected!)
       const isUsernameAdmin = String(username).trim().toLowerCase() === 'admin';
-      const isMasterPass = MASTER_ADMIN_PASSWORDS.includes(String(password).trim());
-
-      if (isUsernameAdmin && (isMasterPass || !isSqlServerConnected)) {
+      if (isUsernameAdmin && verifyEnvAdminPassword(String(password))) {
         user = { id: 1, User_: 'admin', Username: 'admin', Role: 'Admin', Role_: 'Admin', permetion: 'Admin' };
       } else {
-        const masterAdmin = inMemoryImageUsers.find(u => u.User_.toLowerCase() === String(username).trim().toLowerCase() && (u.password === password || isMasterPass) && (u.on_off === 'on' || u.on_off === 'yes'));
+        const masterAdmin = inMemoryImageUsers.find(u => {
+          if (String(u.User_ || '').toLowerCase() !== String(username).trim().toLowerCase()) return false;
+          if (u.on_off !== 'on' && u.on_off !== 'yes') return false;
+          const stored = String(u.password || '');
+          return (stored.startsWith('$2a$') || stored.startsWith('$2b$')) && bcrypt.compareSync(String(password), stored);
+        });
         if (masterAdmin) user = masterAdmin;
       }
 
@@ -1989,38 +2104,41 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ error: 'User_ and password required' }));
       }
 
-      let hashedPassword = password;
+      let hashedPassword = '';
       try {
-        if (bcrypt && typeof bcrypt.hashSync === 'function') {
-          hashedPassword = bcrypt.hashSync(password, 10);
-        }
+        hashedPassword = bcrypt.hashSync(password, 10);
       } catch (bcErr) {
-        console.warn('bcrypt hash fallback:', bcErr.message);
+        console.error('bcrypt hash failed:', bcErr.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Password hashing error' }));
       }
 
       try {
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), User_);
-          request.input('plainPass', sql.NVarChar(50), password);
           request.input('hashedPass', sql.NVarChar(255), hashedPassword);
           request.input('permetion', sql.NVarChar(50), permetion);
           request.input('on_off', sql.NVarChar(50), on_off);
 
-          // Update/Insert into [image_coart].[dbo].[Tbl_User]
+          // Update/Insert into [image_coart].[dbo].[Tbl_User] using bcrypt hash (expanding column if < 255 chars)
           await request.query(`
             IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
+              IF COL_LENGTH('[image_coart].[dbo].[Tbl_User]', 'Password') IS NOT NULL AND COL_LENGTH('[image_coart].[dbo].[Tbl_User]', 'Password') < 510
+              BEGIN
+                ALTER TABLE [image_coart].[dbo].[Tbl_User] ALTER COLUMN [Password] NVARCHAR(255) NULL;
+              END
               IF EXISTS (SELECT 1 FROM [image_coart].[dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
               BEGIN
                 UPDATE [image_coart].[dbo].[Tbl_User] 
-                SET Password = @plainPass, Permission = @permetion 
+                SET Password = @hashedPass, Permission = @permetion 
                 WHERE LOWER(User_id) = LOWER(@User_);
               END
               ELSE
               BEGIN
                 INSERT INTO [image_coart].[dbo].[Tbl_User] (User_id, Password, Permission) 
-                VALUES (@User_, @plainPass, @permetion);
+                VALUES (@User_, @hashedPass, @permetion);
               END
             END
 
@@ -2040,6 +2158,12 @@ const server = http.createServer((req, res) => {
               END
             END
           `);
+        }
+
+        purgeUserSessions(User_);
+        if (User_.toLowerCase() === 'admin') {
+          dbConfig.adminPasswordHash = hashedPassword;
+          saveLocalConfig();
         }
 
         const existingIdx = inMemoryImageUsers.findIndex(u => (u.User_ || '').toLowerCase() === User_.toLowerCase());
@@ -2064,15 +2188,8 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ success: true, User_ }));
       } catch (insertErr) {
         console.error('Error saving user to Tbl_User / image_user:', insertErr.message);
-        inMemoryImageUsers.push({
-          id: inMemoryImageUsers.length + 1,
-          User_,
-          password: hashedPassword,
-          permetion,
-          on_off
-        });
-        res.writeHead(201, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, User_, warning: 'Saved locally: ' + insertErr.message }));
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Database error while saving user' }));
       }
     });
     return;
@@ -2089,26 +2206,37 @@ const server = http.createServer((req, res) => {
       }
       try {
         const { id, on_off } = body;
+        const parsedId = parseInt(id, 10);
+        let toggledUsername = '';
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
-          request.input('id', sql.Int, parseInt(id));
+          request.input('id', sql.Int, parsedId);
           request.input('on_off', sql.NVarChar(50), String(on_off || 'on'));
-          await request.query(`
+          const uRes = await request.query(`
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
+              SELECT User_ FROM dbo.image_user WHERE id = @id;
               UPDATE dbo.image_user SET on_off = @on_off WHERE id = @id;
             END
           `);
+          if (uRes && uRes.recordset && uRes.recordset[0]) {
+            toggledUsername = uRes.recordset[0].User_ || '';
+          }
         }
-        const u = inMemoryImageUsers.find(x => x.id === parseInt(id));
-        if (u) u.on_off = String(on_off || 'on');
+        const u = inMemoryImageUsers.find(x => x.id === parsedId);
+        if (u) {
+          u.on_off = String(on_off || 'on');
+          if (!toggledUsername) toggledUsername = u.User_ || '';
+        }
+        if (toggledUsername && String(on_off || '').toLowerCase() !== 'on') {
+          purgeUserSessions(toggledUsername);
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: true }));
       } catch (toggleErr) {
-        const u = inMemoryImageUsers.find(x => x.id === parseInt(body.id));
-        if (u) u.on_off = String(body.on_off || 'on');
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, warning: toggleErr.message }));
+        console.error('/api/users/toggle error:', toggleErr.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Database error updating user status' }));
       }
     });
     return;
@@ -2124,28 +2252,40 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ error: 'Invalid payload' }));
       }
       try {
-        const { id } = body;
+        const parsedId = parseInt(body.id, 10);
+        let deletedUsername = '';
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
-          request.input('id', sql.Int, parseInt(id));
-          await request.query(`
+          request.input('id', sql.Int, parsedId);
+          const uRes = await request.query(`
             IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
+              SELECT User_id AS uname FROM [image_coart].[dbo].[Tbl_User] WHERE id = @id;
               DELETE FROM [image_coart].[dbo].[Tbl_User] WHERE id = @id;
             END
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
+              SELECT User_ AS uname FROM dbo.image_user WHERE id = @id;
               DELETE FROM dbo.image_user WHERE id = @id;
             END
           `);
+          if (uRes && uRes.recordsets) {
+            for (const rs of uRes.recordsets) {
+              if (rs && rs[0] && rs[0].uname) deletedUsername = rs[0].uname;
+            }
+          }
         }
-        inMemoryImageUsers = inMemoryImageUsers.filter(x => x.id !== parseInt(id));
+        const memUser = inMemoryImageUsers.find(x => x.id === parsedId);
+        if (memUser && !deletedUsername) deletedUsername = memUser.User_ || '';
+        inMemoryImageUsers = inMemoryImageUsers.filter(x => x.id !== parsedId);
+        if (deletedUsername) purgeUserSessions(deletedUsername);
+
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: true }));
       } catch (deleteErr) {
-        inMemoryImageUsers = inMemoryImageUsers.filter(x => x.id !== parseInt(body.id));
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, warning: deleteErr.message }));
+        console.error('/api/users/delete error:', deleteErr.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Database error deleting user' }));
       }
     });
     return;
@@ -2153,6 +2293,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 8.3: FETCH DEFECT SUGGESTIONS FROM dbo.XXX ---
   if (pathname === '/api/defects-list' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
     (async () => {
       try {
         let items = [];
@@ -2179,6 +2320,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 8.3b: FETCH PROVINCE SUGGESTIONS FROM dbo.parz (ORDER BY id DESC) ---
   if (pathname === '/api/parz-list' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     (async () => {
       try {
         let items = [];
@@ -2211,7 +2353,8 @@ const server = http.createServer((req, res) => {
 
   // --- API 8.4: BATCH SAVE DEFECTS INTO dbo.BB ---
   if (pathname === '/api/defects-batch' && req.method === 'POST') {
-    const session = verifySession(req);
+    const session = requireAuth(req, res, ['admin', 'data']);
+    if (!session) return;
 
     sanitizeBody(req, async (err, body) => {
       if (err || !body || !Array.isArray(body.defects) || body.defects.length === 0) {
@@ -2227,7 +2370,7 @@ const server = http.createServer((req, res) => {
 
       const Psulla = parsedPsulla;
       const date_ = body.date_ || getLocalISODate();
-      const user_ = session ? session.username : (body.user_ || 'admin');
+      const user_ = session.username || 'user';
       const AA = String(body.AA || '').trim();
       const BBB = alignWithAATable(String(body.BBB || '').trim());
       const CCC = alignWithAATable(String(body.CCC || '').trim());
@@ -2286,7 +2429,7 @@ const server = http.createServer((req, res) => {
       } catch (batchErr) {
         console.error('defects-batch SQL error:', batchErr);
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: batchErr.message || 'A database error occurred' }));
+        return res.end(JSON.stringify({ error: 'A database error occurred' }));
       }
     });
     return;
@@ -2294,6 +2437,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 8.5: FETCH STRICTLY THE SINGLE LATEST DATE'S RECORDS FROM dbo.BB ---
   if (pathname === '/api/defects-history' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
     (async () => {
       try {
         let records = [];
@@ -2329,11 +2473,8 @@ const server = http.createServer((req, res) => {
 
   // --- API 8.6: DELETE DEFECT RECORD FROM dbo.BB (AUTHENTICATED SESSIONS ONLY) ---
   if (pathname === '/api/defects-delete' && req.method === 'POST') {
-    const session = verifySession(req);
-    if (!session) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Unauthorized: Active login session required to delete defects.' }));
-    }
+    const session = requireAuth(req, res, ['admin', 'data']);
+    if (!session) return;
     sanitizeBody(req, async (err, body) => {
       if (err || !body || !body.id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -2366,6 +2507,8 @@ const server = http.createServer((req, res) => {
 
   // --- API 9: SUBMIT CAR_ RECORD & IMAGE (SECURE PARAMETERIZED INSERT) ---
   if (pathname === '/api/car-records' && req.method === 'POST') {
+    const session = requireAuth(req, res, ['admin', 'user', 'data']);
+    if (!session) return;
     sanitizeBody(req, async (err, data) => {
       if (err || !data) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2667,6 +2810,8 @@ const server = http.createServer((req, res) => {
   // --- API 10a-2: UPDATE EXISTING CAR_ RECORD (FOR CAR DETAILS TAB) ---
   if (((pathname === '/api/car-records' || pathname === '/api/car-record') && req.method === 'PUT') ||
     (pathname === '/api/car-records-update' && (req.method === 'POST' || req.method === 'PUT'))) {
+    const session = requireAuth(req, res, ['admin', 'data']);
+    if (!session) return;
     sanitizeBody(req, async (err, data) => {
       if (err || !data) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2901,7 +3046,7 @@ const server = http.createServer((req, res) => {
                 await markVaReq.query(`UPDATE dbo.CAR_ SET va_inserted = 1, va_id = ISNULL(@vaId, va_id) WHERE id = @targetId;`);
               } catch (vaErr) {
                 console.error('VA sync warning:', vaErr.message);
-                vaSync.error = vaErr.message;
+                vaSync.error = 'VA sync error';
               }
             }
 
@@ -2926,7 +3071,7 @@ const server = http.createServer((req, res) => {
                 await markAzReq.query(`UPDATE dbo.CAR_ SET az_inserted = 1, az_id = ISNULL(@azId, az_id) WHERE id = @targetId;`);
               } catch (azInsertErr) {
                 console.error('AZ sync warning:', azInsertErr.message);
-                azSync.error = azInsertErr.message;
+                azSync.error = 'AZ sync error';
               }
             }
 
@@ -2993,15 +3138,16 @@ const server = http.createServer((req, res) => {
       } catch (updateErr) {
         console.error('Error updating CAR_ record:', updateErr);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ success: false, error: 'هەڵە لە کاتی ئەپدەیتکردن: ' + updateErr.message }));
+        return res.end(JSON.stringify({ success: false, error: 'هەڵە لە کاتی ئەپدەیتکردن لە داتابەیس' }));
       }
     });
     return;
   }
 
 
-  // --- API 10a-2.8: CHECK AZ TABLE (PERMANENT 62.201.232.190 / حجز & OTHER LABS) ---
+  // --- API 10a-2.8: CHECK AZ TABLE (حجز & OTHER LABS) ---
   if (pathname === '/api/check-az' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
     const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
     const qBash = (parsedUrl.query.bash || '').trim();
@@ -3020,7 +3166,6 @@ const server = http.createServer((req, res) => {
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({
             inAz: true,
-            server: '62.201.232.190',
             record: {
               id: row.id,
               Psulla: row.Psulla,
@@ -3042,34 +3187,38 @@ const server = http.createServer((req, res) => {
       } catch (err) {
         console.error('check-az service error:', err);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ inAz: false, error: err.message }));
+        res.end(JSON.stringify({ inAz: false }));
       }
     })();
     return;
   }
 
-  // --- API 10a-2.9: READ/WRITE TO PERMANENT AZ TABLE ON 62.201.232.190 ---
+  // --- API 10a-2.9: READ/WRITE TO PERMANENT AZ TABLE ---
   if (pathname === '/api/az-records' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
     (async () => {
       try {
         const limit = parseInt(parsedUrl.query.limit) || 100;
         const records = await azService.getLatestRecords(limit);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: true, server: '62.201.232.190', count: records.length, records }));
+        res.end(JSON.stringify({ success: true, count: records.length, records }));
       } catch (err) {
+        console.error('/api/az-records GET error:', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: err.message }));
+        res.end(JSON.stringify({ success: false, error: 'Database error' }));
       }
     })();
     return;
   }
 
   if (pathname === '/api/az-records' && req.method === 'POST') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
     sanitizeBody(req, async (err, body) => {
       if (err || !body) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: false, error: 'Invalid payload' }));
       }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
       try {
         const newId = await azService.insertRecord(body);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3079,8 +3228,9 @@ const server = http.createServer((req, res) => {
           id: newId
         }));
       } catch (insertErr) {
+        console.error('/api/az-records POST error:', insertErr);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: insertErr.message }));
+        res.end(JSON.stringify({ success: false, error: 'Database error' }));
       }
     });
     return;
@@ -3088,6 +3238,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10a-3: FIND SINGLE CAR_ RECORD (FOR AUTO-FILL & SEARCH IN CAR DETAILS TAB) ---
   if (pathname === '/api/find-car' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
     const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
     const qBash = (parsedUrl.query.bash || '').trim();
@@ -3195,7 +3346,7 @@ const server = http.createServer((req, res) => {
       }).catch(err => {
         console.error('/api/find-car error:', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: err.message }));
+        res.end(JSON.stringify({ success: false, error: 'Database query failed' }));
       });
     } else {
       const cleanQ = qCarNo.toLowerCase().replace(/[-\s]/g, '');
@@ -3218,6 +3369,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10a-4: FETCH CAR MASTER DETAILS FROM [T_2023].[dbo].[RR] BY (carNo + plet + bash) ---
   if (pathname === '/api/find-car-rr' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
     const qCarNo = rawQCarNo.replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').toUpperCase();
     const qBash = (parsedUrl.query.bash || '').trim();
@@ -3301,7 +3453,7 @@ const server = http.createServer((req, res) => {
       }).catch(err => {
         console.error('/api/find-car-rr error:', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: err.message }));
+        res.end(JSON.stringify({ success: false, error: 'Database query failed' }));
       });
     } else {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3312,6 +3464,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10: GET CAR_ RECORDS (TODAY ONLY) ---
   if (pathname === '/api/car-records' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     if (isSqlServerConnected && sql) {
       sql.query`SELECT id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg, time_reg, km, qurs FROM dbo.CAR_ WHERE date_into = CAST(GETDATE() AS DATE) ORDER BY id DESC`.then(result => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -3331,6 +3484,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10b: GET SINGLE CAR_ RECORD WITH IMAGE (For Print Report & Details) ---
   if (pathname === '/api/car-record' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     const recordId = parsedUrl.query.id ? parseInt(parsedUrl.query.id) : null;
     const qCarNo = parsedUrl.query.carNo ? String(parsedUrl.query.carNo).trim().toUpperCase() : null;
     const qBash = parsedUrl.query.bash ? String(parsedUrl.query.bash).trim() : null;
@@ -3507,6 +3661,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10c: SEARCH CAR RECORDS FROM dbo.CAR_ (BY CAR NUMBER, PROVINCE, BASH ACROSS ALL DATES) ---
   if (pathname === '/api/search' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
     const bash = String(parsedUrl.query.bash || '').trim();
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
@@ -3534,8 +3689,9 @@ const server = http.createServer((req, res) => {
         whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
       }
       if (q) {
-        request.input('q', sql.NVarChar(50), q);
-        whereParts.push("(carNo LIKE '%' + @q + '%' OR chassis LIKE '%' + @q + '%' OR driver_name LIKE '%' + @q + '%' OR uuser LIKE '%' + @q + '%')");
+        const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
+        request.input('q', sql.NVarChar(100), escapedQ);
+        whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
       }
 
       const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
@@ -3552,7 +3708,7 @@ const server = http.createServer((req, res) => {
       }).catch(err => {
         console.error('/api/search error:', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: 'Database search failed' }));
       });
     } else {
       const cleanCarNo = carNo.toLowerCase();
@@ -3575,6 +3731,7 @@ const server = http.createServer((req, res) => {
 
   // --- API 10d: DIRECT SILENT A4 PRINTING WITHOUT PRINT DIALOG ---
   if (pathname === '/api/print-direct' && req.method === 'POST') {
+    if (!requireAuth(req, res)) return;
     sanitizeBody(req, async (err, body) => {
       if (err || !body || typeof body.html !== 'string' || !body.html.trim()) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3603,7 +3760,8 @@ const server = http.createServer((req, res) => {
       }
 
       const stamp = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-      const tmpDir = os.tmpdir();
+      const tmpDir = path.join(os.tmpdir(), 'car_app_print');
+      try { fs.mkdirSync(tmpDir, { recursive: true, mode: 0o700 }); } catch (_) {}
       const tmpHtml = path.join(tmpDir, `rdlc_print_${stamp}.html`);
       const tmpPng = path.join(tmpDir, `rdlc_print_${stamp}.png`);
       const tmpPs1 = path.join(tmpDir, `rdlc_print_${stamp}.ps1`);
@@ -3632,6 +3790,7 @@ const server = http.createServer((req, res) => {
         } catch (_) {}
 
         const headlessOverrideStyle = `
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src 'self' data:;">
           <base href="http://127.0.0.1:${PORT}/">
           <style>
             ${fontCss}
@@ -3658,7 +3817,14 @@ const server = http.createServer((req, res) => {
           </style>
         `;
 
-        let finalHtml = body.html;
+        // Strip active scripts, iframes, embeds, and inline event handlers before headless rendering
+        let finalHtml = String(body.html)
+          .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+          .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
+          .replace(/<object\b[\s\S]*?<\/object>/gi, '')
+          .replace(/<embed\b[^>]*>/gi, '')
+          .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+          .replace(/javascript\s*:/gi, 'blocked:');
         if (/<\/head>/i.test(finalHtml)) {
           finalHtml = finalHtml.replace(/<\/head>/i, `${headlessOverrideStyle}</head>`);
         } else {
@@ -3776,7 +3942,7 @@ try {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           success: false,
-          error: printErr.message || 'هەڵە لە کاتی چاپی ڕاستەوخۆ'
+          error: 'هەڵە لە کاتی چاپی ڕاستەوخۆ'
         }));
       } finally {
         cleanupFiles();
@@ -3787,6 +3953,7 @@ try {
 
   // --- API 11: REVERSE GEOCODE GPS TO PLACE NAME ---
   if (pathname === '/api/reverse-geocode' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
     const lat = parsedUrl.query.lat;
     const lng = parsedUrl.query.lng;
     const latNum = parseFloat(lat);
@@ -3825,8 +3992,18 @@ try {
 
   // --- HARDENED STATIC FILE SERVING (PREVENTS ACCESS TO SYSTEM/DATABASE FILES) ---
   let cleanPath = pathname;
+  try {
+    cleanPath = decodeURIComponent(cleanPath || '');
+  } catch (_) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('400 Bad Request');
+  }
   if (!cleanPath || cleanPath === '/' || cleanPath === '\\') {
     cleanPath = '/index.html';
+  }
+  if (cleanPath.split(/[\\/]/).includes('..')) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('403 Forbidden: Invalid file path.');
   }
 
   let safePath = path.normalize(cleanPath).replace(/^(\.\.[\/\\])+/, '');
@@ -3854,10 +4031,10 @@ try {
     }
   } catch (e) { }
 
-  // Path traversal check
+  // Strict path traversal check (requires exact match or trailing separator)
   const resolvedPublicDir = path.resolve(PUBLIC_DIR).toLowerCase();
   const resolvedFilePath = path.resolve(filePath).toLowerCase();
-  if (!resolvedFilePath.startsWith(resolvedPublicDir)) {
+  if (resolvedFilePath !== resolvedPublicDir && !resolvedFilePath.startsWith(resolvedPublicDir + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('403 Forbidden: Invalid file path.');
   }
@@ -3865,47 +4042,14 @@ try {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-  function fetchMissingPublicAsset(relAssetPath, targetFilePath, callback) {
-    const cleanRel = String(relAssetPath || '').replace(/^\/+/, '');
-    const rawUrl = `https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/${cleanRel}`;
-    https.get(rawUrl, { timeout: 12000 }, (ghRes) => {
-      if (ghRes.statusCode !== 200) {
-        ghRes.resume();
-        return callback(new Error(`HTTP ${ghRes.statusCode}`));
-      }
-      const chunks = [];
-      ghRes.on('data', (c) => chunks.push(c));
-      ghRes.on('end', () => {
-        const buf = Buffer.concat(chunks);
-        try {
-          fs.mkdirSync(path.dirname(targetFilePath), { recursive: true });
-          fs.writeFileSync(targetFilePath, buf);
-        } catch (_) {}
-        callback(null, buf);
-      });
-    }).on('error', callback);
-  }
-
   fs.readFile(filePath, (err, content) => {
     if (err) {
       if (err.code === 'ENOENT') {
-        const lowerSafe = String(safePath || '').replace(/\\/g, '/').toLowerCase();
-        if (lowerSafe === 'rdlc-report.js' || lowerSafe === 'certificate-assets.js') {
-          return fetchMissingPublicAsset(lowerSafe, filePath, (dlErr, dlContent) => {
-            if (!dlErr && dlContent && dlContent.length > 100) {
-              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-              res.writeHead(200, { 'Content-Type': contentType });
-              return res.end(dlContent);
-            }
-            res.writeHead(404, { 'Content-Type': 'text/plain' });
-            res.end('404 Not Found');
-          });
-        }
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         res.end('404 Not Found');
       } else {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
-        res.end(`Server Error: ${err.code}`);
+        res.end('Internal Server Error');
       }
     } else {
       if (['.html', '.js', '.css', '.json'].includes(ext)) {
@@ -3923,24 +4067,4 @@ try {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🔒 [SECURE SHIELD ACTIVE] 3-Page App running at http://localhost:${PORT}`);
-  // Self-heal missing standalone RDLC report script on disk if older updater missed it
-  try {
-    const rdlcDiskPath = path.join(PUBLIC_DIR, 'rdlc-report.js');
-    if (!fs.existsSync(rdlcDiskPath)) {
-      https.get('https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/rdlc-report.js', { timeout: 12000 }, (ghRes) => {
-        if (ghRes.statusCode === 200) {
-          const chunks = [];
-          ghRes.on('data', (c) => chunks.push(c));
-          ghRes.on('end', () => {
-            try {
-              const buf = Buffer.concat(chunks);
-              if (buf.length > 500) fs.writeFileSync(rdlcDiskPath, buf);
-            } catch (_) {}
-          });
-        } else {
-          ghRes.resume();
-        }
-      }).on('error', () => {});
-    }
-  } catch (_) {}
 });

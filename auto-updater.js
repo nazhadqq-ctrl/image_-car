@@ -51,8 +51,25 @@ const FILES_TO_UPDATE = [
   'android-system/www/fonts/LibreBarcode39Text-Regular.ttf'
 ];
 
-function fetchUrl(url, timeoutMs = 8000) {
+const ALLOWED_UPDATE_HOSTS = new Set([
+  'raw.githubusercontent.com',
+  'api.github.com',
+  'github.com',
+  'objects.githubusercontent.com'
+]);
+
+function fetchUrl(url, timeoutMs = 8000, redirectsLeft = 3) {
   return new Promise((resolve, reject) => {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+    } catch (e) {
+      return reject(new Error('Invalid update URL'));
+    }
+    if (parsedUrl.protocol !== 'https:' || !ALLOWED_UPDATE_HOSTS.has(parsedUrl.hostname)) {
+      return reject(new Error(`Blocked untrusted update host: ${parsedUrl.hostname}`));
+    }
+
     const req = https.get(url, {
       headers: {
         'User-Agent': 'Car-App-AutoUpdater',
@@ -61,9 +78,16 @@ function fetchUrl(url, timeoutMs = 8000) {
       }
     }, (res) => {
       if (res.statusCode === 301 || res.statusCode === 302) {
-        return fetchUrl(res.headers.location, timeoutMs).then(resolve).catch(reject);
+        if (redirectsLeft <= 0 || !res.headers.location) {
+          res.resume();
+          return reject(new Error('Too many redirects'));
+        }
+        const nextUrl = new URL(res.headers.location, url).toString();
+        res.resume();
+        return fetchUrl(nextUrl, timeoutMs, redirectsLeft - 1).then(resolve).catch(reject);
       }
       if (res.statusCode !== 200) {
+        res.resume();
         return reject(new Error(`HTTP ${res.statusCode} from ${url}`));
       }
       const chunks = [];
@@ -150,20 +174,44 @@ async function checkForUpdates(force = false) {
   const filesQueue = [...FILES_TO_UPDATE];
   const processedFiles = new Set();
 
+  const rootResolved = path.resolve(__dirname);
+  const crypto = require('crypto');
+
   for (let i = 0; i < filesQueue.length; i++) {
     const relPath = filesQueue[i];
     if (processedFiles.has(relPath)) continue;
     processedFiles.add(relPath);
 
+    // Reject path traversal or absolute paths
+    if (!relPath || typeof relPath !== 'string' || relPath.includes('..') || path.isAbsolute(relPath)) {
+      errors.push(`Blocked unsafe update path: ${String(relPath)}`);
+      continue;
+    }
+
     try {
+      const localPath = path.resolve(rootResolved, relPath);
+      if (!localPath.startsWith(rootResolved + path.sep)) {
+        errors.push(`Blocked traversal outside app root: ${relPath}`);
+        continue;
+      }
+
+      // Never overwrite existing local configuration files
+      if ((relPath.endsWith('config.js') || relPath.endsWith('config.json') || relPath.endsWith('.env')) && fs.existsSync(localPath)) {
+        continue;
+      }
+
       const fileUrl = `${activeRawBaseUrl}/${relPath}?t=${Date.now()}`;
       const content = await fetchUrl(fileUrl, 10000);
 
-      const localPath = path.join(__dirname, relPath);
-      // Never overwrite existing local configuration files
-      if (relPath.endsWith('config.js') && fs.existsSync(localPath)) {
-        continue;
+      // Verify optional SHA-256 manifest checksum if provided by version.json
+      if (remoteVer && remoteVer.checksums && remoteVer.checksums[relPath]) {
+        const actualHash = crypto.createHash('sha256').update(content).digest('hex');
+        if (actualHash !== String(remoteVer.checksums[relPath]).toLowerCase()) {
+          errors.push(`Checksum mismatch for ${relPath}`);
+          continue;
+        }
       }
+
       const dir = path.dirname(localPath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
@@ -172,7 +220,7 @@ async function checkForUpdates(force = false) {
       fs.writeFileSync(localPath, content);
       updatedFiles.push(relPath);
 
-      // If auto-updater.js itself changed, enqueue any newly added files immediately
+      // If auto-updater.js itself changed, enqueue any newly added safe files immediately
       if (relPath === 'auto-updater.js') {
         try {
           const freshText = content.toString('utf8');
@@ -180,7 +228,7 @@ async function checkForUpdates(force = false) {
           if (match) {
             const items = Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g)).map(m => m[1]);
             for (const item of items) {
-              if (!processedFiles.has(item) && !filesQueue.includes(item)) {
+              if (!item.includes('..') && !path.isAbsolute(item) && !processedFiles.has(item) && !filesQueue.includes(item)) {
                 filesQueue.push(item);
               }
             }

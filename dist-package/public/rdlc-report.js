@@ -143,9 +143,21 @@
     return { variant: 'passed', copies: 2 };
   }
 
+  function sanitizeImageUri(uri) {
+    if (!uri || typeof uri !== 'string') return '';
+    const trimmed = uri.trim();
+    if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^\/[a-zA-Z0-9_.\-/]+\.(png|jpe?g|webp|svg)$/i.test(trimmed)) {
+      return trimmed;
+    }
+    return '';
+  }
+
   function buildRdlcCertificateHtml(r, forcedVariant) {
-    const logo = (global.CERT_ASSETS && global.CERT_ASSETS.logo) ? global.CERT_ASSETS.logo : '/logocharmoo1.jpg';
-    const watermark = (global.CERT_ASSETS && global.CERT_ASSETS.watermark) ? global.CERT_ASSETS.watermark : '/Screenshot20240821070132.png';
+    const logo = sanitizeImageUri((global.CERT_ASSETS && global.CERT_ASSETS.logo) ? global.CERT_ASSETS.logo : '/logocharmoo1.jpg') || '/logocharmoo1.jpg';
+    const watermark = sanitizeImageUri((global.CERT_ASSETS && global.CERT_ASSETS.watermark) ? global.CERT_ASSETS.watermark : '/Screenshot20240821070132.png') || '/Screenshot20240821070132.png';
 
     const defaultResult = forcedVariant === 'failed'
       ? 'دەرنەچووە'
@@ -195,8 +207,9 @@
     const localTimeStr = r.time_reg || r.time_into || localISOTime();
 
     const barcodeSvg = generateCode128Svg(barcode);
-    const photoHtml = r.pic
-      ? `<img src="${r.pic}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
+    const safePicUri = sanitizeImageUri(r.pic);
+    const photoHtml = safePicUri
+      ? `<img src="${localEscapeHtml(safePicUri)}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
       : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
     const photoCaptionHtml = buildPhotoCaptionHtml(r, dateInto, localTimeStr);
 
@@ -907,9 +920,12 @@
     setStatusPill(`⏳ خەریکی چاپی ڕاستەوخۆیە (${copiesLabel}) بێ دایالۆگ...`, 'loading');
 
     try {
+      const authHeaders = (typeof global.__RDLC_GET_AUTH_HEADERS === 'function')
+        ? (global.__RDLC_GET_AUTH_HEADERS() || {})
+        : {};
       const res = await fetch(`${resolveApiBase()}/api/print-direct`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           html: payload.html,
           copies: payload.copies,

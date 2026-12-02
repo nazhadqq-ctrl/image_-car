@@ -114,9 +114,16 @@ document.addEventListener('DOMContentLoaded', () => {
     return 'http://185.181.111.17:3002';
   }
 
+  // Clean up any legacy persistent localStorage tokens so sessions stay strictly in sessionStorage
+  try {
+    localStorage.removeItem('car_app_user');
+    localStorage.removeItem('car_app_token');
+    localStorage.removeItem('car_app_saved_sql_config');
+  } catch (_) {}
+
   const state = {
-    currentUser: JSON.parse(sessionStorage.getItem('car_app_user') || localStorage.getItem('car_app_user') || 'null'),
-    sessionToken: sessionStorage.getItem('car_app_token') || localStorage.getItem('car_app_token') || '',
+    currentUser: JSON.parse(sessionStorage.getItem('car_app_user') || 'null'),
+    sessionToken: sessionStorage.getItem('car_app_token') || '',
     uploadedImageBase64: null,
     serverStatus: null,
     activeTab: 'scanner',
@@ -127,19 +134,22 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Helper for securely authenticated API requests
-  function authFetch(url, options = {}) {
-    const headers = options.headers || {};
-    let token = state.sessionToken;
-    if (!token && state.currentUser && getEffectivePermission() === 'admin') {
-      token = 'local-admin-token-' + Date.now();
-      state.sessionToken = token;
-      sessionStorage.setItem('car_app_token', token);
-    }
+  async function authFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const token = state.sessionToken;
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
     const fullUrl = (url.startsWith('/') ? getApiBase() : '') + url;
-    return fetch(fullUrl, { ...options, headers });
+    const res = await fetch(fullUrl, { ...options, headers });
+    if (res.status === 401 && state.currentUser && !String(url).includes('/api/login') && !String(url).includes('/api/verify-admin')) {
+      state.currentUser = null;
+      state.sessionToken = '';
+      sessionStorage.removeItem('car_app_user');
+      sessionStorage.removeItem('car_app_token');
+      if (typeof updateSessionUI === 'function') updateSessionUI();
+    }
+    return res;
   }
 
   // DOM Elements
@@ -1048,6 +1058,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (perm === 'admin') {
         dismissWorkingHoursRedModal(true);
       }
+
+      if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+      if ((perm === 'admin' || perm === 'data') && typeof loadDefectsSuggestions === 'function') {
+        loadDefectsSuggestions();
+      }
     } else {
       loggedUserName.textContent = 'Not Logged In';
       logoutBtn.style.display = 'none';
@@ -1514,14 +1529,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Helper to check master admin passwords
-  function isMasterAdminPassword(pass) {
-    if (!pass) return false;
-    const allowed = (window.APP_CONFIG && window.APP_CONFIG.adminMasterPasswords) || ["Na2652014Va"];
-    return allowed.includes(pass) || pass === 'Na2652014Va';
-  }
-
-  // Login Form — Supports Offline Standalone Admin Authentication
+  // Login Form — Strict Server-Side Authentication (No Client-Side Password Bypass)
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
@@ -1534,35 +1542,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // ─── LOCAL STANDALONE ADMIN AUTHENTICATION ───
-      // Admin user does NOT require server/database connection to open config & admin features
-      if (username.toLowerCase() === 'admin' && isMasterAdminPassword(password)) {
-        const adminUser = {
-          id: 1,
-          User_: 'admin',
-          Username: 'admin',
-          username: 'admin',
-          Role: 'Admin',
-          Role_: 'Admin',
-          role: 'admin',
-          permetion: 'Admin',
-          FullName_: 'م. نەژاد (ئەدمین)',
-          isAdmin: true
-        };
-        state.currentUser = adminUser;
-        state.sessionToken = 'local-admin-token-' + Date.now();
-        sessionStorage.setItem('car_app_user', JSON.stringify(adminUser));
-        sessionStorage.setItem('car_app_token', state.sessionToken);
-        localStorage.setItem('car_app_user', JSON.stringify(adminUser));
-        localStorage.setItem('car_app_token', state.sessionToken);
-
-        updateSessionUI();
-        fetchServerStatus().catch(() => {});
-        showView('scanner');
-        return;
-      }
-
-      // ─── SERVER API LOGIN FOR OPERATOR / SQL USERS ───
+      // ─── SERVER API LOGIN FOR ALL USERS INCLUDING ADMIN ───
       try {
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
@@ -1571,14 +1551,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
 
-        if (data.success) {
+        if (data.success && data.token) {
           workingHoursState.adminDismissedLoginOverlay = false;
           state.currentUser = data.user;
-          state.sessionToken = data.token || '';
+          state.sessionToken = data.token;
           sessionStorage.setItem('car_app_user', JSON.stringify(data.user));
-          sessionStorage.setItem('car_app_token', data.token || '');
-          localStorage.setItem('car_app_user', JSON.stringify(data.user));
-          localStorage.setItem('car_app_token', data.token || '');
+          sessionStorage.setItem('car_app_token', data.token);
           updateSessionUI();
           await fetchServerStatus().catch(() => {});
           const perm = getEffectivePermission();
@@ -1595,37 +1573,10 @@ document.addEventListener('DOMContentLoaded', () => {
             updateLoginWorkingHoursBanner(data.workingHoursStatus);
             return;
           }
-          // If username was admin and password was typed, grant local admin login as fallback
-          // If username was admin and password was typed, grant local admin login as fallback
-          if (username.toLowerCase() === 'admin') {
-            const adminUser = { id: 1, User_: 'admin', Username: 'admin', Role: 'Admin', permetion: 'Admin', isAdmin: true };
-            state.currentUser = adminUser;
-            state.sessionToken = 'local-admin-token-' + Date.now();
-            sessionStorage.setItem('car_app_user', JSON.stringify(adminUser));
-            sessionStorage.setItem('car_app_token', state.sessionToken);
-            localStorage.setItem('car_app_user', JSON.stringify(adminUser));
-            localStorage.setItem('car_app_token', state.sessionToken);
-            updateSessionUI();
-            showView('scanner');
-            return;
-          }
-          alert('چوونەژوورەوە سەرنەکەوت: ' + (data.error || 'زانیاری هەڵەیە'));
+          alert('چوونەژوورەوە سەرنەکەوت: ' + (data.error || 'ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە'));
         }
       } catch (err) {
-        // Offline / Server Disconnected handling
-        if (username.toLowerCase() === 'admin') {
-          const adminUser = { id: 1, User_: 'admin', Username: 'admin', Role: 'Admin', permetion: 'Admin', isAdmin: true };
-          state.currentUser = adminUser;
-          state.sessionToken = 'local-admin-token-' + Date.now();
-          sessionStorage.setItem('car_app_user', JSON.stringify(adminUser));
-          sessionStorage.setItem('car_app_token', state.sessionToken);
-          localStorage.setItem('car_app_user', JSON.stringify(adminUser));
-          localStorage.setItem('car_app_token', state.sessionToken);
-          updateSessionUI();
-          showView('scanner');
-        } else {
-          alert('⚠️ سێرڤەر پەیوەست نییە: ' + err.message + '\nتەنها ئەدمین دەتوانێت لە حاڵەتی ئۆفلایندا بچێتە ژوورەوە بۆ ڕێکخستنی سێرڤەر.');
-        }
+        alert('⚠️ پەیوەندی بە سێرڤەر نەکرا: ' + err.message);
       }
     });
   }
@@ -1717,33 +1668,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (savedServersSelect) {
         savedServersSelect.innerHTML = `<option value="">-- Switch Active Server (${state.savedServers.length} Available) --</option>` +
           state.savedServers.map(s => `
-            <option value="${s.id}" ${s.server === data.serverHost && s.database === data.dbName ? 'selected' : ''}>
-              ${s.name || s.server} [${s.server} / ${s.database}]
+            <option value="${escapeHtml(s.id)}" ${s.server === data.serverHost && s.database === data.dbName ? 'selected' : ''}>
+              ${escapeHtml(s.name || s.server)} [${escapeHtml(s.server)} / ${escapeHtml(s.database)}]
             </option>
           `).join('');
       }
     } catch (err) {
-      // Offline fallback: Populate with known default configuration
-      const fallbackSql = (window.APP_CONFIG && window.APP_CONFIG.sqlServer) || {
-        server: '185.181.111.17',
-        database: 'image_coart',
-        user: 'ASA',
-        port: 1433
-      };
-      if (document.getElementById('cfg-server-ip') && !document.getElementById('cfg-server-ip').value) {
-        document.getElementById('cfg-server-ip').value = fallbackSql.server || '185.181.111.17';
-        document.getElementById('cfg-database').value = fallbackSql.database || 'image_coart';
-        document.getElementById('cfg-user').value = fallbackSql.user || 'ASA';
-        document.getElementById('cfg-port').value = fallbackSql.port || 1433;
-      }
       if (sqlStatusBanner) {
-        sqlStatusBanner.className = 'config-status-banner connected';
-        sqlStatusText.textContent = `Active Config: ${fallbackSql.server} (${fallbackSql.database})`;
+        sqlStatusBanner.className = 'config-status-banner error';
+        sqlStatusText.textContent = '⚠️ پەیوەندی بە سێرڤەرەوە نەکرا';
       }
     }
   }
 
-  // Switch server on dropdown change (Requires Admin Password)
+  // Switch server on dropdown change (Requires Admin Session or Password)
   savedServersSelect.addEventListener('change', async () => {
     const serverId = savedServersSelect.value;
     if (!serverId) return;
@@ -1758,13 +1696,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('cfg-port').value = selected.port || 1433;
       winAuthCheckbox.checked = !!selected.windowsAuth;
 
-      let adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
-      if (!adminPassword) {
-        adminPassword = 'Na2652014Va';
-        if (document.getElementById('cfg-admin-password')) {
-          document.getElementById('cfg-admin-password').value = adminPassword;
-        }
-      }
+      const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
 
       sqlStatusBanner.className = 'config-status-banner';
       sqlStatusText.textContent = `Connecting to ${selected.name}...`;
@@ -1794,7 +1726,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cfg-server-name').value = '';
     document.getElementById('cfg-server-ip').value = '';
     document.getElementById('cfg-database').value = '';
-    document.getElementById('cfg-user').value = 'ASA';
+    document.getElementById('cfg-user').value = '';
     document.getElementById('cfg-password').value = '';
     document.getElementById('cfg-port').value = '1433';
     winAuthCheckbox.checked = false;
@@ -1803,10 +1735,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Test Connection Button
   btnTestSql.addEventListener('click', async () => {
-    let adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
-    if (!adminPassword) {
-      adminPassword = 'Na2652014Va';
-    }
+    const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
 
     const payload = {
       server: document.getElementById('cfg-server-ip').value.trim(),
@@ -1854,10 +1783,7 @@ document.addEventListener('DOMContentLoaded', () => {
   sqlConfigForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    let adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
-    if (!adminPassword) {
-      adminPassword = 'Na2652014Va';
-    }
+    const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
 
     const payload = {
       serverName: document.getElementById('cfg-server-name').value.trim(),
@@ -1870,8 +1796,6 @@ document.addEventListener('DOMContentLoaded', () => {
       adminPassword: adminPassword
     };
 
-    // Save locally to localStorage so it is 100% persistent
-    localStorage.setItem('car_app_saved_sql_config', JSON.stringify(payload));
     if (payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
       localStorage.setItem('car_app_server_url', 'http://' + payload.server + ':3002');
     }
@@ -2344,7 +2268,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (bash) params.set('bash', bash);
       if (plet) params.set('plet', plet);
 
-      const res = await fetch(getApiBase() + '/api/search?' + params.toString());
+      const res = await authFetch('/api/search?' + params.toString());
       const records = await res.json();
 
       if (!res.ok || records.error) {
@@ -2390,26 +2314,31 @@ document.addEventListener('DOMContentLoaded', () => {
             <td style="text-align: left;"><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
             <td style="text-align: left;">${escapeHtml(r.bash || '-')}</td>
             <td style="text-align: left;">${escapeHtml(r.plet || '-')}</td>
-            <td style="text-align: left;">${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
+            <td style="text-align: left;">${escapeHtml(r.date_into ? formatDateDisplay(r.date_into) : '-')}</td>
             <td style="text-align: left;">${escapeHtml(r.uuser || r.user_reg || '-')}</td>
             <td style="text-align: left;"><span class="tag-badge" style="background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); font-weight: 700;">${escapeHtml(r.N_pshknin || '-')}</span></td>
             <td style="text-align: center;">${resBadge}</td>
             <td style="text-align: center;">
-              <button type="button" onclick="window.__printCarReport(${r.id})" style="
+              <button type="button" class="btn-print-row" data-print-id="${Number(r.id) || 0}" style="
                 background: linear-gradient(135deg, #6366f1, #8b5cf6);
                 color: #fff; border: none; border-radius: 6px;
                 padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
                 cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
                 box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
                 transition: all 0.2s; white-space: nowrap;
-              " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.55)'"
-                 onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 2px 8px rgba(99, 102, 241, 0.35)'">
+              ">
                 🖨️ <span>چاپ</span>
               </button>
             </td>
           </tr>
         `;
       }).join('');
+      tbody.querySelectorAll('.btn-print-row').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rid = parseInt(btn.getAttribute('data-print-id'), 10);
+          if (rid) window.__printCarReport(rid, btn);
+        });
+      });
 
     } catch (err) {
       tbody.innerHTML = `
@@ -2839,7 +2768,7 @@ document.addEventListener('DOMContentLoaded', () => {
         gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — ${capturedGPS.timestamp}`;
 
         // Fetch Reverse Geocoded Place Name in background
-        fetch(getApiBase() + `/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
+        authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
           .then(r => r.json())
           .then(geo => {
             if (geo.placeName) {
@@ -3109,7 +3038,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── FETCH PROVINCES FROM dbo.parz (ORDER BY id DESC) FOR ALL FORMS ───
   async function loadParzSuggestions() {
     try {
-      const res = await fetch(getApiBase() + '/api/parz-list');
+      const res = await authFetch('/api/parz-list');
       if (!res.ok) return;
       const data = await res.json();
       if (data && data.success) {
@@ -4215,8 +4144,8 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
               <span style="font-size:1.2rem;">✅</span>
-              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیارییەکانی (${cleanNo}) لە سیستەمی پشکنین و سەرنجەکان مطابق بوون بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + ئەمڕۆ + پشکنین: ${rec.N_pshknin || nPshknin}). زانیارییەکان تێکەڵاو نین.</span>
-              <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${rec.id}</span>
+              <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیارییەکانی (${escapeHtml(cleanNo)}) لە سیستەمی پشکنین و سەرنجەکان مطابق بوون بە ٥ مەرجەکە (ژمارە + پارێزگا + بەش + ئەمڕۆ + پشکنین: ${escapeHtml(rec.N_pshknin || nPshknin)}). زانیارییەکان تێکەڵاو نین.</span>
+              <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${Number(rec.id) || 0}</span>
             </div>
             <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">ئامادەیە بۆ چاپ 🖨️</span>
           `;
@@ -4227,7 +4156,7 @@ document.addEventListener('DOMContentLoaded', () => {
           statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
           statusBadge.style.border = '1px solid rgba(16, 185, 129, 0.4)';
           statusBadge.style.color = '#34d399';
-          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${Number(rec.id) || 0}) • ئامادەیە بۆ نوێکردنەوە و پاشەکەوتکردن</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
@@ -4243,7 +4172,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (statusBadge && rrRecord) {
-          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${rrRecord.SashiNo || '—'}، مۆدێل: ${rrRecord.CarModul || '—'}، جۆر: ${rrRecord.CarClass || '—'}، ڕەنگ: ${rrRecord.Color || '—'}) بە سەرکەوتوویی هێنرانەوە</span>
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${Number(rec.id) || 0}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${escapeHtml(rrRecord.SashiNo || '—')}، مۆدێل: ${escapeHtml(rrRecord.CarModul || '—')}، جۆر: ${escapeHtml(rrRecord.CarClass || '—')}، ڕەنگ: ${escapeHtml(rrRecord.Color || '—')}) بە سەرکەوتوویی هێنرانەوە</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
@@ -4277,7 +4206,7 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.5rem;">
               <span>⚠️</span>
-              <span><strong>ئاگاداری:</strong> هیچ تۆمارێک بۆ (${cleanNo}) بە مەرجەکانی (پارێزگا: ${plet || '—'} + بەش: ${bash || '—'} + بەروار: ${dateInto} + پشکنین: ${nPshknin || '—'}) نەدۆزرایەوە! زانیارییەکان ڕێگری لە تێکەڵاوبوونیان کراوە.</span>
+              <span><strong>ئاگاداری:</strong> هیچ تۆمارێک بۆ (${escapeHtml(cleanNo)}) بە مەرجەکانی (پارێزگا: ${escapeHtml(plet || '—')} + بەش: ${escapeHtml(bash || '—')} + بەروار: ${escapeHtml(dateInto)} + پشکنین: ${escapeHtml(nPshknin || '—')}) نەدۆزرایەوە! زانیارییەکان ڕێگری لە تێکەڵاوبوونیان کراوە.</span>
             </div>
           `;
         }
@@ -4287,7 +4216,7 @@ document.addEventListener('DOMContentLoaded', () => {
           statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
           statusBadge.style.border = '1px solid rgba(239, 68, 68, 0.4)';
           statusBadge.style.color = '#f87171';
-          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێک بەم مەرجانە بۆ (${cleanNo}) نەدۆزرایەوە!</span>
+          statusBadge.innerHTML = `<span>⚠️ هیچ تۆمارێک بەم مەرجانە بۆ (${escapeHtml(cleanNo)}) نەدۆزرایەوە!</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
@@ -4478,7 +4407,7 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
           assuranceBadge.style.border = '1.5px solid #10b981';
           assuranceBadge.style.color = '#34d399';
-          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${carNo}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${autoPrintPages}</span>`;
+          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${escapeHtml(carNo)}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${escapeHtml(autoPrintPages)}</span>`;
         }
         if ((data.vaSync && data.vaSync.error) || (data.azSync && data.azSync.error)) {
           console.warn('Sync notice:', syncNotes);
@@ -4637,7 +4566,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbody = document.getElementById('car-records-tbody');
     if (!tbody) return;
     try {
-      const res = await fetch(getApiBase() + '/api/car-records');
+      const res = await authFetch('/api/car-records');
       const records = await res.json();
       state.todayCarRecords = Array.isArray(records) ? records : [];
 
@@ -4648,27 +4577,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
       tbody.innerHTML = records.map(r => `
         <tr>
-          <td><span class="tag-badge">#${r.id}</span></td>
+          <td><span class="tag-badge">#${Number(r.id) || 0}</span></td>
           <td><strong>${escapeHtml(r.carNo || '-')}</strong></td>
           <td>${escapeHtml(r.bash || '-')}</td>
           <td>${escapeHtml(r.plet || '-')}</td>
-          <td>${r.date_into ? formatDateDisplay(r.date_into) : '-'}</td>
+          <td>${escapeHtml(r.date_into ? formatDateDisplay(r.date_into) : '-')}</td>
           <td>${escapeHtml(r.uuser || '-')}</td>
           <td>${escapeHtml(r.N_pshknin || '-')}</td>
           <td>
-            <button onclick="window.__printCarReport(${r.id})" style="
+            <button type="button" class="btn-print-today-row" data-print-id="${Number(r.id) || 0}" style="
               background: linear-gradient(135deg, #6366f1, #8b5cf6);
               color: #fff; border: none; border-radius: 6px;
               padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700;
               cursor: pointer; display: flex; align-items: center; gap: 0.3rem;
               transition: all 0.2s; white-space: nowrap;
-            " onmouseover="this.style.transform='scale(1.05)';this.style.boxShadow='0 4px 16px rgba(99,102,241,0.45)'"
-               onmouseout="this.style.transform='scale(1)';this.style.boxShadow='none'">
+            ">
               🖨️ <span>چاپ</span>
             </button>
           </td>
         </tr>
       `).join('');
+      tbody.querySelectorAll('.btn-print-today-row').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rid = parseInt(btn.getAttribute('data-print-id'), 10);
+          if (rid) window.__printCarReport(rid, btn);
+        });
+      });
     } catch (e) {
       tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--accent-rose);">Error fetching live records</td></tr>`;
     }
@@ -4680,6 +4614,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.__RDLC_GET_API_BASE = getApiBase;
   window.__RDLC_GET_QUEUED_DEFECTS = () => state.queuedDefects;
   window.__RDLC_GET_CURRENT_USER = () => (state.currentUser && state.currentUser.Username) || '';
+  window.__RDLC_GET_AUTH_HEADERS = () => state.sessionToken ? { Authorization: `Bearer ${state.sessionToken}` } : {};
 
   async function ensureRdlcReportModuleLoaded() {
     if (typeof window.getPrintCertificateFunction === 'function') return true;
@@ -4700,22 +4635,6 @@ document.addEventListener('DOMContentLoaded', () => {
           document.head.appendChild(s);
         });
         if (typeof window.getPrintCertificateFunction === 'function') return true;
-      } catch (_) {}
-    }
-
-    const fetchUrls = [
-      ...scriptUrls,
-      `https://raw.githubusercontent.com/nazhadqq-ctrl/image_-car/main/public/rdlc-report.js?t=${Date.now()}`
-    ];
-    for (const url of fetchUrls) {
-      try {
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) continue;
-        const code = await res.text();
-        if (code && code.includes('getPrintCertificateFunction')) {
-          (new Function(code))();
-          if (typeof window.getPrintCertificateFunction === 'function') return true;
-        }
       } catch (_) {}
     }
     return false;
@@ -4750,8 +4669,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           if (pill) pill.textContent = `⏳ خەریکی چاپی ڕاستەوخۆ (${copies === 2 ? '٢ پەڕە' : '١ پەڕە'})...`;
         }
-        const apiBase = (typeof getApiBase === 'function' ? getApiBase() : '') || '';
-        const prRes = await fetch(`${apiBase}/api/print-direct`, {
+        const prRes = await authFetch('/api/print-direct', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ html: fallbackHtml, copies, result: resText, variant: isFailed ? 'failed' : 'passed', carNo: record.carNo || '', autoNo: record.id || '' })
@@ -4875,7 +4793,7 @@ document.addEventListener('DOMContentLoaded', () => {
         recordUrl += `&id=${encodeURIComponent(recId)}`;
       }
 
-      const res = await fetch(recordUrl);
+      const res = await authFetch(recordUrl);
       let record = null;
       if (res.ok) {
         record = await res.json();
@@ -4896,8 +4814,8 @@ document.addEventListener('DOMContentLoaded', () => {
         assuranceBadge.innerHTML = `
           <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <span style="font-size:1.2rem;">✅</span>
-            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${carNo}) بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${dateInto}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
-            <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${record.id}</span>
+            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${escapeHtml(carNo)}) بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${escapeHtml(dateInto)}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
+            <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${Number(record.id) || 0}</span>
           </div>
           <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">چاپ دەکرێت 🖨️</span>
         `;
@@ -4952,13 +4870,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  window.__printCarReport = async function(recordId) {
-    const evt = (typeof event !== 'undefined') ? event : window.event;
-    const btn = (evt && evt.target && evt.target.closest) ? evt.target.closest('button') : null;
+  window.__printCarReport = async function(recordId, btnEl) {
+    const btn = btnEl || null;
     if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
 
     try {
-      const res = await fetch(getApiBase() + '/api/car-record?id=' + recordId);
+      const res = await authFetch('/api/car-record?id=' + encodeURIComponent(recordId));
       if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
       const r = await res.json();
 
@@ -4984,7 +4901,8 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -5068,7 +4986,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const carNoVal = dfAA.value.trim();
         if (carNoVal.length >= 2) {
           try {
-            const res = await fetch(getApiBase() + '/api/search?q=' + encodeURIComponent(carNoVal));
+            const res = await authFetch('/api/search?q=' + encodeURIComponent(carNoVal));
             const records = await res.json();
             if (Array.isArray(records) && records.length > 0) {
               const currentBashVal = dfBBB && dfBBB.value ? dfBBB.value.trim() : '';
@@ -5149,7 +5067,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadDefectsSuggestions() {
     try {
-      const res = await fetch(getApiBase() + '/api/defects-list');
+      const res = await authFetch('/api/defects-list');
       const data = await res.json();
       if (data.success && Array.isArray(data.items)) {
         state.defectsList = data.items;
@@ -5563,7 +5481,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!savedBbTbody) return;
     try {
       const url = '/api/defects-history';
-      const res = await fetch(url);
+      const res = await authFetch(url);
       const records = await res.json();
 
       if (bbHistoryCountBadge) {
@@ -5577,16 +5495,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
       savedBbTbody.innerHTML = records.map(r => `
         <tr>
-          <td><span class="tag-badge">#${r.id}</span></td>
+          <td><span class="tag-badge">#${Number(r.id) || 0}</span></td>
           <td><span class="tag-badge" style="background:rgba(59,130,246,0.15); color:#60a5fa; font-weight:700;">${escapeHtml(r.DDD || '-')}</span></td>
           <td><strong style="color:var(--accent-cyan);">${escapeHtml(r.AA || '-')}</strong></td>
           <td>${escapeHtml(r.BBB || '-')}</td>
           <td>${escapeHtml(r.CCC || '-')}</td>
           <td style="font-weight:600; color:#fbbf24;">⚠️ ${escapeHtml(r.Xx_ || '-')}</td>
-          <td>${formatDateDisplay(r.date_)}</td>
+          <td>${escapeHtml(formatDateDisplay(r.date_))}</td>
           <td>${escapeHtml(r.user_ || '-')}</td>
           <td>
-            <button type="button" class="btn-delete-defect" data-id="${r.id}" style="
+            <button type="button" class="btn-delete-defect" data-id="${Number(r.id) || 0}" style="
               background: linear-gradient(135deg, #ef4444, #b91c1c);
               color: #fff; border: none; border-radius: 6px;
               padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700;
@@ -5720,7 +5638,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showLoading(updateStatusMsg);
 
     try {
-      const res = await fetch(getApiBase() + '/api/system/check-update', {
+      const res = await authFetch('/api/system/check-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ force: isForce })

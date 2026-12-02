@@ -2,7 +2,16 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.48 (Build 1335)
+- **دوایین وەشان:** v1.8.49 (Build 1340)
+
+---
+
+## پوختەی وەشانی v1.8.49 (Build 1340):
+- **قەپاتکردنی گشتگیری کەلێن و هەڕەشە ئەمنییەکان لە تەواوی سیستەم ([server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [config.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/config.js)، [rdlc-report.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/rdlc-report.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [auto-updater.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/auto-updater.js)، [desktop-main.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/desktop-main.js)، [github-sync.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/github-sync.js)):**
+  1. **نەهێشتنی تۆکنی ساختە و چوونەژوورەوەی بێ پاسۆرد:** سڕینەوەی تۆکنە پێشبینیكراوەکانی `local-admin-token-` / `admin-` لە `verifySession` و `authFetch`، و لابردنی چوونەژوورەوەی بێ پاسۆردی `admin` لە `app.js`، لەگەڵ گواستنەوەی تۆکنەکان بۆ `sessionStorage` و هەڵوەشاندنەوەی سیشن لە کاتی سڕینەوە یان ڕاگرتنی یوزەر.
+  2. **پاراستنی تەواوی ئێندپۆینتەکان بە Auth و RBAC (`requireAuth` / `requireAdmin`):** داخستنی هەموو ڕاوتەکانی داتا، گەڕان، پرنت (`/api/print-direct`)، ئەپدەیت (`/api/system/check-update`)، AZ/RR/BB، و `reverse-geocode` بە تۆکنی کریپتۆگرافی و ڕۆڵی `Admin`/`Data`/`User`، لەگەڵ `isIpThrottled` لەسەر هەموو ئێندپۆینتەکانی پاسۆردی ئەدمین.
+  3. **لابردنی زانیاری نهێنی و پاسۆردە ئاشکراکان لە کۆد و هاشکردنی `Tbl_User`:** لابردنی تەواوی پاسۆرد و ئایپی داتابەیس لە `config.js`، `app.js`، `index.html`، و `server.js` بۆ ناو `.env` (بە هاشی `bcrypt`)، لابردنی `config.json` لە `github-sync.js`، و هاشکردنی پاسۆردەکان لە `Tbl_User` بە `bcrypt`.
+  4. **پاراستنی SQL و XSS و چاپ و ئەپدەیتەر و Electron:** پارامیتەرایزکردنی `TOP (@limit)` لە `AzTableService`، ئێسکەیپکردنی LIKE wildcards، پاککردنەوەی هەڵەی SQL لە وەڵامی API، زیادکردنی `sandbox` بۆ iframeی RDLC و پاککردنەوەی `<script>` لە `/api/print-direct`، ڕێگری لە Path Traversal لە `server.js` و `auto-updater.js`، دیاریکردنی CORS، و چالاککردنی `webSecurity: true` و `sandbox: true` لە `desktop-main.js`.
 
 ---
 
