@@ -1931,7 +1931,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const originalBtnText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە لە [Tbl_User]...';
+        submitBtn.textContent = '⏳ خەریکی تۆمارکردنە...';
       }
 
       try {
@@ -1942,7 +1942,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (data.success) {
-          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە لە [Tbl_User]!`);
+          alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە!`);
           addUserForm.reset();
           loadUsersList();
         } else {
@@ -1962,7 +1962,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadUsersList() {
     const tbody = document.getElementById('users-table-tbody');
     if (!tbody) return;
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران لە [Tbl_User]</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران</td></tr>`;
     
     try {
       const res = await authFetch('/api/users');
@@ -1976,7 +1976,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const users = Array.isArray(data) ? data : [];
 
       if (users.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک لە [Tbl_User] نەدۆزرایەوە</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک نەدۆزرایەوە</td></tr>`;
         return;
       }
 
@@ -2057,7 +2057,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', async () => {
           const id = parseInt(btn.getAttribute('data-id'));
           const user = btn.getAttribute('data-user');
-          if (!confirm(`ئایا دڵنیایت لە سڕینەوەی بەکارهێنەری '${user}' لە dbo.image_user؟`)) return;
+          if (!confirm(`ئایا دڵنیایت لە سڕینەوەی بەکارهێنەری '${user}'؟`)) return;
           try {
             const r = await authFetch('/api/users/delete', {
               method: 'POST',
@@ -2311,7 +2311,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr>
         <td colspan="8" style="text-align: center; color: var(--accent-cyan); padding: 2rem;">
           <div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 700;">
-            <span>🔄 خەریکی گەڕانە لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان...</span>
+            <span>🔄 خەریکی گەڕانە بۆ سەرجەم بەروارەکان...</span>
           </div>
         </td>
       </tr>
@@ -2441,7 +2441,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
                 <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
                 <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) پڕبکەرەوە و دوگمەی گەڕان دابگرە</div>
-                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
               </td>
             </tr>
           `;
@@ -3561,7 +3561,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data.updated) {
           alert(`✅ زانیارییەکانی ئۆتۆمبێلی (${carNo}) لە سیستەم بە سەرکەوتوویی نوێکرانەوە (Update)!`);
         } else {
-          alert('✅ زانیاری و وێنەی ئۆتۆمبێل بە سەرکەوتوویی لە SQL Server پاشەکەوت کرا!');
+          alert('✅ زانیاری و وێنەی ئۆتۆمبێل بە سەرکەوتوویی لە سیستەم پاشەکەوت کرا!');
         }
         state.lastCarRecord = payload;
         resetScannerForm();
@@ -4129,14 +4129,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (statusBadge && rrRecord) {
-          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${rrRecord.SashiNo || '—'}، مۆدێل: ${rrRecord.CarModul || '—'}، جۆر: ${rrRecord.CarClass || '—'}، ڕەنگ: ${rrRecord.Color || '—'}) لە خشتەی RR هێنرانەوە</span>
+          statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${rec.id}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${rrRecord.SashiNo || '—'}، مۆدێل: ${rrRecord.CarModul || '—'}، جۆر: ${rrRecord.CarClass || '—'}، ڕەنگ: ${rrRecord.Color || '—'}) بە سەرکەوتوویی هێنرانەوە</span>
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
         }
 
         if (isExplicitClick) {
           let alertMsg = `✅ دڵنیایی درا: تۆماری ئۆتۆمبێلی ژمارە (${cleanNo}) ڕاکێشرا!\nتۆماری ژمارە: #${rec.id}\nبەروار: ${rec.date_into ? String(rec.date_into).slice(0, 10) : ''}\nپشکنین: ${rec.N_pshknin || ''}\nوێنەی تۆمارکراو: ${rec.hasPic ? 'هەیە 📷' : 'نییە'}\n\nسەرجەم ٥ مەرجەکە تەواون و ڕیکۆردەکان تێکەڵاو نین.`;
           if (rrRecord) {
-            alertMsg += `\n\n✅ زانیارییە سەرەکییەکانی ئۆتۆمبێل لە خشتەی (RR) بەسەرکەوتوویی پڕکرانەوە:
+            alertMsg += `\n\n✅ زانیارییە سەرەکییەکانی ئۆتۆمبێل بەسەرکەوتوویی پڕکرانەوە:
 • ژمارەی شاسی: ${rrRecord.SashiNo || '—'}
 • جۆری ئۆتۆمبێل: ${rrRecord.CarClass || '—'}
 • مۆدێل: ${rrRecord.CarModul || '—'}
@@ -4259,7 +4259,7 @@ document.addEventListener('DOMContentLoaded', () => {
           id = checkData.record.id;
           if (recIdEl) recIdEl.value = id;
         } else {
-          alert(`⚠️ هیچ تۆمارێکی پێشوو بۆ ئۆتۆمبێلی ژمارە (${carNo}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.`);
+          alert(`⚠️ هیچ تۆمارێکی پێشوو بۆ ئۆتۆمبێلی ژمارە (${carNo}) نەدۆزرایەوە!\n\nتکایە سەرەتا لە بەشی تابلێت/وێنەگرتن وێنەی ئۆتۆمبێلەکە تۆمار بکە، پاشان لێرە زانیارییەکان ئەپدەیت بکە.`);
           if (submitBtn) {
             submitBtn.disabled = false;
             submitBtn.innerHTML = origBtnContent;
@@ -4336,18 +4336,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data.success) {
         let syncNotes = '';
         if (data.vaSync && data.vaSync.inserted) {
-          syncNotes += '\n📤 داتا بە سەرکەوتوویی نێردرا بۆ خشتەی VA لە داتابەیسی تاقیگە (١ جار).';
+          syncNotes += '\n📤 داتا بە سەرکەوتوویی لە سیستەم تۆمارکرا (١ جار).';
         } else if (data.vaSync && data.vaSync.alreadyExists) {
-          syncNotes += '\nℹ️ ئەم تۆمارە پێشتر لە خشتەی VA تۆمارکراوە (دووبارە نەکرایەوە).';
+          syncNotes += '\nℹ️ ئەم تۆمارە پێشتر تۆمارکراوە (دووبارە نەکرایەوە).';
         } else if (data.vaSync && data.vaSync.error) {
-          syncNotes += `\n⚠️ هۆشداری VA: ${data.vaSync.error}`;
+          syncNotes += `\n⚠️ ئاگاداری هاوتاکردن: ${data.vaSync.error}`;
         }
         if (data.azSync && data.azSync.inserted) {
-          syncNotes += '\n🛑 لەبەر ئەنجامی دەرنەچووە، زانیارییەکە بە ناوی تاقیگە نێردرا بۆ خشتەی AZ.';
+          syncNotes += '\n🛑 لەبەر ئەنجامی دەرنەچووە، زانیارییەکە بە ناوی تاقیگە تۆمارکرا.';
         } else if (data.azSync && data.azSync.alreadyExists) {
-          syncNotes += '\nℹ️ ئەم تۆمارە پێشتر لە خشتەی AZ تۆمارکراوە (دووبارە نەکرایەوە).';
+          syncNotes += '\nℹ️ ئەم تۆمارەی دەرنەچووە پێشتر تۆمارکراوە (دووبارە نەکرایەوە).';
         } else if (data.azSync && data.azSync.error) {
-          syncNotes += `\n⚠️ هۆشداری AZ: ${data.azSync.error}`;
+          syncNotes += `\n⚠️ ئاگاداری: ${data.azSync.error}`;
         }
 
         alert(`✅ زانیارییەکان بە سەرکەوتوویی لە سیستەم تۆمارکران / نوێکرانەوە بۆ ئۆتۆمبێلی ژمارە: ${carNo} (پشکنینی: ${N_pshknin || "یەکەم"})!${syncNotes}`);
@@ -6792,7 +6792,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (!record || (!record.id && !record.carNo)) {
-        alert(`⚠️ هیچ تۆمارێکی وێنە و پشکنین بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${plet} + ${bash} + ${N_pshknin}) بۆ بەرواری ئەمڕۆ (${dateInto}) لە خشتەی CAR_ نەدۆزرایەوە!\n\nدڵنیایی ڕاکێشان نادرێت تاوەکو تۆمار لە خشتەی CAR_ بوونی نەبێت.`);
+        alert(`⚠️ هیچ تۆمارێکی وێنە و پشکنین بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${plet} + ${bash} + ${N_pshknin}) بۆ بەرواری ئەمڕۆ (${dateInto}) نەدۆزرایەوە!\n\nدڵنیایی ڕاکێشان نادرێت تاوەکو تۆمار لە سیستەمدا بوونی نەبێت.`);
         return;
       }
 

@@ -188,11 +188,11 @@
     <!-- TAB 2: SEARCH RECORDS (گەڕان لە داتابەیس) -->
     <section id="view-search" class="page-view">
       <div class="glass-card">
-        <h2 class="card-title">
+        <h2 class="card-title" dir="rtl" style="justify-content: center; text-align: center;">
           <i data-lucide="search" style="color: var(--accent-cyan);"></i>
           <span>گەڕان لە تۆمارەکانی داتابەیس</span>
         </h2>
-        <p class="card-subtitle">گەڕان بە مەرجی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) لە خشتەی CAR_ بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن</p>
+        <p class="card-subtitle" dir="rtl" style="text-align: right;">بۆ دۆزینەوەی سوار ڕەوی تۆمار کراو تکایە (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) هەڵبژێرە پاشان گەڕان بکە</p>
 
         <!-- Search Filter Form (Single Row RTL: Car No [10 chars] -> Province [30 chars] -> Bash [20 chars] -> Search -> Clear) -->
         <form id="search-records-form" autocomplete="off" style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 1.5rem; direction: rtl;" dir="rtl" onsubmit="return false;">
@@ -206,7 +206,7 @@
           </div>
 
           <div class="form-group" style="flex: 1 1 240px; max-width: 280px; min-width: 210px; margin-bottom: 0;">
-            <label style="font-size: 0.82rem; white-space: nowrap;">ناوی پارێزگا یان شوێن (Province / Plet)</label>
+            <label style="font-size: 0.82rem; white-space: nowrap;">ناوی پارێزگا یان شوێن</label>
             <select id="search-car-plet" dir="rtl" style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.92rem; font-weight: 500;">
               <option value="">-- هەموو پارێزگاکان --</option>
               <option value="سلێمانى">سلێمانى</option>
@@ -232,7 +232,7 @@
           </div>
 
           <div class="form-group" style="flex: 0 1 190px; max-width: 210px; min-width: 165px; margin-bottom: 0;">
-            <label style="font-size: 0.82rem; white-space: nowrap;">بەش (Category / Bash)</label>
+            <label style="font-size: 0.82rem; white-space: nowrap;">بەش</label>
             <select id="search-car-bash" dir="rtl" style="width: 100%; height: 40px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.92rem; font-weight: 500;">
               <option value="">-- هەموو بەشەکان --</option>
               <option value="تایبەت">تایبەت</option>
@@ -284,7 +284,7 @@
                 <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; direction: rtl;">
                   <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
                   <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل، پارێزگا یان بەش) بنووسە و دوگمەی گەڕان دابگرە</div>
-                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان لە خشتەی [CAR_] بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
                 </td>
               </tr>
             </tbody>
@@ -328,19 +328,19 @@
           <i data-lucide="users" style="color: var(--accent-amber);"></i>
           <span>User Management</span>
         </h2>
-        <p class="card-subtitle">Manage operator accounts directly from SQL Server table <code>[image_coart].[dbo].[Tbl_User]</code></p>
+        <p class="card-subtitle">Manage operator accounts and system permissions</p>
 
         <form id="add-user-form" class="form-grid" autocomplete="off" style="margin-bottom: 1.5rem;">
           <div class="form-group">
-            <label>Username [User_]</label>
+            <label>Username</label>
             <input type="text" id="new-user-name" required placeholder="e.g. operator1" autocomplete="off">
           </div>
           <div class="form-group">
-            <label>Password [password]</label>
+            <label>Password</label>
             <input type="text" id="new-user-pass" required placeholder="Password" autocomplete="off">
           </div>
           <div class="form-group">
-            <label>Permission [permetion]</label>
+            <label>Permission</label>
             <select id="new-user-role">
               <option value="User">User (تەنها تۆمارکردنی زانیاری و وێنە)</option>
               <option value="Data">Data (ئەنجام و وردەکاری + کەموکوڕی)</option>
@@ -348,26 +348,26 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Status [on_off]</label>
+            <label>Status</label>
             <select id="new-user-status">
               <option value="on">on (مفعل)</option>
               <option value="off">off (معطل)</option>
             </select>
           </div>
           <div class="form-group full-width" style="margin-top: 0.5rem;">
-            <button type="submit" class="btn btn-secondary" style="width: 100%;">+ Add User to [Tbl_User]</button>
+            <button type="submit" class="btn btn-secondary" style="width: 100%;">+ Add User</button>
           </div>
         </form>
 
-        <h4 style="font-size:0.85rem; margin-bottom:0.65rem; color:var(--text-label);">Accounts in <code>[image_coart].[dbo].[Tbl_User]</code></h4>
+        <h4 style="font-size:0.85rem; margin-bottom:0.65rem; color:var(--text-label);">User Accounts</h4>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
                 <th>ID</th>
-                <th>User_</th>
-                <th>Permetion</th>
-                <th>Status [on_off]</th>
+                <th>Username</th>
+                <th>Permission</th>
+                <th>Status</th>
                 <th>Password</th>
                 <th>Actions</th>
               </tr>
@@ -465,7 +465,7 @@
 
           <!-- Camera Capture + GPS Stamp (getUserMedia) -->
           <div class="form-group full-width">
-            <label>📷 وێنەی ئۆتۆمبێل [pic] — کامێرای ڕاستەوخۆ و شوێنی جوگرافی</label>
+            <label>📷 وێنەی ئۆتۆمبێل — کامێرای ڕاستەوخۆ و شوێنی جوگرافی</label>
 
             <!-- GPS Status Bar -->
             <div id="gps-status-bar" style="

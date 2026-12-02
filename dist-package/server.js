@@ -2869,7 +2869,7 @@ const server = http.createServer((req, res) => {
       } catch (updateErr) {
         console.error('Error updating CAR_ record:', updateErr);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ success: false, error: 'هەڵەی داتابەیس لە کاتی ئەپدەیتکردن: ' + updateErr.message }));
+        return res.end(JSON.stringify({ success: false, error: 'هەڵە لە کاتی ئەپدەیتکردن: ' + updateErr.message }));
       }
     });
     return;
@@ -2951,8 +2951,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
           success: true,
-          server: '62.201.232.190',
-          message: 'داتا بە سەرکەوتوویی لە خشتەی AZ لەسەر سێرڤەری 62.201.232.190 تۆمارکرا',
+          message: 'داتا بە سەرکەوتوویی لە سیستەم تۆمارکرا',
           id: newId
         }));
       } catch (insertErr) {
@@ -3105,7 +3104,7 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({
         success: false,
         notFound: true,
-        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) بوونیان هەبێت بۆ هێنانەوەی زانیاری لە خشتەی RR'
+        error: 'پێویستە هەموو مەرجەکان (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) بوونیان هەبێت بۆ هێنانەوەی زانیاری'
       }));
     }
 
@@ -3121,7 +3120,7 @@ const server = http.createServer((req, res) => {
       `).then(result => {
         if (!result.recordset || result.recordset.length === 0) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک لە خشتەی RR بەم ژمارەیە نەدۆزرایەوە' }));
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک بەم ژمارەیە نەدۆزرایەوە' }));
         }
 
         const normalizeText = (str) => {
@@ -3152,7 +3151,7 @@ const server = http.createServer((req, res) => {
 
         if (!matched) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: false, notFound: true, error: 'ئەم ئۆتۆمبێلە بە مەرجەکانی (بەش + پارێزگا) لە خشتەی RR نەدۆزرایەوە' }));
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'ئەم ئۆتۆمبێلە بە مەرجەکانی (بەش + پارێزگا) نەدۆزرایەوە' }));
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
