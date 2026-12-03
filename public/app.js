@@ -4443,7 +4443,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof window.clearCarDetailsAllFields === "function") {
           window.clearCarDetailsAllFields();
         }
-        if (carNoInput) carNoInput.focus();
+        const rdlcModalEl = document.getElementById('rdlc-report-modal');
+        if (carNoInput && (!rdlcModalEl || rdlcModalEl.style.display !== 'flex')) carNoInput.focus();
       } else {
         if (data.workingHoursLocked && data.workingHoursStatus) {
           triggerWorkingHoursRedModal(data.workingHoursStatus);
@@ -4748,8 +4749,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const existingModal = document.getElementById('az-red-screen-modal');
     if (existingModal) existingModal.remove();
 
+    const rdlcModal = document.getElementById('rdlc-report-modal');
+    const isRdlcOpen = rdlcModal && rdlcModal.style.display === 'flex';
     const carNoInput = document.getElementById('cd-carNo');
-    if (carNoInput) carNoInput.focus();
+    if (carNoInput && !isRdlcOpen) carNoInput.focus();
   };
 
   window.printCarDetailsFromForm = async function() {

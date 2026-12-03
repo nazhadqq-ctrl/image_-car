@@ -146,13 +146,26 @@
   function sanitizeImageUri(uri) {
     if (!uri || typeof uri !== 'string') return '';
     const trimmed = uri.trim();
-    if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
-      return trimmed;
+    if (/^data:image\/(jpeg|jpg|png|webp|gif|bmp);base64,/i.test(trimmed)) {
+      const compact = trimmed.replace(/\s+/g, '');
+      if (/^data:image\/(jpeg|jpg|png|webp|gif|bmp);base64,[A-Za-z0-9+/=]+$/i.test(compact)) {
+        return compact;
+      }
     }
-    if (/^\/[a-zA-Z0-9_.\-/]+\.(png|jpe?g|webp|svg)$/i.test(trimmed)) {
+    if (/^\/[a-zA-Z0-9_.\-/]+\.(png|jpe?g|webp|svg|bmp)$/i.test(trimmed)) {
       return trimmed;
     }
     return '';
+  }
+
+  function stripActiveHtmlVectors(html) {
+    return String(html || '')
+      .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+      .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
+      .replace(/<object\b[\s\S]*?<\/object>/gi, '')
+      .replace(/<embed\b[^>]*>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript\s*:/gi, 'blocked:');
   }
 
   function buildRdlcCertificateHtml(r, forcedVariant) {
@@ -198,9 +211,10 @@
     const cleanResult = String(result || defaultResult).replace(/[\[\]]/g, '').trim();
     const nNote = r.Nnote || r.notes || '';
     const ctxUser = global.__RDLC_GET_CURRENT_USER ? global.__RDLC_GET_CURRENT_USER() : '';
+    const cdUserEl = document.getElementById('cd-username');
     const userReg = String(
       r.user_reg ||
-      (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) ||
+      (cdUserEl && typeof cdUserEl.value === 'string' ? cdUserEl.value.trim() : '') ||
       ctxUser ||
       'کارمەند'
     ).trim();
@@ -910,6 +924,27 @@
     }
   }
 
+  function triggerManualIframePrint() {
+    const iframe = document.getElementById('rdlc-report-iframe');
+    if (!iframe || !iframe.contentWindow) return;
+    const doPrint = () => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (e) {
+        try { window.print(); } catch (_) {}
+      }
+    };
+    try {
+      const doc = iframe.contentDocument || iframe.contentWindow.document;
+      if (doc && doc.readyState !== 'complete') {
+        iframe.addEventListener('load', doPrint, { once: true });
+        return;
+      }
+    } catch (_) {}
+    doPrint();
+  }
+
   async function executeDirectPrint(payload) {
     if (!payload || isDirectPrinting) return;
     isDirectPrinting = true;
@@ -944,15 +979,17 @@
         const printedCopies = data.copies === 2 ? '٢ پەڕە' : '١ پەڕە';
         setStatusPill(`✅ ${printedCopies} بە سەرکەوتوویی ڕاستەوخۆ چاپ کرا (${data.printerName || 'Printer'})`, 'success');
       } else {
-        setStatusPill(`⚠️ ${data.error || 'چاپی ڕاستەوخۆ بەردەست نییە — چاپی دستی بەکاربهێنە'}`, 'warn');
+        setStatusPill(`⚠️ ${data.error || 'چاپی ڕاستەوخۆ بەردەست نییە — چاپی دستی کرایەوە'}`, 'warn');
+        setTimeout(triggerManualIframePrint, 180);
       }
     } catch (err) {
-      setStatusPill('⚠️ پەیوەندی پرنتەری ناوخۆیی نییە — دەتوانیت چاپی دستی بەکاربهێنیت', 'warn');
+      setStatusPill('⚠️ پەیوەندی پرنتەری ناوخۆیی نییە — چاپی دستی کرایەوە', 'warn');
+      setTimeout(triggerManualIframePrint, 180);
     } finally {
       isDirectPrinting = false;
       if (directBtn) directBtn.disabled = false;
       const closeBtn = document.getElementById('rdlc-btn-close-modal');
-      if (closeBtn) closeBtn.focus();
+      if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
     }
   }
 
@@ -966,6 +1003,11 @@
       iframe.srcdoc = '';
     }
     activePrintPayload = null;
+    const carNoInput = document.getElementById('cd-carNo');
+    const cdView = document.getElementById('view-car-details');
+    if (carNoInput && cdView && cdView.classList.contains('active')) {
+      carNoInput.focus();
+    }
   }
 
   function bindModalEventsOnce() {
@@ -982,13 +1024,7 @@
 
     const manualBtn = document.getElementById('rdlc-btn-manual-print');
     if (manualBtn) {
-      manualBtn.addEventListener('click', () => {
-        const iframe = document.getElementById('rdlc-report-iframe');
-        if (iframe && iframe.contentWindow) {
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
-        }
-      });
+      manualBtn.addEventListener('click', triggerManualIframePrint);
     }
 
     const closeBtn = document.getElementById('rdlc-btn-close-modal');
@@ -1038,7 +1074,7 @@
       }
     }
 
-    iframe.srcdoc = payload.html;
+    iframe.srcdoc = stripActiveHtmlVectors(payload.html);
     modal.style.display = 'flex';
 
     // Direct silent print immediately without opening Print Dialog

@@ -1,7 +1,7 @@
 {
-  "version": "1.8.51",
-  "build": 1350,
+  "version": "1.8.52",
+  "build": 1355,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.51: گۆڕینی تەواوەتی بەرنامەی تابلێتەکانی Surface بۆ ئەپی ڕەسەنی ویندۆز (Embedded Microsoft Edge WebView2 لەناو CarManagement.exe بەبێ کردنەوەی هیچ وێبگەڕێک)، چاککردنی ڕیسەتکردنەوەی سێرڤەر لە ئاپدەیتی خودکاردا (EADDRINUSE)، و کردنەوەی خێرای کامێرا بێ چاوەڕوانی GPS",
-  "lastSha": "v1.8.51-native-webview2-surface-app"
+  "description": "وەشانی نوێ v1.8.52: چاککردنی تەواوی ڕاپۆرت و چاپی RDLC لای یوزەرەکان لەسەر کۆمپیوتەرەکان (لابردنی بەربەستی sandbox لەسەر ئایفرەیمی RDLC، ڕێکخستنی X-Frame-Options و CSP بۆ فۆنت و پرنت، باشترکردنی /api/print-direct بۆ دۆزینەوەی Edge/Chrome و فۆڵباکی چاپی دستی، و چارەسەری sanitizeImageUri بۆ وێنەکان)",
+  "lastSha": "v1.8.52-rdlc-pc-fix"
 }

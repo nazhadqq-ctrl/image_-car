@@ -2,7 +2,16 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-03
-- **دوایین وەشان:** v1.8.51 (Build 1350)
+- **دوایین وەشان:** v1.8.52 (Build 1355)
+
+---
+
+## پوختەی وەشانی v1.8.52 (Build 1355):
+- **چاککردنی تەواوی کارکردن و چاپی ڕاپۆرتەکانی RDLC لای هەموو یوزەرەکان لەسەر کۆمپیوتەرەکان ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [rdlc-report.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/rdlc-report.js)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)):**
+  1. **لابردنی بەربەستی `sandbox` لەسەر `#rdlc-report-iframe` و پاککردنەوەی پێشوەختە (`stripActiveHtmlVectors`):** لابردنی `sandbox="allow-modals allow-same-origin"` کە چاپی دستی (`iframe.contentWindow.print()`) ی لە هەندێک وێبگەڕ و WebView2 ڕادەگرت، لەگەڵ سڕینەوەی تەواوی `<script>` و `on*=` پێش دانانی لە `srcdoc`.
+  2. **ڕێکخستنی CSP و `X-Frame-Options` لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js):** گۆڕینی `X-Frame-Options` بۆ `SAMEORIGIN` و زیادکردنی `font-src 'self' data:` و `frame-src 'self' data: blob:` بۆ کارکردنی تەواوی فۆنتی بارکۆد و ئایفرەیمی چاپ.
+  3. **باشترکردنی `/api/print-direct` و چاپی دەستی خودکار:** دۆزینەوەی Edge/Chrome لە ڕێگەی `LocalAppData` و Registry، ڕێگەدان بە وێنە و فۆنتی ناوخۆیی لە CSP ی headless، فۆڵباک بۆ `--headless`، گەڕاندنەوەی پەیامی ڕوون لە کاتی نەبوونی پرنتەر، و کردنەوەی خۆکاری چاپی دەستی (`triggerManualIframePrint`) ئەگەر چاپی ڕاستەوخۆ بەردەست نەبێت.
+  4. **چاککردنی `sanitizeImageUri` و فۆکەسی مۆداڵ:** پشتگیری لە وێنەی base64 ئەگەر بۆشایی/هێڵی نوێی تێدابێت و نەهێشتنی بردنی فۆکەس بۆ پشت مۆداڵی RDLC.
 
 ---
 

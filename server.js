@@ -1407,11 +1407,11 @@ const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -3780,10 +3780,27 @@ const server = http.createServer((req, res) => {
       const browserCandidates = [
         path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
         path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
         path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
-        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe')
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe')
       ];
-      const browserExe = browserCandidates.find(p => fs.existsSync(p));
+      let browserExe = browserCandidates.find(p => p && fs.existsSync(p));
+      if (!browserExe) {
+        try {
+          const { execFileSync } = require('child_process');
+          for (const exeName of ['msedge.exe', 'chrome.exe']) {
+            try {
+              const out = execFileSync('reg.exe', ['query', `HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exeName}`, '/ve'], { encoding: 'utf8', timeout: 2000, windowsHide: true });
+              const m = out.match(/REG_SZ\s+(.+)/i);
+              if (m && m[1]) {
+                const candidate = m[1].trim().replace(/^"|"$/g, '');
+                if (fs.existsSync(candidate)) { browserExe = candidate; break; }
+              }
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
       if (!browserExe) {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: false, error: 'وەگەڕخەری پەڕە (Edge/Chrome) نەدۆزرایەوە بۆ ئامادەکردنی چاپ' }));
@@ -3820,7 +3837,7 @@ const server = http.createServer((req, res) => {
         } catch (_) {}
 
         const headlessOverrideStyle = `
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src 'self' data:;">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' http://127.0.0.1:${PORT} http://localhost:${PORT} data: blob:; style-src 'unsafe-inline'; font-src 'self' http://127.0.0.1:${PORT} http://localhost:${PORT} data:;">
           <base href="http://127.0.0.1:${PORT}/">
           <style>
             ${fontCss}
@@ -3863,9 +3880,9 @@ const server = http.createServer((req, res) => {
         fs.writeFileSync(tmpHtml, finalHtml, 'utf8');
 
         const fileUrl = 'file:///' + tmpHtml.replace(/\\/g, '/');
-        await new Promise((resolve, reject) => {
+        const runHeadlessScreenshot = (headlessFlag) => new Promise((resolve, reject) => {
           execFile(browserExe, [
-            '--headless=new',
+            headlessFlag,
             '--disable-gpu',
             '--no-sandbox',
             '--no-first-run',
@@ -3885,6 +3902,12 @@ const server = http.createServer((req, res) => {
             resolve();
           });
         });
+
+        try {
+          await runHeadlessScreenshot('--headless=new');
+        } catch (_firstHeadlessErr) {
+          await runHeadlessScreenshot('--headless');
+        }
 
         // Silent .NET PrintDocument using StandardPrintController (no dialog)
         const psScript = `
@@ -3969,10 +3992,17 @@ try {
         }));
       } catch (printErr) {
         console.error('/api/print-direct error:', printErr);
+        const errMsg = String((printErr && printErr.message) || '');
+        let friendlyError = 'هەڵە لە کاتی چاپی ڕاستەوخۆ — دەتوانیت چاپی دستی بەکاربهێنیت';
+        if (errMsg.includes('NO_PRINTER_INSTALLED')) {
+          friendlyError = 'هیچ پرنتەرێک لەسەر ویندۆز دانەنراوە — تکایە چاپی دستی بەکاربهێنە';
+        } else if (errMsg.includes('INVALID_DEFAULT_PRINTER')) {
+          friendlyError = 'پرنتەری سەرەکی ویندۆز نادروستە — تکایە چاپی دستی بەکاربهێنە';
+        }
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           success: false,
-          error: 'هەڵە لە کاتی چاپی ڕاستەوخۆ'
+          error: friendlyError
         }));
       } finally {
         cleanupFiles();
