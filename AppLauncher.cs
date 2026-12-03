@@ -1,22 +1,26 @@
 using System;
+using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Win32;
 
 namespace CarAppLauncher
 {
     static class Program
     {
-        private const string AppUrl = "http://127.0.0.1:3002";
-        private const string HealthUrl = "http://127.0.0.1:3002/api/setup-status";
-        private const string ProfileDirMarker = "CarManagementSystem\\AppProfile";
-        private const int SW_RESTORE = 9;
-        private const int SW_SHOWMAXIMIZED = 3;
+        private const string MutexName = "Local\\CarManagementSystem_SurfaceApp_Mutex";
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
 
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -30,100 +34,451 @@ namespace CarAppLauncher
         [STAThread]
         static void Main(string[] args)
         {
-            try
+            try { SetProcessDPIAware(); } catch { }
+
+            bool createdNew = false;
+            using (Mutex mutex = new Mutex(true, MutexName, out createdNew))
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-                Environment.CurrentDirectory = baseDir;
-
-                bool serverReady = IsServerHealthy();
-                if (!serverReady)
+                if (!createdNew)
                 {
-                    // Clean up ONLY stuck node.exe instances running server.js (never touch browsers!)
-                    KillStuckNodeServers();
-                    Thread.Sleep(250);
-
-                    string nodeExe = FindNodeBinary(baseDir);
-                    if (string.IsNullOrEmpty(nodeExe))
-                    {
-                        MessageBox.Show(
-                            "❌ پڕۆگرامی پێویست (Node.js) نەدۆزرایەوە!\n\nتکایە فایلی Setup.exe دابمەزرێنەرەوە یان Node.js دابەزێنە.",
-                            "تۆماری تاقیگەکان",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning
-                        );
-                        return;
-                    }
-
-                    string serverJs = Path.Combine(baseDir, "server.js");
-                    if (!File.Exists(serverJs))
-                    {
-                        MessageBox.Show(
-                            "❌ فایلی سەرەکی server.js نەدۆزرایەوە!",
-                            "تۆماری تاقیگەکان",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error
-                        );
-                        return;
-                    }
-
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = nodeExe;
-                    psi.Arguments = "\"" + serverJs + "\"";
-                    psi.WorkingDirectory = baseDir;
-                    psi.CreateNoWindow = true;
-                    psi.WindowStyle = ProcessWindowStyle.Hidden;
-                    psi.UseShellExecute = false;
-
-                    Process serverProc = Process.Start(psi);
-
-                    // Poll natively until server responds (up to ~10 seconds)
-                    for (int attempt = 0; attempt < 50; attempt++)
-                    {
-                        Thread.Sleep(200);
-                        if (IsServerHealthy())
-                        {
-                            serverReady = true;
-                            break;
-                        }
-                        if (serverProc != null && serverProc.HasExited)
-                        {
-                            // Another instance might have grabbed port 3002; verify once more
-                            if (IsServerHealthy())
-                            {
-                                serverReady = true;
-                            }
-                            break;
-                        }
-                    }
-
-                    if (!serverReady)
-                    {
-                        LogLauncherError(baseDir, "Local server.js did not respond on port 3002 within timeout.");
-                    }
-                }
-
-                // If our isolated app window is already open, focus & restore it instead of duplicating
-                if (TryFocusExistingAppWindow())
-                {
+                    FocusExistingNativeWindow();
                     return;
                 }
 
-                LaunchIsolatedAppWindow();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainAppForm());
+            }
+        }
+
+        private static void FocusExistingNativeWindow()
+        {
+            try
+            {
+                int currentPid = Process.GetCurrentProcess().Id;
+                Process[] procs = Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName);
+                foreach (Process p in procs)
+                {
+                    if (p.Id == currentPid) continue;
+                    if (p.MainWindowHandle != IntPtr.Zero)
+                    {
+                        if (IsIconic(p.MainWindowHandle))
+                        {
+                            ShowWindow(p.MainWindowHandle, 9);
+                        }
+                        else
+                        {
+                            ShowWindow(p.MainWindowHandle, 3);
+                        }
+                        SetForegroundWindow(p.MainWindowHandle);
+                        return;
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+
+    public class MainAppForm : Form
+    {
+        private const string AppUrl = "http://127.0.0.1:3002";
+        private const string HealthUrl = "http://127.0.0.1:3002/api/setup-status";
+        private const string VersionUrl = "http://127.0.0.1:3002/api/system/version";
+
+        private readonly string _baseDir;
+        private WebView2 _webView;
+        private Panel _loadingPanel;
+        private Label _statusLabel;
+        private System.Windows.Forms.Timer _watchdogTimer;
+        private Process _serverProcess;
+        private bool _isRestartingServer = false;
+        private bool _isClosing = false;
+
+        public MainAppForm()
+        {
+            _baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            Environment.CurrentDirectory = _baseDir;
+
+            this.Text = "\u062A\u06C6\u0645\u0627\u0631\u06CC \u062A\u0627\u0642\u06CC\u06AF\u06D5\u06A9\u0627\u0646 \u2014 Car Management System";
+            this.BackColor = Color.FromArgb(6, 9, 16);
+            this.MinimumSize = new Size(920, 620);
+            this.WindowState = FormWindowState.Maximized;
+            this.StartPosition = FormStartPosition.CenterScreen;
+
+            try
+            {
+                string icoPath = Path.Combine(_baseDir, "app.ico");
+                if (File.Exists(icoPath))
+                {
+                    this.Icon = new Icon(icoPath);
+                }
+                else
+                {
+                    this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                }
+            }
+            catch { }
+
+            BuildLoadingUI();
+            this.Load += MainAppForm_Load;
+            this.FormClosing += MainAppForm_FormClosing;
+        }
+
+        private void BuildLoadingUI()
+        {
+            _loadingPanel = new Panel();
+            _loadingPanel.Dock = DockStyle.Fill;
+            _loadingPanel.BackColor = Color.FromArgb(6, 9, 16);
+
+            Label titleLabel = new Label();
+            titleLabel.Text = "\uD83D\uDE97 \u0633\u06CC\u0633\u062A\u06D5\u0645\u06CC \u062A\u06C6\u0645\u0627\u0631\u06CC \u062A\u0627\u0642\u06CC\u06AF\u06D5\u06A9\u0627\u0646";
+            titleLabel.ForeColor = Color.FromArgb(56, 189, 248);
+            titleLabel.Font = new Font("Segoe UI", 22, FontStyle.Bold);
+            titleLabel.AutoSize = false;
+            titleLabel.TextAlign = ContentAlignment.MiddleCenter;
+            titleLabel.Dock = DockStyle.Top;
+            titleLabel.Height = 140;
+            titleLabel.Padding = new Padding(0, 60, 0, 0);
+
+            _statusLabel = new Label();
+            _statusLabel.Text = "\u23F3 \u0686\u0627\u0648\u06D5\u0695\u0648\u0627\u0646 \u0628\u06D5... \u0628\u06D5\u0631\u0646\u0627\u0645\u06D5\u06A9\u06D5 \u0626\u0627\u0645\u0627\u062F\u06D5 \u062F\u06D5\u06A9\u0631\u06CE\u062A...";
+            _statusLabel.ForeColor = Color.FromArgb(203, 213, 225);
+            _statusLabel.Font = new Font("Segoe UI", 13, FontStyle.Regular);
+            _statusLabel.AutoSize = false;
+            _statusLabel.TextAlign = ContentAlignment.MiddleCenter;
+            _statusLabel.Dock = DockStyle.Fill;
+
+            _loadingPanel.Controls.Add(_statusLabel);
+            _loadingPanel.Controls.Add(titleLabel);
+            this.Controls.Add(_loadingPanel);
+        }
+
+        private async void MainAppForm_Load(object sender, EventArgs e)
+        {
+            try
+            {
+                bool serverReady = await Task.Run(() => EnsureLocalServerRunning());
+                if (!serverReady)
+                {
+                    SetStatus("\u26A0\uFE0F \u0633\u06CE\u0631\u06A4\u06D5\u0631\u06CC \u0646\u0627\u0648\u062E\u06C6\u06CC\u06CC \u0648\u06D5\u06B5\u0627\u0645\u06CC \u0646\u06D5\u062F\u0627\u06CC\u06D5\u0648\u06D5 \u2014 \u0647\u06D5\u0648\u06B5\u06CC \u06A9\u0631\u062F\u0646\u06D5\u0648\u06D5 \u062F\u06D5\u062F\u0631\u06CE\u062A...");
+                }
+
+                bool webViewOk = await InitializeEmbeddedWebViewAsync();
+                if (!webViewOk)
+                {
+                    // Emergency fallback only if WebView2 runtime is missing
+                    LaunchIsolatedEdgeFallback();
+                    this.Close();
+                    return;
+                }
+
+                StartServerWatchdog();
             }
             catch (Exception ex)
             {
+                LogLauncherError("MainAppForm_Load: " + ex.ToString());
+                LaunchIsolatedEdgeFallback();
+                this.Close();
+            }
+        }
+
+        private void SetStatus(string text)
+        {
+            if (_statusLabel == null || this.IsDisposed) return;
+            if (this.InvokeRequired)
+            {
+                try { this.BeginInvoke(new Action<string>(SetStatus), text); } catch { }
+                return;
+            }
+            _statusLabel.Text = text;
+        }
+
+        private async Task<bool> InitializeEmbeddedWebViewAsync()
+        {
+            try
+            {
+                string availableVer = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                if (string.IsNullOrEmpty(availableVer))
+                {
+                    LogLauncherError("WebView2 Runtime not found on device.");
+                    return false;
+                }
+
+                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string userDataDir = Path.Combine(localApp, "CarManagementSystem", "WebView2Data");
+                if (!Directory.Exists(userDataDir))
+                {
+                    Directory.CreateDirectory(userDataDir);
+                }
+
+                CoreWebView2EnvironmentOptions options = new CoreWebView2EnvironmentOptions(
+                    "--disable-features=msEdgeSleepingTabs,msEdgeEfficiencyMode,CalculateNativeWinOcclusion " +
+                    "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+                );
+
+                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir, options);
+
+                _webView = new WebView2();
+                _webView.Dock = DockStyle.Fill;
+                _webView.DefaultBackgroundColor = Color.FromArgb(6, 9, 16);
+                _webView.Visible = false;
+                this.Controls.Add(_webView);
+
+                await _webView.EnsureCoreWebView2Async(env);
+
+                CoreWebView2 core = _webView.CoreWebView2;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.IsStatusBarEnabled = false;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.Settings.IsZoomControlEnabled = false;
+                core.Settings.IsGeneralAutofillEnabled = false;
+                core.Settings.IsPasswordAutosaveEnabled = false;
+
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("window.__IS_NATIVE_WEBVIEW2 = true;");
+
+                core.PermissionRequested += delegate(object s, CoreWebView2PermissionRequestedEventArgs args)
+                {
+                    if (args.PermissionKind == CoreWebView2PermissionKind.Camera ||
+                        args.PermissionKind == CoreWebView2PermissionKind.Microphone ||
+                        args.PermissionKind == CoreWebView2PermissionKind.Geolocation ||
+                        args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
+                    {
+                        args.State = CoreWebView2PermissionState.Allow;
+                    }
+                };
+
+                core.WindowCloseRequested += delegate(object s, object args)
+                {
+                    if (!this.IsDisposed)
+                    {
+                        this.BeginInvoke(new Action(delegate { this.Close(); }));
+                    }
+                };
+
+                core.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs args)
+                {
+                    args.Handled = true;
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(args.Uri) &&
+                            (args.Uri.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                             args.Uri.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            core.Navigate(args.Uri);
+                        }
+                    }
+                    catch { }
+                };
+
+                core.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs args)
+                {
+                    if (!this.IsDisposed)
+                    {
+                        if (_webView != null)
+                        {
+                            _webView.Visible = true;
+                            _webView.BringToFront();
+                            _webView.Focus();
+                        }
+                        if (_loadingPanel != null)
+                        {
+                            _loadingPanel.Visible = false;
+                        }
+                    }
+                };
+
+                core.ProcessFailed += async delegate(object s, CoreWebView2ProcessFailedEventArgs args)
+                {
+                    LogLauncherError("WebView2 ProcessFailed: " + args.ProcessFailedKind.ToString());
+                    if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        await Task.Delay(500);
+                        if (_webView != null && _webView.CoreWebView2 != null)
+                        {
+                            _webView.CoreWebView2.Navigate(AppUrl);
+                        }
+                    }
+                    catch { }
+                };
+
+                core.Navigate(AppUrl);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogLauncherError("InitializeEmbeddedWebViewAsync failed: " + ex.ToString());
+                return false;
+            }
+        }
+
+        private void StartServerWatchdog()
+        {
+            _watchdogTimer = new System.Windows.Forms.Timer();
+            _watchdogTimer.Interval = 15000;
+            _watchdogTimer.Tick += async delegate(object s, EventArgs ev)
+            {
+                if (_isClosing || _isRestartingServer) return;
+                _isRestartingServer = true;
                 try
                 {
-                    LogLauncherError(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), ex.ToString());
+                    bool healthy = await Task.Run(() => IsServerHealthy());
+                    if (!healthy)
+                    {
+                        await Task.Delay(2500); // Give auto-update restart 2.5s before intervening
+                        bool stillDown = await Task.Run(() => !IsServerHealthy());
+                        if (stillDown && !_isClosing)
+                        {
+                            LogLauncherError("Watchdog detected server down; restarting server.js...");
+                            bool recovered = await Task.Run(() => EnsureLocalServerRunning());
+                            if (recovered && _webView != null && _webView.CoreWebView2 != null)
+                            {
+                                _webView.CoreWebView2.Reload();
+                            }
+                        }
+                    }
                 }
                 catch { }
+                finally
+                {
+                    _isRestartingServer = false;
+                }
+            };
+            _watchdogTimer.Start();
+        }
+
+        private void MainAppForm_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            _isClosing = true;
+            try
+            {
+                if (_watchdogTimer != null)
+                {
+                    _watchdogTimer.Stop();
+                    _watchdogTimer.Dispose();
+                }
+            }
+            catch { }
+        }
+
+        private int GetLocalDiskBuildNumber()
+        {
+            try
+            {
+                string verPath = Path.Combine(_baseDir, "version.json");
+                if (File.Exists(verPath))
+                {
+                    string json = File.ReadAllText(verPath);
+                    Match m = Regex.Match(json, "\"build\"\\s*:\\s*(\\d+)");
+                    if (m.Success)
+                    {
+                        return int.Parse(m.Groups[1].Value);
+                    }
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        private int GetRunningServerBuildNumber()
+        {
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(VersionUrl);
+                request.Timeout = 900;
+                request.ReadWriteTimeout = 900;
+                request.Method = "GET";
+                request.Proxy = null;
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                using (StreamReader reader = new StreamReader(response.GetResponseStream()))
+                {
+                    string json = reader.ReadToEnd();
+                    Match m = Regex.Match(json, "\"build\"\\s*:\\s*(\\d+)");
+                    if (m.Success)
+                    {
+                        return int.Parse(m.Groups[1].Value);
+                    }
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        private bool EnsureLocalServerRunning()
+        {
+            if (IsServerHealthy())
+            {
+                int diskBuild = GetLocalDiskBuildNumber();
+                int runningBuild = GetRunningServerBuildNumber();
+                if (diskBuild > 0 && runningBuild > 0 && runningBuild < diskBuild)
+                {
+                    LogLauncherError(string.Format("Restarting outdated running server build {0} -> {1}", runningBuild, diskBuild));
+                    KillStuckNodeServers();
+                    Thread.Sleep(350);
+                }
+                else
+                {
+                    return true;
+                }
+            }
+
+            KillStuckNodeServers();
+            Thread.Sleep(250);
+
+            string nodeExe = FindNodeBinary(_baseDir);
+            if (string.IsNullOrEmpty(nodeExe))
+            {
                 MessageBox.Show(
-                    "هەڵە لە کاتی دەستپێکردنی بەرنامەکە:\n" + ex.Message,
-                    "تۆماری تاقیگەکان",
+                    "\u274C \u067E\u0695\u06C6\u06AF\u0631\u0627\u0645\u06CC \u067E\u06CE\u0648\u06CC\u0633\u062A (Node.js) \u0646\u06D5\u062F\u06C6\u0632\u0631\u0627\u06CC\u06D5\u0648\u06D5!\n\n\u062A\u06A9\u0627\u06CC\u06D5 \u0641\u0627\u06CC\u0644\u06CC Setup.exe \u062F\u0627\u0628\u0645\u06D5\u0632\u0631\u06CE\u0646\u06D5\u0631\u06D5\u0648\u06D5.",
+                    "\u062A\u06C6\u0645\u0627\u0631\u06CC \u062A\u0627\u0642\u06CC\u06AF\u06D5\u06A9\u0627\u0646",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+                return false;
+            }
+
+            string serverJs = Path.Combine(_baseDir, "server.js");
+            if (!File.Exists(serverJs))
+            {
+                MessageBox.Show(
+                    "\u274C \u0641\u0627\u06CC\u0644\u06CC \u0633\u06D5\u0631\u06D5\u06A9\u06CC server.js \u0646\u06D5\u062F\u06C6\u0632\u0631\u0627\u06CC\u06D5\u0648\u06D5!",
+                    "\u062A\u06C6\u0645\u0627\u0631\u06CC \u062A\u0627\u0642\u06CC\u06AF\u06D5\u06A9\u0627\u0646",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
+                return false;
             }
+
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = nodeExe;
+            psi.Arguments = "\"" + serverJs + "\"";
+            psi.WorkingDirectory = _baseDir;
+            psi.CreateNoWindow = true;
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+            psi.UseShellExecute = false;
+
+            _serverProcess = Process.Start(psi);
+
+            for (int attempt = 0; attempt < 50; attempt++)
+            {
+                Thread.Sleep(200);
+                if (IsServerHealthy())
+                {
+                    return true;
+                }
+                if (_serverProcess != null && _serverProcess.HasExited)
+                {
+                    if (IsServerHealthy()) return true;
+                    break;
+                }
+            }
+
+            LogLauncherError("Local server.js did not respond on port 3002 within timeout.");
+            return IsServerHealthy();
         }
 
         private static bool IsServerHealthy()
@@ -171,45 +526,6 @@ namespace CarAppLauncher
                 }
             }
             catch { }
-        }
-
-        private static bool TryFocusExistingAppWindow()
-        {
-            try
-            {
-                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
-                    "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedge.exe' OR Name = 'chrome.exe'"))
-                {
-                    foreach (ManagementObject obj in searcher.Get())
-                    {
-                        try
-                        {
-                            string cmd = obj["CommandLine"] as string ?? "";
-                            if (cmd.IndexOf(ProfileDirMarker, StringComparison.OrdinalIgnoreCase) >= 0)
-                            {
-                                int pid = Convert.ToInt32(obj["ProcessId"]);
-                                Process p = Process.GetProcessById(pid);
-                                if (p.MainWindowHandle != IntPtr.Zero)
-                                {
-                                    if (IsIconic(p.MainWindowHandle))
-                                    {
-                                        ShowWindow(p.MainWindowHandle, SW_RESTORE);
-                                    }
-                                    else
-                                    {
-                                        ShowWindow(p.MainWindowHandle, SW_SHOWMAXIMIZED);
-                                    }
-                                    SetForegroundWindow(p.MainWindowHandle);
-                                    return true;
-                                }
-                            }
-                        }
-                        catch { }
-                    }
-                }
-            }
-            catch { }
-            return false;
         }
 
         private static string FindNodeBinary(string baseDir)
@@ -287,77 +603,58 @@ namespace CarAppLauncher
             return null;
         }
 
-        private static string FindStandaloneRuntimeExe()
-        {
-            string progFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-            string[] candidates = new string[]
-            {
-                Path.Combine(progFiles86, @"Microsoft\Edge\Application\msedge.exe"),
-                Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"),
-                Path.Combine(localApp, @"Microsoft\Edge\Application\msedge.exe"),
-                FindAppPathFromRegistry("msedge.exe"),
-                Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"),
-                Path.Combine(progFiles86, @"Google\Chrome\Application\chrome.exe"),
-                Path.Combine(localApp, @"Google\Chrome\Application\chrome.exe"),
-                FindAppPathFromRegistry("chrome.exe")
-            };
-
-            foreach (string path in candidates)
-            {
-                if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                {
-                    return path;
-                }
-            }
-            return null;
-        }
-
-        private static void LaunchIsolatedAppWindow()
-        {
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string profileDir = Path.Combine(localApp, ProfileDirMarker);
-            if (!Directory.Exists(profileDir))
-            {
-                Directory.CreateDirectory(profileDir);
-            }
-
-            string runtimeExe = FindStandaloneRuntimeExe();
-            if (!string.IsNullOrEmpty(runtimeExe))
-            {
-                // Isolated --user-data-dir guarantees this never merges with the user's browser
-                // and disables Sleeping Tabs / Efficiency Mode so Surface tablets never freeze.
-                string args = string.Format(
-                    "--app={0} --user-data-dir=\"{1}\" --no-first-run --no-default-browser-check --disable-extensions --disable-features=msEdgeSleepingTabs,msEdgeEfficiencyMode,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --start-maximized",
-                    AppUrl,
-                    profileDir
-                );
-
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = runtimeExe;
-                psi.Arguments = args;
-                psi.UseShellExecute = false;
-                Process.Start(psi);
-            }
-            else
-            {
-                MessageBox.Show(
-                    "⚠️ پڕۆگرامی Microsoft Edge یان Chrome نەدۆزرایەوە لەسەر ئەم ئامێرە.\n\nبەرنامەکە بە ناچاری لە وێبگەڕدا دەکرێتەوە.",
-                    "تۆماری تاقیگەکان",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning
-                );
-                Process.Start(AppUrl);
-            }
-        }
-
-        private static void LogLauncherError(string baseDir, string message)
+        private void LaunchIsolatedEdgeFallback()
         {
             try
             {
-                string logPath = Path.Combine(baseDir, "launcher.log");
+                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string profileDir = Path.Combine(localApp, "CarManagementSystem", "AppProfile");
+                if (!Directory.Exists(profileDir)) Directory.CreateDirectory(profileDir);
+
+                string progFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string[] candidates = new string[]
+                {
+                    Path.Combine(progFiles86, @"Microsoft\Edge\Application\msedge.exe"),
+                    Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"),
+                    Path.Combine(localApp, @"Microsoft\Edge\Application\msedge.exe"),
+                    FindAppPathFromRegistry("msedge.exe"),
+                    Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"),
+                    Path.Combine(progFiles86, @"Google\Chrome\Application\chrome.exe"),
+                    FindAppPathFromRegistry("chrome.exe")
+                };
+
+                string runtimeExe = null;
+                foreach (string c in candidates)
+                {
+                    if (!string.IsNullOrEmpty(c) && File.Exists(c)) { runtimeExe = c; break; }
+                }
+
+                if (!string.IsNullOrEmpty(runtimeExe))
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = runtimeExe;
+                    psi.Arguments = string.Format(
+                        "--app={0} --user-data-dir=\"{1}\" --no-first-run --no-default-browser-check --disable-extensions --disable-features=msEdgeSleepingTabs,msEdgeEfficiencyMode,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --start-maximized",
+                        AppUrl,
+                        profileDir
+                    );
+                    psi.UseShellExecute = false;
+                    Process.Start(psi);
+                }
+                else
+                {
+                    Process.Start(AppUrl);
+                }
+            }
+            catch { }
+        }
+
+        private void LogLauncherError(string message)
+        {
+            try
+            {
+                string logPath = Path.Combine(_baseDir, "launcher.log");
                 File.AppendAllText(logPath, string.Format("[{0:yyyy-MM-dd HH:mm:ss}] {1}{2}", DateTime.Now, message, Environment.NewLine));
             }
             catch { }

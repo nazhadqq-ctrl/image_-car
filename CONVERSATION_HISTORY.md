@@ -2,7 +2,15 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-03
-- **دوایین وەشان:** v1.8.50 (Build 1345)
+- **دوایین وەشان:** v1.8.51 (Build 1350)
+
+---
+
+## پوختەی وەشانی v1.8.51 (Build 1350):
+- **گۆڕینی تەواوی بەرنامەی تابلێتەکانی Surface بۆ ئەپی ڕەسەنی ویندۆز بە WebView2 ی ناوەکی ([AppLauncher.cs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/AppLauncher.cs)، [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [auto-updater.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/auto-updater.js)، [build-tablet-setup.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/build-tablet-setup.js)):**
+  1. **ئەپی ڕەسەنی WinForms + Embedded WebView2 (`CarManagement.exe`):** چیتر `msedge.exe` یان Chrome ناکاتەوە؛ ڕاستەوخۆ لەناو پەنجەرەی تایبەتی `CarManagement.exe` بە ئایکۆن و ناونیشانی خۆی دەکرێتەوە، بەبێ هیچ تاب و مێنووی وێبگەڕ، بە ئۆتۆماتیک ڕێگەپێدانی کامێرا/GPS دەدات، فۆرم ئۆتۆفیل لەسەر ئاستی ئینجین دادەخات، و واچدۆگی سێرڤەری تێدایە لەگەڵ ڕیستارتکردنی خۆکاری `server.js` ئەگەر وەشانی نوێ دابەزیبێت.
+  2. **چارەسەرکردنی کێشەی مردنی سێرڤەر لە دوای ئەپدەیت (`EADDRINUSE` لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)):** لە `/api/system/check-update` پێش سپاونکردنی پرۆسە نوێیەکە، پۆرتی `3002` بە تەواوی دەبەسترێت (`server.closeAllConnections` + `server.close`) و پرۆسە نوێیەکەش تا ٦ جار چاوەڕێی ئازادبوونی پۆرت دەکات تا لە دوای ئەپدەیت سێرڤەر نەوەستێت.
+  3. **کردنەوەی خێرای کامێرا و کیبۆردی لەمس لە تابلێت ([app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):** `startCameraStream()` ڕاستەوخۆ دەکرێتەوە بێ چاوەڕوانیی ١٢ چرکەیی GPS، و لە WebView2 دا قفڵی کاتیی `readOnly` لادەبرێت تا کیبۆردی لەمسی Surface بێ کێشە بکرێتەوە.
 
 ---
 

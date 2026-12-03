@@ -43,8 +43,10 @@ const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 const iconFlag = fs.existsSync(path.join(rootDir, 'app.ico')) ? `/win32icon:"${path.join(rootDir, 'app.ico')}"` : '';
 if (fs.existsSync(cscPath)) {
   if (fs.existsSync(path.join(rootDir, 'AppLauncher.cs'))) {
-    console.log('🔨 Compiling CarManagement.exe & Start-App.exe (Native Isolated App Launcher)...');
-    execSync(`"${cscPath}" /target:winexe ${iconFlag} /out:"${path.join(rootDir, 'CarManagement.exe')}" /r:System.Windows.Forms.dll /r:System.Management.dll "${path.join(rootDir, 'AppLauncher.cs')}"`);
+    console.log('🔨 Compiling CarManagement.exe & Start-App.exe (Native WebView2 Desktop App)...');
+    const wvCore = path.join(rootDir, 'Microsoft.Web.WebView2.Core.dll');
+    const wvForms = path.join(rootDir, 'Microsoft.Web.WebView2.WinForms.dll');
+    execSync(`"${cscPath}" /target:winexe ${iconFlag} /out:"${path.join(rootDir, 'CarManagement.exe')}" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:"${wvCore}" /r:"${wvForms}" "${path.join(rootDir, 'AppLauncher.cs')}"`);
     fs.copyFileSync(path.join(rootDir, 'CarManagement.exe'), path.join(rootDir, 'Start-App.exe'));
   }
   if (fs.existsSync(path.join(rootDir, 'CreateAppShortcuts.cs'))) {
@@ -55,12 +57,16 @@ if (fs.existsSync(cscPath)) {
   }
 }
 
-['Start-App.exe', 'CarManagement.exe', 'CreateAppShortcuts.exe', 'MakeShortcut.exe', 'Start-App.bat', 'Start-Desktop-App.bat', 'Start-App-Silent.vbs', 'Start-Desktop-App-Silent.vbs'].forEach(f => {
+['Start-App.exe', 'CarManagement.exe', 'CreateAppShortcuts.exe', 'MakeShortcut.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'Start-App.bat', 'Start-Desktop-App.bat', 'Start-App-Silent.vbs', 'Start-Desktop-App-Silent.vbs'].forEach(f => {
   const p = path.join(rootDir, f);
   if (fs.existsSync(p)) {
     fs.copyFileSync(p, path.join(distDir, f));
   }
 });
+
+if (fs.existsSync(path.join(rootDir, 'runtimes'))) {
+  execSync(`xcopy /E /I /Y /Q "${path.join(rootDir, 'runtimes')}\\*" "${path.join(distDir, 'runtimes')}\\"`);
+}
 
 fs.mkdirSync(path.join(distDir, 'public'), { recursive: true });
 fs.mkdirSync(path.join(distDir, 'node_modules'), { recursive: true });

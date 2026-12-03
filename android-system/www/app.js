@@ -1266,7 +1266,8 @@ document.addEventListener('DOMContentLoaded', () => {
       form.setAttribute('autocomplete', 'off');
     });
 
-    const isMobileTouchOS = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const isNativeWebView2 = !!(window.__IS_NATIVE_WEBVIEW2 || (window.chrome && window.chrome.webview));
+    const isMobileTouchOS = isNativeWebView2 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
     const fields = document.querySelectorAll('input, textarea, select');
     fields.forEach((el, idx) => {
       if (el.tagName === 'SELECT') {
@@ -2743,11 +2744,13 @@ document.addEventListener('DOMContentLoaded', () => {
     gpsDot.style.background = '#f59e0b';
     gpsText.textContent = '📡 جاری الحصول على الموقع واسم المنطقة...';
 
+    // Open Surface / device camera IMMEDIATELY without blocking 12s on GPS lookup
+    startCameraStream();
+
     if (!navigator.geolocation) {
       gpsDot.style.background = '#ef4444';
       gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
       capturedGPS = null;
-      startCameraStream();
       return;
     }
 
@@ -2777,16 +2780,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
           })
           .catch(() => {});
-
-        startCameraStream();
       },
       (err) => {
         capturedGPS = null;
         gpsDot.style.background = '#ef4444';
         gpsText.textContent = `⚠️ تعذّر الحصول على GPS (${err.message}). الکامیرا تعمل بدون موقع.`;
-        startCameraStream();
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
     );
   });
 

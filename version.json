@@ -1,7 +1,7 @@
 {
-  "version": "1.8.50",
-  "build": 1345,
+  "version": "1.8.51",
+  "build": 1350,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.50: چارەسەری تەواوی کێشەی تابلێتەکانی Surface (دەستپێکردن بە پڕۆفایلی سەربەخۆی AppProfile لە دەرەوەی وێبگەڕ، نەهێشتنی وەستانی Sleeping Tabs، چاککردنی کوشتنی پڕۆسەی هەڵە لەسەر پۆرتی 3002، پاراستنی robocopy و EADDRINUSE، و پشتگیری ئاپدەیتی خودکار بۆ فایلە .exeـەکان)",
-  "lastSha": "v1.8.50-surface-isolated-launcher"
+  "description": "وەشانی نوێ v1.8.51: گۆڕینی تەواوەتی بەرنامەی تابلێتەکانی Surface بۆ ئەپی ڕەسەنی ویندۆز (Embedded Microsoft Edge WebView2 لەناو CarManagement.exe بەبێ کردنەوەی هیچ وێبگەڕێک)، چاککردنی ڕیسەتکردنەوەی سێرڤەر لە ئاپدەیتی خودکاردا (EADDRINUSE)، و کردنەوەی خێرای کامێرا بێ چاوەڕوانی GPS",
+  "lastSha": "v1.8.51-native-webview2-surface-app"
 }

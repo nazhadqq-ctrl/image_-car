@@ -1481,21 +1481,42 @@ const server = http.createServer((req, res) => {
           if (result.success && result.hasUpdate) {
             console.log("Update successful. Relaunching server process...");
             setTimeout(() => {
+              const relaunchAndExit = () => {
+                try {
+                  const { spawn } = require('child_process');
+                  const nodeExe = process.execPath;
+                  const scriptPath = path.join(__dirname, 'server.js');
+                  const child = spawn(nodeExe, [scriptPath], {
+                    detached: true,
+                    stdio: 'ignore',
+                    cwd: __dirname
+                  });
+                  child.unref();
+                } catch (spawnErr) {
+                  console.error("Auto-restart spawn error:", spawnErr);
+                }
+                process.exit(0);
+              };
+
               try {
-                const { spawn } = require('child_process');
-                const nodeExe = process.execPath;
-                const scriptPath = path.join(__dirname, 'server.js');
-                const child = spawn(nodeExe, [scriptPath], {
-                  detached: true,
-                  stdio: 'ignore',
-                  cwd: __dirname
+                let closed = false;
+                const safetyTimer = setTimeout(() => {
+                  if (!closed) { closed = true; relaunchAndExit(); }
+                }, 1500);
+                if (typeof server.closeAllConnections === 'function') {
+                  server.closeAllConnections();
+                }
+                server.close(() => {
+                  if (!closed) {
+                    closed = true;
+                    clearTimeout(safetyTimer);
+                    relaunchAndExit();
+                  }
                 });
-                child.unref();
-              } catch (spawnErr) {
-                console.error("Auto-restart spawn error:", spawnErr);
+              } catch (_) {
+                relaunchAndExit();
               }
-              process.exit(0);
-            }, 2000);
+            }, 1200);
           }
         }).catch(updateErr => {
           console.error('/api/system/check-update error:', updateErr);
@@ -4074,15 +4095,27 @@ try {
   });
 });
 
+let listenRetries = 0;
 server.on('error', (err) => {
   try {
     fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] ServerListenError: ${err.stack || err}\n`);
   } catch (_) { }
   if (err && err.code === 'EADDRINUSE') {
+    if (listenRetries < 6) {
+      listenRetries += 1;
+      setTimeout(() => {
+        try {
+          server.close();
+        } catch (_) {}
+        server.listen(PORT, '0.0.0.0');
+      }, 450);
+      return;
+    }
     process.exit(1);
   }
 });
 
 server.listen(PORT, '0.0.0.0', () => {
+  listenRetries = 0;
   console.log(`🔒 [SECURE SHIELD ACTIVE] 3-Page App running at http://localhost:${PORT}`);
 });
