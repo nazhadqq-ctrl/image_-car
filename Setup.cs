@@ -57,10 +57,25 @@ namespace CarSetup
                     Directory.CreateDirectory(destDir);
                 }
 
-                // Copy all files using robocopy
+                // Stop any running CarManagementSystem node.exe before robocopy so files aren't locked
+                try
+                {
+                    ProcessStartInfo stopPsi = new ProcessStartInfo("powershell.exe",
+                        "-NoProfile -NonInteractive -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='node.exe'\\\" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"");
+                    stopPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                    stopPsi.CreateNoWindow = true;
+                    stopPsi.UseShellExecute = false;
+                    using (Process sp = Process.Start(stopPsi))
+                    {
+                        sp.WaitForExit(3000);
+                    }
+                }
+                catch { }
+
+                // Copy all files using robocopy with bounded retries (/R:2 /W:1 prevents hanging on locked files)
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = "robocopy.exe";
-                psi.Arguments = string.Format("\"{0}\" \"{1}\" /E /IS /IT /NFL /NDL /NJH /NJS /nc /ns /np", srcDir, destDir);
+                psi.Arguments = string.Format("\"{0}\" \"{1}\" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np", srcDir, destDir);
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;

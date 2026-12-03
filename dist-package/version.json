@@ -1,7 +1,7 @@
 {
-  "version": "1.8.49",
-  "build": 1340,
+  "version": "1.8.50",
+  "build": 1345,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.49: قەپاتکردنی گشتگیری کەلێنە ئەمنییەکان (نەهێشتنی تۆکنی ساختە و چوونەژوورەوەی بێ پاسۆرد، پاراستنی هەموو ئێندپۆینتەکان بە Auth/RBAC، لابردنی پاسۆردە ئاشکراکان لە کۆد، هاشکردنی Tbl_User بە bcrypt، پاراستنی CORS و XSS و Path Traversal و Electron sandbox)",
-  "lastSha": "v1.8.49-security-hardening"
+  "description": "وەشانی نوێ v1.8.50: چارەسەری تەواوی کێشەی تابلێتەکانی Surface (دەستپێکردن بە پڕۆفایلی سەربەخۆی AppProfile لە دەرەوەی وێبگەڕ، نەهێشتنی وەستانی Sleeping Tabs، چاککردنی کوشتنی پڕۆسەی هەڵە لەسەر پۆرتی 3002، پاراستنی robocopy و EADDRINUSE، و پشتگیری ئاپدەیتی خودکار بۆ فایلە .exeـەکان)",
+  "lastSha": "v1.8.50-surface-isolated-launcher"
 }

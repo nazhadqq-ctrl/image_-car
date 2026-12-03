@@ -39,7 +39,16 @@ if (process.stderr && process.stderr.on) {
 process.on('uncaughtException', (err) => {
   try {
     fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] Uncaught: ${err.stack || err}\n`);
+  } catch (_) { }
+  if (err && err.code === 'EADDRINUSE') {
+    process.exit(1);
+  }
+});
 
+process.on('unhandledRejection', (reason) => {
+  try {
+    const msg = (reason && reason.stack) ? reason.stack : String(reason);
+    fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] UnhandledRejection: ${msg}\n`);
   } catch (_) { }
 });
 
@@ -4063,6 +4072,15 @@ try {
       res.end(content);
     }
   });
+});
+
+server.on('error', (err) => {
+  try {
+    fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] ServerListenError: ${err.stack || err}\n`);
+  } catch (_) { }
+  if (err && err.code === 'EADDRINUSE') {
+    process.exit(1);
+  }
 });
 
 server.listen(PORT, '0.0.0.0', () => {

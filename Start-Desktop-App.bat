@@ -2,7 +2,13 @@
 title تۆماری تاقیگەکان - دەستپێکردن
 cd /d "%~dp0"
 
-:: 1. Auto-detect Node binary
+:: Prefer native C# standalone launcher (zero cmd/powershell loops, isolated AppProfile)
+if exist "%~dp0CarManagement.exe" (
+    start "" "%~dp0CarManagement.exe"
+    exit /b 0
+)
+
+:: Fallback if CarManagement.exe is not present
 set "NODE_EXE="
 if exist "%~dp0bin\node.exe" (
     set "NODE_EXE=%~dp0bin\node.exe"
@@ -25,39 +31,32 @@ if "%NODE_EXE%"=="" (
     exit /b 1
 )
 
-:: 2. Find and kill any hung process holding port 3002
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3002') do (
-    if not "%%a"=="0" taskkill /F /PID %%a >nul 2>&1
-)
-ping 127.0.0.1 -n 2 >nul
+:: Check health once before starting or cleaning up (NEVER kill Edge/Chrome!)
+powershell -NoProfile -NonInteractive -Command "try { $r = [System.Net.WebRequest]::Create('http://127.0.0.1:3002/api/setup-status'); $r.Timeout = 800; $resp = $r.GetResponse(); if ($resp.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+if %errorlevel% equ 0 goto LAUNCH_APP
 
-:: 3. Start the background Node server silently
+:: Only terminate stuck node.exe running server.js
+powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*server.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 start /b "" "%NODE_EXE%" "%~dp0server.js" >nul 2>&1
 
-:: 4. Active Health Check Loop - Wait until localhost:3002 is fully ready
-set /a ATTEMPTS=0
-:WAIT_LOOP
-set /a ATTEMPTS+=1
-powershell -NoProfile -NonInteractive -Command "try { $r = [System.Net.WebRequest]::Create('http://127.0.0.1:3002/api/setup-status'); $r.Timeout = 800; $resp = $r.GetResponse(); if ($resp.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-if %errorlevel% equ 0 goto LAUNCH_BROWSER
+powershell -NoProfile -NonInteractive -Command "for($i=0;$i -lt 30;$i++){ Start-Sleep -Milliseconds 250; try { $r = [System.Net.WebRequest]::Create('http://127.0.0.1:3002/api/setup-status'); $r.Timeout = 500; if($r.GetResponse().StatusCode -eq 200){ exit 0 } } catch {} }" >nul 2>&1
 
-if %ATTEMPTS% geq 25 goto LAUNCH_BROWSER
+:LAUNCH_APP
+set "APP_PROFILE=%LOCALAPPDATA%\CarManagementSystem\AppProfile"
+if not exist "%APP_PROFILE%" mkdir "%APP_PROFILE%" >nul 2>&1
+set "EDGE_FLAGS=--app=http://127.0.0.1:3002 --no-first-run --no-default-browser-check --disable-extensions --disable-features=msEdgeSleepingTabs,msEdgeEfficiencyMode,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --start-maximized"
 
-ping 127.0.0.1 -n 1 -w 300 >nul
-goto WAIT_LOOP
-
-:LAUNCH_BROWSER
-:: 5. Launch dedicated standalone app window
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
-    start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=http://localhost:3002 --start-maximized
+    start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --user-data-dir="%APP_PROFILE%" %EDGE_FLAGS%
 ) else if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
-    start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=http://localhost:3002 --start-maximized
+    start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --user-data-dir="%APP_PROFILE%" %EDGE_FLAGS%
+) else if exist "%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe" (
+    start "" "%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe" --user-data-dir="%APP_PROFILE%" %EDGE_FLAGS%
 ) else if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
-    start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=http://localhost:3002 --start-maximized
+    start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --user-data-dir="%APP_PROFILE%" %EDGE_FLAGS%
 ) else if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" (
-    start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" --app=http://localhost:3002 --start-maximized
+    start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" --user-data-dir="%APP_PROFILE%" %EDGE_FLAGS%
 ) else (
-    start http://localhost:3002
+    start http://127.0.0.1:3002
 )
-
-exit
+exit /b 0

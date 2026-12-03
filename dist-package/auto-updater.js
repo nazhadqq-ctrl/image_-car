@@ -16,8 +16,14 @@ const FILES_TO_UPDATE = [
   'version.json',
   'auto-updater.js',
   'github-sync.js',
+  'CarManagement.exe',
+  'Start-App.exe',
+  'Setup.exe',
+  'CreateAppShortcuts.exe',
+  'MakeShortcut.exe',
   'Start-App-Silent.vbs',
   'Start-Desktop-App-Silent.vbs',
+  'start-background-silent.vbs',
   'Start-App.bat',
   'Start-Desktop-App.bat',
   'public/styles.css',
@@ -217,7 +223,18 @@ async function checkForUpdates(force = false) {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      fs.writeFileSync(localPath, content);
+      try {
+        fs.writeFileSync(localPath, content);
+      } catch (writeErr) {
+        if ((writeErr.code === 'EBUSY' || writeErr.code === 'EPERM') && fs.existsSync(localPath)) {
+          const backupPath = `${localPath}.old`;
+          try { if (fs.existsSync(backupPath)) fs.unlinkSync(backupPath); } catch (_) {}
+          fs.renameSync(localPath, backupPath);
+          fs.writeFileSync(localPath, content);
+        } else {
+          throw writeErr;
+        }
+      }
       updatedFiles.push(relPath);
 
       // If auto-updater.js itself changed, enqueue any newly added safe files immediately

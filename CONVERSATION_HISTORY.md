@@ -1,8 +1,17 @@
 # تۆماری فەرمی وتووێژ و مێژووی گۆڕانکارییەکان (Official Conversation & Session History)
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
-- **بەرواری کۆتایی هاتن:** 2026-12-02
-- **دوایین وەشان:** v1.8.49 (Build 1340)
+- **بەرواری کۆتایی هاتن:** 2026-12-03
+- **دوایین وەشان:** v1.8.50 (Build 1345)
+
+---
+
+## پوختەی وەشانی v1.8.50 (Build 1345):
+- **چارەسەری تەواوی کێشەی تابلێتەکانی Microsoft Surface (دەستپێکردنی سەربەخۆ لە دەرەوەی وێبگەڕ و نەهێشتنی وەستان/فریز لە [AppLauncher.cs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/AppLauncher.cs)، [Setup.cs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/Setup.cs)، [CreateAppShortcuts.cs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/CreateAppShortcuts.cs)، [Start-App.bat](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/Start-App.bat)، [Start-Desktop-App.bat](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/Start-Desktop-App.bat)، [Start-App-Silent.vbs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/Start-App-Silent.vbs)، [auto-updater.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/auto-updater.js)، و [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)):**
+  1. **پڕۆفایلی جیاکراوەی سەربەخۆ (`AppProfile`):** لەبری کردنەوەی ئەپەکە لەناو پڕۆفایلی گشتی وێبگەڕی Edge/Chrome، لانچەری `CarManagement.exe` بە پڕۆفایلی تایبەتی `%LOCALAPPDATA%\CarManagementSystem\AppProfile` و ناونیشانی `http://127.0.0.1:3002` ئەپەکە دەکاتەوە، لەگەڵ ناچالاککردنی `msEdgeSleepingTabs`، `msEdgeEfficiencyMode`، و throttling بۆ ئەوەی تابلێتەکە لەسەر پاتری نەوەستێت.
+  2. **نەهێشتنی کوشتنی وێبگەڕ و لووپی PowerShell:** پشکنینی `http://127.0.0.1:3002/api/setup-status` ڕاستەوخۆ بە C# دەکرێت؛ تەنها ئەگەر سێرڤەر وەستابوو پڕۆسەی `node.exe`ی پەیوەست بە `server.js` پاک دەکرێتەوە (بەبێ دەستدان لە Edge/Chrome)، و ئەگەر پەنجەرەی ئەپەکە پێشتر کرابێتەوە هەر ئەو دەهێنرێتە پێشەوە.
+  3. **پاراستنی `server.js` و `robocopy`:** زیادکردنی `server.on('error')` و دەرچوون لە `EADDRINUSE` و `unhandledRejection`، و زیادکردنی `/R:2 /W:1` بۆ `robocopy` لە ئینستالەردا تا لە کاتی بوونی فایلی قفڵدا نەوەستێت.
+  4. **پشتگیری ئاپدەیتی خودکار بۆ تابلێتەکان (`auto-updater.js`):** زیادکردنی `CarManagement.exe`، `Start-App.exe`، `Setup.exe`، `CreateAppShortcuts.exe`، `MakeShortcut.exe`، و `start-background-silent.vbs` بۆ لیستی `FILES_TO_UPDATE` لەگەڵ نووسینی سەلامەتی فایلی جێبەجێکار (`.old` fallback).
 
 ---
 

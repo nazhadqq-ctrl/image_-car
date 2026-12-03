@@ -38,6 +38,7 @@ class Program {
         // Choose directory with highest priority
         string activeDir = Directory.Exists(installDir) ? installDir : currentBase;
 
+        string exePath = Path.Combine(activeDir, "CarManagement.exe");
         string batFile = Path.Combine(activeDir, "Start-App.bat");
         if (!File.Exists(batFile)) batFile = Path.Combine(activeDir, "Start-Desktop-App.bat");
 
@@ -65,11 +66,15 @@ class Program {
                     if (File.Exists(scPath)) File.Delete(scPath);
 
                     IShellLinkW link = (IShellLinkW)new ShellLink();
-                    // Point to cmd.exe /c start /min "" "path\to\Start-App.bat" or direct bat
-                    link.SetPath(cmdExe);
-                    link.SetArguments("/c \"\"" + batFile + "\"\"");
+                    if (File.Exists(exePath)) {
+                        link.SetPath(exePath);
+                        link.SetArguments("");
+                    } else {
+                        link.SetPath(cmdExe);
+                        link.SetArguments("/c \"\"" + batFile + "\"\"");
+                        link.SetShowCmd(7); // 7 = Minimized (Runs cleanly in background)
+                    }
                     link.SetWorkingDirectory(activeDir);
-                    link.SetShowCmd(7); // 7 = Minimized (Runs cleanly in background)
                     if (File.Exists(iconPath)) {
                         link.SetIconLocation(iconPath, 0);
                     }
