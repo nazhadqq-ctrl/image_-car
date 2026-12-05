@@ -1,8 +1,23 @@
 # تۆماری فەرمی وتووێژ و مێژووی گۆڕانکارییەکان (Official Conversation & Session History)
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
-- **بەرواری کۆتایی هاتن:** 2026-12-03
-- **دوایین وەشان:** v1.8.52 (Build 1355)
+- **بەرواری کۆتایی هاتن:** 2026-12-05
+- **دوایین وەشان:** v1.8.54 (Build 1365)
+
+---
+
+## پوختەی وەشانی v1.8.54 (Build 1365):
+- **چاککردنی تابی «زیادکردنی کەم و کوڕیەکان» و زیادکردنی خانەی ژمارەی کۆد (`id`) لە `dbo.XXX` ([server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):**
+  1. **پشتگیری ژمارەی کۆد (`id`) لە تۆمارکردن و گەڕان:** زیادکردنی تێکست بۆکسی `#xxx-defect-id-input` لە فۆرمی «زیادکردنی کەم و کوڕیەکان» بۆ دانانی ژمارەی `id` یان هێنانەوەی دەقی تۆماری هەبوو بەپێی ژمارەکە (لەگەڵ نیشاندانی لە داتا گراید و فۆرمی «کەموکوڕی ئۆتۆمبێل»).
+  2. **پشتگیری هەردوو دۆخی `IDENTITY` و `non-IDENTITY` لە `dbo.XXX`:** پشکنینی `IsIdentity` لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js) لە کاتی ناردنی `id` ی دیاریکراو یان ژماردنی خۆکار.
+  3. **ڕێکخستنی نمایشکردن و ڕاوتینگی تاب:** دیاریکردنی `inline-flex` بۆ `#tab-add-defect-btn` و ڕێگەپێدانی `#add-defect` لە کاتی ڕیلۆدکردن بۆ ڕۆڵی `Data`.
+
+---
+
+## پوختەی وەشانی v1.8.53 (Build 1360):
+- **زیادکردنی فۆرمی نوێی «زیادکردنی کەم و کوڕیەکان» بۆ خشتەی `dbo.XXX` ([server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):**
+  1. **ئێندپۆینتەکانی `dbo.XXX` لە [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js):** زیادکردنی `GET /api/defects-catalog`، `POST /api/defects-catalog/insert` (لەگەڵ پشکنینی دووبارەنەبوونەوە و سنووری ٢٥٠ پیت)، و `POST /api/defects-catalog/delete` بە پاراستنی ڕۆڵی `admin` و `data`.
+  2. **ڕووکار و داتا گراید لە [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html) و [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js):** زیادکردنی تابی `#tab-add-defect-btn`، تێکست بۆکس و دوگمەی ئینسێرت، و داتا گرایدی سەرجەم تۆمارکراوەکان لە ژێرەوە لەگەڵ نوێکردنەوەی خۆکاری لیستی پێشنیارەکان لە فۆڕمی «کەموکوڕی ئۆتۆمبێل».
 
 ---
 

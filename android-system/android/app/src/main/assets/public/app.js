@@ -166,6 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'users': document.getElementById('view-users'),
     'scanner': document.getElementById('view-scanner'),
     'defects': document.getElementById('view-defects'),
+    'add-defect': document.getElementById('view-add-defect'),
     'car-details': document.getElementById('view-car-details'),
     'system-update': document.getElementById('view-system-update'),
     'about-me': document.getElementById('view-about-me'),
@@ -782,8 +783,8 @@ document.addEventListener('DOMContentLoaded', () => {
           viewId = 'scanner';
         }
       } else if (perm === 'data') {
-        // [Permission]= 'Data': 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'search' (گەڕان) + 'about-me' + 'login'
-        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
+        // [Permission]= 'Data': 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'add-defect' (زیادکردنی کەم و کوڕیەکان) + 'search' (گەڕان) + 'about-me' + 'login'
+        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'add-defect' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
           viewId = 'car-details';
         }
       }
@@ -827,6 +828,8 @@ document.addEventListener('DOMContentLoaded', () => {
       syncCarDetailsToDefectsPage();
       loadDefectsSuggestions();
       loadDefectsBBHistory();
+    } else if (viewId === 'add-defect') {
+      loadXxxDefectsCatalog();
     } else if (viewId === 'car-details') {
       // Lock lab name to Charmoo and disable both lab name & registration username fields
       const cdLabName = document.getElementById('cd-labName');
@@ -970,8 +973,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (perm === 'user' && target !== 'scanner' && target !== 'search' && target !== 'about-me') {
         return; // Guard: User role can access scanner, search, about-me
       }
-      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'search' && target !== 'about-me') {
-        return; // Guard: Data role can access car-details, defects, search, about-me
+      if (perm === 'data' && target !== 'car-details' && target !== 'defects' && target !== 'add-defect' && target !== 'search' && target !== 'about-me') {
+        return; // Guard: Data role can access car-details, defects, add-defect, search, about-me
       }
 
       if (target === 'sql-config') {
@@ -1013,6 +1016,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabUsersBtn = document.getElementById('tab-users-btn');
       const tabScannerBtn = document.getElementById('tab-scanner-btn');
       const tabDefectsBtn = document.getElementById('tab-defects-btn');
+      const tabAddDefectBtn = document.getElementById('tab-add-defect-btn');
       const tabCarDetailsBtn = document.getElementById('tab-car-details-btn');
       const tabUpdateBtn = document.getElementById('tab-update-btn');
       const tabAboutBtn = document.getElementById('tab-about-btn');
@@ -1034,15 +1038,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabUsersBtn) tabUsersBtn.style.display = '';
         if (tabScannerBtn) tabScannerBtn.style.display = '';
         if (tabDefectsBtn) tabDefectsBtn.style.display = '';
+        if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
       } else if (perm === 'data') {
-        // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل)
+        // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل) + (زیادکردنی کەم و کوڕیەکان)
         if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
         if (tabSqlBtn) tabSqlBtn.style.display = 'none';
         if (tabSetupBtn) tabSetupBtn.style.display = 'none';
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
         if (tabScannerBtn) tabScannerBtn.style.display = 'none';
         if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
+        if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
       } else {
         // [Permission]= 'User': Search + (زانیاری ئوتومبێل)
@@ -1052,6 +1058,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tabUsersBtn) tabUsersBtn.style.display = 'none';
         if (tabScannerBtn) tabScannerBtn.style.display = 'inline-flex';
         if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
+        if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'none';
         if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
       }
 
@@ -1425,6 +1432,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (target.id === 'search-car-no' || target.id === 'search-car-plet' || target.id === 'search-car-bash') {
         return;
       }
+      if (target.id === 'xxx-defect-input' || target.id === 'xxx-defect-id-input') {
+        return;
+      }
 
       // 4. Defect numeric code input (df-code-input)
       if (target.id === 'df-code-input') {
@@ -1517,7 +1527,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let hash = window.location.hash.replace('#', '') || defaultView;
       if (hash === 'login') hash = defaultView;
       if (perm === 'user' && hash !== 'scanner' && hash !== 'search' && hash !== 'about-me') hash = 'scanner';
-      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'search' && hash !== 'about-me') hash = 'car-details';
+      if (perm === 'data' && hash !== 'car-details' && hash !== 'defects' && hash !== 'add-defect' && hash !== 'search' && hash !== 'about-me') hash = 'car-details';
       showView(hash);
     }
 
@@ -5552,6 +5562,268 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════════════
+  // ADD DEFECT CATALOG FORM (زیادکردنی کەم و کوڕیەکان)
+  // ══════════════════════════════════════════════════════════════════════════════
+  const addDefectCatalogForm = document.getElementById('add-defect-catalog-form');
+  const xxxDefectIdInput = document.getElementById('xxx-defect-id-input');
+  const xxxDefectInput = document.getElementById('xxx-defect-input');
+  const btnInsertXxxDefect = document.getElementById('btn-insert-xxx-defect');
+  const xxxDefectFeedback = document.getElementById('xxx-defect-feedback');
+  const xxxCatalogTbody = document.getElementById('xxx-catalog-tbody');
+  const xxxCatalogCountBadge = document.getElementById('xxx-catalog-count-badge');
+
+  let xxxCatalogItems = [];
+  let xxxLastLookupText = '';
+  let xxxFeedbackTimer = null;
+  function showXxxDefectFeedback(message, tone = 'success', autoHideMs = 4000) {
+    if (!xxxDefectFeedback) return;
+    if (xxxFeedbackTimer) clearTimeout(xxxFeedbackTimer);
+    if (typeof tone === 'boolean') tone = tone ? 'success' : 'error';
+    xxxDefectFeedback.textContent = message;
+    xxxDefectFeedback.style.display = 'block';
+    if (tone === 'success') {
+      xxxDefectFeedback.style.background = 'rgba(16, 185, 129, 0.14)';
+      xxxDefectFeedback.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+      xxxDefectFeedback.style.color = '#34d399';
+    } else if (tone === 'info') {
+      xxxDefectFeedback.style.background = 'rgba(56, 189, 248, 0.14)';
+      xxxDefectFeedback.style.border = '1px solid rgba(56, 189, 248, 0.45)';
+      xxxDefectFeedback.style.color = '#38bdf8';
+    } else {
+      xxxDefectFeedback.style.background = 'rgba(239, 68, 68, 0.14)';
+      xxxDefectFeedback.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+      xxxDefectFeedback.style.color = '#f87171';
+    }
+    if (autoHideMs > 0) {
+      xxxFeedbackTimer = setTimeout(() => {
+        if (xxxDefectFeedback) xxxDefectFeedback.style.display = 'none';
+      }, autoHideMs);
+    }
+  }
+
+  function highlightXxxCatalogRow(targetId) {
+    if (!xxxCatalogTbody) return;
+    xxxCatalogTbody.querySelectorAll('tr[data-id]').forEach(tr => {
+      const rowId = parseInt(tr.getAttribute('data-id'), 10);
+      if (targetId && rowId === targetId) {
+        tr.style.background = 'rgba(245, 158, 11, 0.16)';
+        tr.style.outline = '1px solid rgba(245, 158, 11, 0.5)';
+      } else {
+        tr.style.background = '';
+        tr.style.outline = '';
+      }
+    });
+  }
+
+  function lookupXxxDefectById(focusTextOnMiss = false) {
+    if (!xxxDefectIdInput) return false;
+    const rawVal = String(xxxDefectIdInput.value || '').trim();
+    const idVal = parseInt(rawVal, 10);
+    if (!rawVal || isNaN(idVal) || idVal <= 0) {
+      if (xxxDefectInput && xxxLastLookupText && xxxDefectInput.value.trim() === xxxLastLookupText) {
+        xxxDefectInput.value = '';
+      }
+      xxxLastLookupText = '';
+      highlightXxxCatalogRow(null);
+      return false;
+    }
+
+    const found = xxxCatalogItems.find(item => Number(item.id) === idVal);
+    if (found) {
+      const txt = String(found.Xx_ || '').trim();
+      if (xxxDefectInput) {
+        xxxDefectInput.value = txt;
+        xxxLastLookupText = txt;
+      }
+      highlightXxxCatalogRow(idVal);
+      showXxxDefectFeedback(`🔍 تۆماری ژمارە #${idVal} دۆزرایەوە: ${txt}`, 'info', 0);
+      return true;
+    }
+
+    if (xxxDefectInput && xxxLastLookupText && xxxDefectInput.value.trim() === xxxLastLookupText) {
+      xxxDefectInput.value = '';
+    }
+    xxxLastLookupText = '';
+    highlightXxxCatalogRow(null);
+    if (xxxDefectFeedback && xxxDefectFeedback.style.display === 'block' && xxxDefectFeedback.textContent.startsWith('🔍')) {
+      xxxDefectFeedback.style.display = 'none';
+    }
+    if (focusTextOnMiss && xxxDefectInput) {
+      xxxDefectInput.focus();
+    }
+    return false;
+  }
+
+  async function loadXxxDefectsCatalog() {
+    if (!xxxCatalogTbody) return;
+    try {
+      const res = await authFetch('/api/defects-catalog');
+      const data = await res.json();
+      const items = (data && data.success && Array.isArray(data.items)) ? data.items : [];
+      xxxCatalogItems = items;
+
+      const maxId = items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
+      if (xxxDefectIdInput) {
+        xxxDefectIdInput.placeholder = String(maxId + 1);
+      }
+
+      if (xxxCatalogCountBadge) {
+        xxxCatalogCountBadge.textContent = `📊 ${items.length} تۆمار`;
+      }
+
+      if (items.length === 0) {
+        xxxCatalogTbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">هیچ کەم و کوڕییەک تۆمار نەکراوە</td></tr>`;
+        return;
+      }
+
+      xxxCatalogTbody.innerHTML = items.map(item => `
+        <tr data-id="${Number(item.id) || 0}">
+          <td style="text-align: center; font-weight: 700;">
+            <span class="tag-badge" style="background: rgba(245, 158, 11, 0.16); color: var(--accent-amber); font-family: 'JetBrains Mono', monospace;">#${Number(item.id) || 0}</span>
+          </td>
+          <td style="font-weight: 600; color: #f8fafc;">${escapeHtml(item.Xx_ || '')}</td>
+          <td style="text-align: center;">
+            <button type="button" class="btn-delete-xxx-catalog" data-id="${Number(item.id) || 0}" style="
+              background: linear-gradient(135deg, #ef4444, #b91c1c);
+              color: #fff; border: none; border-radius: 6px;
+              padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700;
+              cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;
+              white-space: nowrap;
+            " title="سڕینەوە">
+              <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+              <span>سڕینەوە</span>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      xxxCatalogTbody.querySelectorAll('.btn-delete-xxx-catalog').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = parseInt(btn.getAttribute('data-id'), 10);
+          if (!id || !confirm(`دڵنیایت لە سڕینەوەی تۆماری ژمارە #${id}؟`)) return;
+          try {
+            const delRes = await authFetch('/api/defects-catalog/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id })
+            });
+            const delData = await delRes.json();
+            if (delRes.ok && delData.success) {
+              showXxxDefectFeedback(delData.message || '✅ تۆمارەکە سڕایەوە', 'success');
+              await loadXxxDefectsCatalog();
+              if (typeof loadDefectsSuggestions === 'function') loadDefectsSuggestions();
+            } else {
+              showXxxDefectFeedback(delData.error || 'سڕینەوە سەرکەوتوو نەبوو', 'error');
+            }
+          } catch (delErr) {
+            showXxxDefectFeedback('هەڵەی پەیوەندی سێرڤەر: ' + delErr.message, 'error');
+          }
+        });
+      });
+
+      if (xxxDefectIdInput && String(xxxDefectIdInput.value || '').trim()) {
+        lookupXxxDefectById(false);
+      }
+      if (window.lucide) lucide.createIcons();
+    } catch (err) {
+      console.error('loadXxxDefectsCatalog error:', err);
+      xxxCatalogTbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--accent-rose); padding: 1.5rem;">هەڵە لە هێنانی زانیارییەکان: ${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  let isInsertingXxxDefect = false;
+  async function handleInsertXxxDefect(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (isInsertingXxxDefect) return;
+
+    const rawId = xxxDefectIdInput ? String(xxxDefectIdInput.value || '').trim() : '';
+    const parsedId = rawId ? parseInt(rawId, 10) : null;
+    if (rawId && (isNaN(parsedId) || parsedId <= 0)) {
+      showXxxDefectFeedback('⚠️ تکایە ژمارەیەکی دروست بنووسە (١ یان زیاتر).', 'error');
+      if (xxxDefectIdInput) xxxDefectIdInput.focus();
+      return;
+    }
+
+    const text = xxxDefectInput ? xxxDefectInput.value.trim() : '';
+    if (!text) {
+      showXxxDefectFeedback('⚠️ تکایە دەقی کەم و کوڕی بنووسە بەرلەوەی ئینسێرتی بکەیت.', 'error');
+      if (xxxDefectInput) xxxDefectInput.focus();
+      return;
+    }
+
+    isInsertingXxxDefect = true;
+    if (btnInsertXxxDefect) {
+      btnInsertXxxDefect.disabled = true;
+      btnInsertXxxDefect.innerHTML = '⏳ <span>تۆمارکردن...</span>';
+    }
+
+    try {
+      const payload = { Xx_: text };
+      if (parsedId !== null) payload.id = parsedId;
+
+      const res = await authFetch('/api/defects-catalog/insert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showXxxDefectFeedback(data.message || '✅ کەم و کوڕییەکە بە سەرکەوتوویی زیادکرا', 'success');
+        xxxLastLookupText = '';
+        if (xxxDefectIdInput) xxxDefectIdInput.value = '';
+        if (xxxDefectInput) {
+          xxxDefectInput.value = '';
+          xxxDefectInput.focus();
+        }
+        await loadXxxDefectsCatalog();
+        if (typeof loadDefectsSuggestions === 'function') loadDefectsSuggestions();
+      } else {
+        showXxxDefectFeedback(data.error || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
+        if (xxxDefectInput) xxxDefectInput.focus();
+      }
+    } catch (err) {
+      showXxxDefectFeedback('هەڵەی پەیوەندی سێرڤەر: ' + err.message, 'error');
+    } finally {
+      isInsertingXxxDefect = false;
+      if (btnInsertXxxDefect) {
+        btnInsertXxxDefect.disabled = false;
+        btnInsertXxxDefect.innerHTML = '<i data-lucide="plus-circle"></i> <span>ئینسێرت (زیادکردن)</span>';
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  }
+
+  if (addDefectCatalogForm) {
+    addDefectCatalogForm.addEventListener('submit', handleInsertXxxDefect);
+  }
+  if (xxxDefectIdInput) {
+    ['input', 'change'].forEach(evt => {
+      xxxDefectIdInput.addEventListener(evt, () => lookupXxxDefectById(false));
+    });
+    xxxDefectIdInput.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13) {
+        e.preventDefault();
+        e.stopPropagation();
+        const found = lookupXxxDefectById(true);
+        if (!found && xxxDefectInput) {
+          xxxDefectInput.focus();
+        }
+      }
+    });
+  }
+  if (xxxDefectInput) {
+    xxxDefectInput.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleInsertXxxDefect(e);
+      }
+    });
+  }
+
   // Expiry Date Logic
   const cdInspectionResult = document.getElementById('cd-inspectionResult');
   const cdExpiryDate = document.getElementById('cd-expiryDate');
@@ -5590,18 +5862,21 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── Auto-Updater Frontend Integration ───
   const updatePageVersionBadge = document.getElementById('update-page-version-badge');
   const appCurrentVersionLabel = document.getElementById('app-current-version-label');
+  const loginVersionBadge = document.getElementById('v1.8.0-login-badge');
   const btnStartSystemUpdate = document.getElementById('btn-start-system-update');
   const btnForceSystemUpdate = document.getElementById('btn-force-system-update');
   const btnCheckUpdate = document.getElementById('btn-check-update');
 
   async function loadSystemVersion() {
     try {
-      const res = await fetch(getApiBase() + '/api/system/version');
+      const res = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        const verStr = `v${data.version || '1.5.1'}`;
-        if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${data.build || 100})`;
+        const verStr = `v${data.version || '1.8.54'}`;
+        const buildStr = data.build || 1365;
+        if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
         if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
+        if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
       }
     } catch (e) {}
   }

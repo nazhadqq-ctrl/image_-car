@@ -1449,14 +1449,19 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/api/system/version' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    });
     try {
       const vPath = path.join(__dirname, 'version.json');
       if (fs.existsSync(vPath)) {
         return res.end(fs.readFileSync(vPath, 'utf8'));
       }
     } catch (e) { }
-    return res.end(JSON.stringify({ version: '1.8.48', build: 1335 }));
+    return res.end(JSON.stringify({ version: '1.8.54', build: 1365 }));
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
@@ -2329,22 +2334,210 @@ const server = http.createServer((req, res) => {
         let items = [];
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
-          const result = await request.query(`SELECT id, Xx_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND Xx_ <> '' ORDER BY id ASC`);
+          const result = await request.query(`SELECT id, Xx_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
           items = result.recordset.map(r => ({
             id: r.id,
-            Xx_: typeof r.Xx_ === 'string' ? r.Xx_ : String(r.Xx_ || '')
+            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim()
           }));
         }
         if (!items || items.length === 0) {
           items = defectsXXXList;
         }
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, items }));
       } catch (err) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, items: defectsXXXList }));
       }
     })();
+    return;
+  }
+
+  // --- API 8.3a-1: FETCH ALL DEFECT CATALOG RECORDS FROM dbo.XXX (FOR DATAGRID) ---
+  if (pathname === '/api/defects-catalog' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
+    (async () => {
+      try {
+        let items = [];
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, Xx_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
+          items = (result.recordset || []).map(r => ({
+            id: r.id,
+            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim()
+          }));
+        } else {
+          items = [...defectsXXXList].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, items }));
+      } catch (err) {
+        console.error('/api/defects-catalog SQL error:', err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Database error loading defect records' }));
+      }
+    })();
+    return;
+  }
+
+  // --- API 8.3a-2: INSERT NEW DEFECT INTO dbo.XXX ---
+  if (pathname === '/api/defects-catalog/insert' && req.method === 'POST') {
+    const session = requireAuth(req, res, ['admin', 'data']);
+    if (!session) return;
+    sanitizeBody(req, async (err, body) => {
+      if (err || !body) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid request payload.' }));
+      }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
+
+      const rawText = typeof body.Xx_ === 'string' ? body.Xx_ : String(body.Xx_ || body.text || '');
+      const defectText = rawText.trim();
+      if (!defectText) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'تکایە دەقی کەم و کوڕی بنووسە.' }));
+      }
+      if (defectText.length > 250) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'دەقی کەم و کوڕی نابێت لە ٢٥٠ پیت زیاتر بێت.' }));
+      }
+
+      const hasCustomId = body.id !== undefined && body.id !== null && String(body.id).trim() !== '';
+      const customId = hasCustomId ? parseInt(String(body.id).trim(), 10) : null;
+      if (hasCustomId && (isNaN(customId) || customId <= 0)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'تکایە ژمارەیەکی دروست بنووسە (١ یان زیاتر).' }));
+      }
+
+      try {
+        let newItem = null;
+        if (isSqlServerConnected && sql) {
+          if (hasCustomId) {
+            const dupIdReq = new sql.Request();
+            dupIdReq.input('id', sql.Int, customId);
+            const dupIdRes = await dupIdReq.query(`SELECT TOP 1 id FROM dbo.XXX WHERE id = @id`);
+            if (dupIdRes.recordset && dupIdRes.recordset.length > 0) {
+              res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+              return res.end(JSON.stringify({ success: false, error: `ئەم ژمارەیە (#${customId}) پێشتر تۆمار کراوە!` }));
+            }
+          }
+
+          const dupReq = new sql.Request();
+          dupReq.input('Xx_', sql.NVarChar(250), defectText);
+          const dupRes = await dupReq.query(`SELECT TOP 1 id FROM dbo.XXX WHERE LTRIM(RTRIM(Xx_)) = @Xx_`);
+          if (dupRes.recordset && dupRes.recordset.length > 0) {
+            res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, error: 'ئەم کەم و کوڕییە پێشتر تۆمار کراوە!' }));
+          }
+
+          const identRes = await new sql.Request().query(`SELECT ISNULL(COLUMNPROPERTY(OBJECT_ID(N'dbo.XXX'), N'id', N'IsIdentity'), 0) AS isIdent`);
+          const isIdentity = !!(identRes.recordset && identRes.recordset[0] && identRes.recordset[0].isIdent === 1);
+
+          let newId = customId;
+          if (hasCustomId) {
+            const insReq = new sql.Request();
+            insReq.input('id', sql.Int, customId);
+            insReq.input('Xx_', sql.NVarChar(250), defectText);
+            if (isIdentity) {
+              await insReq.query(`
+                BEGIN TRY
+                  SET IDENTITY_INSERT dbo.XXX ON;
+                  INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@id, @Xx_);
+                  SET IDENTITY_INSERT dbo.XXX OFF;
+                END TRY
+                BEGIN CATCH
+                  IF OBJECT_ID(N'dbo.XXX', N'U') IS NOT NULL
+                    SET IDENTITY_INSERT dbo.XXX OFF;
+                  THROW;
+                END CATCH
+              `);
+            } else {
+              await insReq.query(`INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@id, @Xx_);`);
+            }
+          } else {
+            const insReq = new sql.Request();
+            insReq.input('Xx_', sql.NVarChar(250), defectText);
+            if (isIdentity) {
+              const insRes = await insReq.query(`
+                INSERT INTO dbo.XXX ([Xx_]) VALUES (@Xx_);
+                SELECT CAST(SCOPE_IDENTITY() AS INT) AS newId;
+              `);
+              newId = insRes.recordset && insRes.recordset[0] ? insRes.recordset[0].newId : null;
+            } else {
+              const insRes = await insReq.query(`
+                DECLARE @nextId INT = (SELECT ISNULL(MAX([id]), 0) + 1 FROM dbo.XXX);
+                INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@nextId, @Xx_);
+                SELECT @nextId AS newId;
+              `);
+              newId = insRes.recordset && insRes.recordset[0] ? insRes.recordset[0].newId : null;
+            }
+            if (!newId) {
+              const lookReq = new sql.Request();
+              lookReq.input('Xx_', sql.NVarChar(250), defectText);
+              const lookRes = await lookReq.query(`SELECT TOP 1 id FROM dbo.XXX WHERE LTRIM(RTRIM(Xx_)) = @Xx_ ORDER BY id DESC`);
+              newId = lookRes.recordset && lookRes.recordset[0] ? lookRes.recordset[0].id : 0;
+            }
+          }
+          newItem = { id: newId, Xx_: defectText };
+        } else {
+          if (hasCustomId && defectsXXXList.some(d => Number(d.id) === customId)) {
+            res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, error: `ئەم ژمارەیە (#${customId}) پێشتر تۆمار کراوە!` }));
+          }
+          const exists = defectsXXXList.some(d => String(d.Xx_ || '').trim() === defectText);
+          if (exists) {
+            res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, error: 'ئەم کەم و کوڕییە پێشتر تۆمار کراوە!' }));
+          }
+          const nextId = hasCustomId ? customId : (defectsXXXList.reduce((maxId, d) => Math.max(maxId, Number(d.id) || 0), 0) + 1);
+          newItem = { id: nextId, Xx_: defectText };
+          defectsXXXList.push(newItem);
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          item: newItem,
+          message: `✅ کەم و کوڕییەکە (#${newItem.id}) بە سەرکەوتوویی تۆمار کرا`
+        }));
+      } catch (insertErr) {
+        console.error('/api/defects-catalog/insert SQL error:', insertErr.message);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Database error saving defect' }));
+      }
+    });
+    return;
+  }
+
+  // --- API 8.3a-3: DELETE DEFECT FROM dbo.XXX ---
+  if (pathname === '/api/defects-catalog/delete' && req.method === 'POST') {
+    const session = requireAuth(req, res, ['admin', 'data']);
+    if (!session) return;
+    sanitizeBody(req, async (err, body) => {
+      const id = body && body.id ? parseInt(body.id, 10) : 0;
+      if (err || !id || isNaN(id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid or missing ID.' }));
+      }
+      if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
+
+      try {
+        if (isSqlServerConnected && sql) {
+          const delReq = new sql.Request();
+          delReq.input('id', sql.Int, id);
+          await delReq.query(`DELETE FROM dbo.XXX WHERE id = @id`);
+        } else {
+          const idx = defectsXXXList.findIndex(d => Number(d.id) === id);
+          if (idx !== -1) defectsXXXList.splice(idx, 1);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, message: '✅ تۆمارەکە بە سەرکەوتوویی سڕایەوە' }));
+      } catch (delErr) {
+        console.error('/api/defects-catalog/delete SQL error:', delErr.message);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Database error deleting defect' }));
+      }
+    });
     return;
   }
 
