@@ -19,7 +19,7 @@
       <div style="min-width:0;">
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
           <span class="brand-title">تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل</span>
-          <span id="app-current-version-label" style="font-size:0.75rem; font-weight:800; color:var(--accent-cyan); background:rgba(34,211,238,0.18); border:1px solid rgba(34,211,238,0.5); padding:0.15rem 0.6rem; border-radius:6px; letter-spacing:0.5px;">v1.8.55</span>
+          <span id="app-current-version-label" style="font-size:0.75rem; font-weight:800; color:var(--accent-cyan); background:rgba(34,211,238,0.18); border:1px solid rgba(34,211,238,0.5); padding:0.15rem 0.6rem; border-radius:6px; letter-spacing:0.5px;">v1.8.56</span>
         </div>
         <div style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="header-status">System Ready</div>
       </div>
@@ -669,21 +669,41 @@
 
           <!-- Defect Selection Box -->
           <div class="form-group full-width" style="position: relative; background: rgba(245, 158, 11, 0.08); border: 1.5px solid rgba(245, 158, 11, 0.35); border-radius: var(--radius-md); padding: 1.1rem; overflow: visible !important;">
-            <label style="color: #fbbf24; font-weight: 800; font-size: 0.98rem; margin-bottom: 0.75rem; display: block;">
-              🔍 هەڵبژاردن، نووسین یان لێدانی کۆدی ژمارەی کەموکوڕی
-            </label>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem;">
+              <label style="color: #fbbf24; font-weight: 800; font-size: 0.98rem; margin: 0;">
+                🔍 هەڵبژاردن، نووسین یان لێدانی کۆدی ژمارەی کەموکوڕی
+              </label>
+              <span id="df-group-filter-badge" class="tag-badge" style="background: rgba(34, 211, 238, 0.14); color: var(--accent-cyan); border: 1px solid rgba(34, 211, 238, 0.35); font-size: 0.78rem; font-weight: 700;">
+                📋 هەموو گرووپەکان
+              </span>
+            </div>
 
             <div style="display: flex; flex-direction: column; gap: 0.85rem; overflow: visible !important;">
-              <!-- Row 1: Code Input + Native Mobile Select -->
-              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; overflow: visible !important;">
+              <!-- Row 1: Group Filter Combobox + Code Input + Native Mobile Select -->
+              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; overflow: visible !important;">
+                <div style="flex: 0 1 240px; min-width: 190px; position: relative; overflow: visible !important;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.2rem;">
+                    <label for="df-group-input" style="font-size: 0.72rem; color: var(--accent-cyan); font-weight: 700; margin: 0;">📂 گرووپی کەموکوڕی</label>
+                    <button type="button" id="df-group-clear-btn" style="display: none; background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); border-radius: 5px; padding: 0.08rem 0.45rem; font-size: 0.68rem; font-weight: 700; cursor: pointer;" title="پاککردنەوەی فلتەری گرووپ">✕ هەموو</button>
+                  </div>
+                  <div class="custom-combobox-wrap" id="df-group-combobox-wrap" style="position: relative; overflow: visible !important;">
+                    <input type="text" id="df-group-input" maxlength="50" dir="rtl"
+                      placeholder="🔍 گرووپ هەڵبژێرە..."
+                      autocomplete="off"
+                      class="kurdish-input"
+                      style="cursor: pointer; font-size: 0.94rem; font-weight: 600; border-color: rgba(34, 211, 238, 0.45); background-color: rgba(12, 19, 36, 0.85); color: #fff; padding-left: 42px;">
+                    <button type="button" class="combobox-arrow-btn" id="df-group-arrow-btn" tabindex="-1" title="کردنەوەی لیست">▼</button>
+                    <div id="df-group-dropdown-menu" class="custom-dropdown-menu" style="display: none; position: absolute; z-index: 999999 !important;"></div>
+                  </div>
+                </div>
                 <div style="width: 110px; min-width: 90px; flex-shrink: 0;">
-                  <label style="font-size: 0.68rem; color: #fbbf24; margin-bottom: 0.2rem;">🔢 کۆد (1, 2...)</label>
+                  <label for="df-code-input" style="font-size: 0.72rem; color: #fbbf24; font-weight: 700; margin-bottom: 0.2rem;">🔢 کۆد (1, 2...)</label>
                   <input type="number" id="df-code-input" placeholder="1, 2..."
                     style="font-family: 'JetBrains Mono', monospace; font-weight: 800; text-align: center; font-size: 1rem; border-color: rgba(245, 158, 11, 0.5); background: rgba(0,0,0,0.4);"
                     title="کۆدی ژمارەی کەموکوڕی لێبدە">
                 </div>
-                <div style="flex: 1; min-width: 200px;">
-                  <label style="font-size: 0.68rem; color: #fbbf24; margin-bottom: 0.2rem;">📋 هەڵبژاردنی خێرا لە لیست (بۆ مۆبایل)</label>
+                <div style="flex: 1 1 240px; min-width: 200px;">
+                  <label for="df-Xx_-select" style="font-size: 0.72rem; color: #fbbf24; font-weight: 700; margin-bottom: 0.2rem;">📋 هەڵبژاردنی خێرا لە لیست (بۆ مۆبایل)</label>
                   <select id="df-Xx_-select" dir="rtl" style="cursor: pointer; font-size: 0.95rem; font-weight: 700; border-color: rgba(245, 158, 11, 0.5); background-color: #0c1324; color: #fff;">
                     <option value="">📋 هەڵبژاردنی خێرا لە لیست...</option>
                   </select>
@@ -1094,7 +1114,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:0.5rem; background:rgba(6,9,16,0.7); padding:0.5rem 1rem; border-radius:10px; border:1px solid var(--border-color);">
             <span style="font-size:0.78rem; color:var(--text-muted);">وەشانی ئێستا:</span>
-            <span id="update-page-version-badge" style="font-weight:800; color:var(--accent-cyan); font-size:1rem;">v1.8.55</span>
+            <span id="update-page-version-badge" style="font-weight:800; color:var(--accent-cyan); font-size:1rem;">v1.8.56</span>
           </div>
         </div>
 
@@ -1278,7 +1298,7 @@
           </h2>
           <p class="card-subtitle">Enter credentials to access the system.</p>
           <div id="v1.8.0-login-badge" style="margin-bottom:1rem; text-align:center; font-size:0.8rem; font-weight:700; color:var(--accent-cyan); background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.35); border-radius:6px; padding:0.4rem;">
-            ✨ نوێکرایەوە بۆ وەشانی نوێ: v1.8.55 (Build 1370)
+            ✨ نوێکرایەوە بۆ وەشانی نوێ: v1.8.56 (Build 1375)
           </div>
 
           <div id="login-working-hours-banner" style="display:none; margin-bottom:1rem; padding:0.75rem 0.9rem; border-radius:8px; background:rgba(220,38,38,0.22); border:1.5px solid #ef4444; color:#fecaca; font-size:0.85rem; font-weight:700; direction:rtl; text-align:center; line-height:1.6;"></div>
@@ -1381,9 +1401,9 @@
     </div>
   </main>
 
-  <script src="certificate-assets.js?v=1.8.55"></script>
-  <script src="config.js?v=1.8.55"></script>
-  <script src="rdlc-report.js?v=1.8.55"></script>
-  <script src="app.js?v=1.8.55"></script>
+  <script src="certificate-assets.js?v=1.8.56"></script>
+  <script src="config.js?v=1.8.56"></script>
+  <script src="rdlc-report.js?v=1.8.56"></script>
+  <script src="app.js?v=1.8.56"></script>
 </body>
 </html>

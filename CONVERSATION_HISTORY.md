@@ -2,7 +2,14 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-05
-- **دوایین وەشان:** v1.8.55 (Build 1370)
+- **دوایین وەشان:** v1.8.56 (Build 1375)
+
+---
+
+## پوختەی وەشانی v1.8.56 (Build 1375):
+- **فلتەرکردنی کەموکوڕییەکان بەپێی «گرووپ» لە فۆرمی «تۆمارکردنی کەموکوڕی ئۆتۆمبێل» ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)، [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)):**
+  1. **دانانی کۆمبۆبۆکسی گرووپ (`#df-group-input`) لە پەنەڵی هەڵبژاردن و کۆدی کەموکوڕی:** بەستراوەتەوە بە تەیبڵی `dbo.Group_` (کۆلۆمی `df` بە سەگێست و ڕێکخستنی ئەلفبێیی)، لەگەڵ دوگمەی پاککردنەوەی فلتەر (`#df-group-clear-btn`) و باجی ژمارە (`#df-group-filter-badge`).
+  2. **فلتەرکردنی خۆکاری کۆدە ژمارەییەکان و لیستی هەڵبژاردنەکان (`getActiveDefectsList` / `applyDefectGroupFilter`):** هەرکات گرووپێک هەڵدەبژێردرێت، تەنها ئەو کەم و کوڕییانە و کۆدە ژمارەییانەیان دەگەڕێنرێنەوە کە ستوونی `Group_` یان لە `dbo.XXX` یەکسانە بە گرووپە هەڵبژێردراوەکە.
 
 ---
 

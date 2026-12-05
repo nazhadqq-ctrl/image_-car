@@ -72,7 +72,8 @@ document.addEventListener('DOMContentLoaded', () => {
            e.target.id === 'cd-bash' ||
            e.target.id === 'car-N_pshknin' ||
            e.target.id === 'cd-N_pshknin' ||
-           e.target.id === 'xxx-defect-group-input'
+           e.target.id === 'xxx-defect-group-input' ||
+           e.target.id === 'df-group-input'
          ) return;
          
          const start = e.target.selectionStart;
@@ -827,6 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Search is executed on demand by user via performDatabaseSearch().
     } else if (viewId === 'defects') {
       syncCarDetailsToDefectsPage();
+      loadDefectGroupsSuggestions();
       loadDefectsSuggestions();
       loadDefectsBBHistory();
     } else if (viewId === 'add-defect') {
@@ -1128,6 +1130,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'df-CCC',
     'df-DDD',
     'df-Psulla',
+    'df-group-input',
     'df-code-input',
     'df-Xx_',
     'btn-save-all-defects'
@@ -5026,38 +5029,92 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const dfGroupInput = document.getElementById('df-group-input');
+  const dfGroupClearBtn = document.getElementById('df-group-clear-btn');
+  const dfGroupFilterBadge = document.getElementById('df-group-filter-badge');
   const dfCodeInput = document.getElementById('df-code-input');
 
+  const defectGroupsList = [
+    'پەیکەری ئۆتۆمبێل',
+    'جام',
+    'فڵچە',
+    'هه‌ڵواسراه‌وه‌كان'
+  ].sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+
+  async function loadDefectGroupsSuggestions() {
+    try {
+      const res = await authFetch('/api/defect-groups-list');
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.groups)) {
+        const seen = new Set();
+        const fresh = [];
+        for (const g of data.groups) {
+          const val = String(g || '').trim();
+          if (val && !seen.has(val)) {
+            seen.add(val);
+            fresh.push(val);
+          }
+        }
+        fresh.sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+        if (fresh.length > 0) {
+          defectGroupsList.splice(0, defectGroupsList.length, ...fresh);
+        }
+      }
+    } catch (err) {
+      console.warn('loadDefectGroupsSuggestions error:', err);
+    }
+  }
+
+  setupCustomCombobox({
+    inputId: 'df-group-input',
+    menuId: 'df-group-dropdown-menu',
+    arrowId: 'df-group-arrow-btn',
+    wrapId: 'df-group-combobox-wrap'
+  }, defectGroupsList);
+
   const defaultDefectsList = [
-    { id: 1, Xx_: 'ئیستۆپى تەگەرەکانى پێشەوە لاوازە' },
-    { id: 2, Xx_: 'ئیستۆپى تەگەرەکانى دواوە لاوازە' },
-    { id: 3, Xx_: 'لایتی پێشەوە کارناکات' },
-    { id: 4, Xx_: 'لایتی دواوە / ستۆپ شکاوە' },
-    { id: 5, Xx_: 'تایەکان سوابوون یان خراپن' },
-    { id: 6, Xx_: 'سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە' },
-    { id: 7, Xx_: 'جام شکاوە یان درزی تێدایە' },
-    { id: 8, Xx_: 'دەرچوونی دووکەڵی ڕەش / شین لە گزۆز' },
-    { id: 9, Xx_: 'دەنگی نائاسایی لە محەرەک' },
-    { id: 10, Xx_: 'کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)' },
-    { id: 11, Xx_: 'جامشۆر یان فڵچەی جام کارناکات' },
-    { id: 12, Xx_: 'شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە' },
-    { id: 13, Xx_: 'فڕێنی دەستی (هاند) لاوازە' },
-    { id: 14, Xx_: 'لایت و ئاماژەکانی لادان کارناکەن' },
-    { id: 15, Xx_: 'لیزەر یان لایتی زیادە بەستراوە' }
+    { id: 1, Xx_: 'ئیستۆپى تەگەرەکانى پێشەوە لاوازە', Group_: '' },
+    { id: 2, Xx_: 'ئیستۆپى تەگەرەکانى دواوە لاوازە', Group_: '' },
+    { id: 3, Xx_: 'لایتی پێشەوە کارناکات', Group_: '' },
+    { id: 4, Xx_: 'لایتی دواوە / ستۆپ شکاوە', Group_: '' },
+    { id: 5, Xx_: 'تایەکان سوابوون یان خراپن', Group_: '' },
+    { id: 6, Xx_: 'سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە', Group_: '' },
+    { id: 7, Xx_: 'جام شکاوە یان درزی تێدایە', Group_: 'جام' },
+    { id: 8, Xx_: 'دەرچوونی دووکەڵی ڕەش / شین لە گزۆز', Group_: '' },
+    { id: 9, Xx_: 'دەنگی نائاسایی لە محەرەک', Group_: '' },
+    { id: 10, Xx_: 'کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)', Group_: '' },
+    { id: 11, Xx_: 'جامشۆر یان فڵچەی جام کارناکات', Group_: 'فڵچە' },
+    { id: 12, Xx_: 'شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە', Group_: 'پەیکەری ئۆتۆمبێل' },
+    { id: 13, Xx_: 'فڕێنی دەستی (هاند) لاوازە', Group_: '' },
+    { id: 14, Xx_: 'لایت و ئاماژەکانی لادان کارناکەن', Group_: '' },
+    { id: 15, Xx_: 'لیزەر یان لایتی زیادە بەستراوە', Group_: '' }
   ];
 
+  function getAllDefectsList() {
+    const rawSource = (Array.isArray(state.defectsList) && state.defectsList.length > 0)
+      ? state.defectsList
+      : defaultDefectsList;
+    return rawSource.map((item, idx) => {
+      if (typeof item === 'string') return { id: idx + 1, Xx_: item, Group_: '' };
+      if (item && typeof item === 'object') {
+        const text = typeof item.Xx_ === 'string' ? item.Xx_ : String(item.Xx_ || item.name || item.text || '');
+        const grp = typeof item.Group_ === 'string' ? item.Group_.trim() : String(item.Group_ || item.group || '').trim();
+        return { id: item.id || idx + 1, Xx_: text, Group_: grp };
+      }
+      return { id: idx + 1, Xx_: String(item || ''), Group_: '' };
+    });
+  }
+
   function getActiveDefectsList() {
-    if (Array.isArray(state.defectsList) && state.defectsList.length > 0) {
-      return state.defectsList.map((item, idx) => {
-        if (typeof item === 'string') return { id: idx + 1, Xx_: item };
-        if (item && typeof item === 'object') {
-          const text = typeof item.Xx_ === 'string' ? item.Xx_ : String(item.Xx_ || item.name || item.text || '');
-          return { id: item.id || idx + 1, Xx_: text };
-        }
-        return { id: idx + 1, Xx_: String(item || '') };
-      });
-    }
-    return defaultDefectsList;
+    const allItems = getAllDefectsList();
+    const selectedGroup = dfGroupInput ? dfGroupInput.value.trim() : '';
+    if (!selectedGroup) return allItems;
+    const normSelected = normalizeKurdish(selectedGroup);
+    return allItems.filter(item => {
+      const itemGroup = String(item.Group_ || '').trim();
+      if (!itemGroup) return false;
+      return itemGroup === selectedGroup || normalizeKurdish(itemGroup) === normSelected;
+    });
   }
 
   const dfXxSelect = document.getElementById('df-Xx_-select');
@@ -5065,8 +5122,59 @@ document.addEventListener('DOMContentLoaded', () => {
   function populateDefectsNativeSelect() {
     if (!dfXxSelect) return;
     const list = getActiveDefectsList();
-    dfXxSelect.innerHTML = `<option value="">📋 هەڵبژاردنی خێرا لە لیست...</option>` +
+    const selectedGroup = dfGroupInput ? dfGroupInput.value.trim() : '';
+    const emptyLabel = selectedGroup
+      ? `📋 هەڵبژاردن لە (${escapeHtml(selectedGroup)} — ${list.length})`
+      : '📋 هەڵبژاردنی خێرا لە لیست...';
+    dfXxSelect.innerHTML = `<option value="">${emptyLabel}</option>` +
       list.map(item => `<option value="${escapeHtml(item.Xx_)}">#${item.id} ── ${escapeHtml(item.Xx_)}</option>`).join('');
+  }
+
+  function applyDefectGroupFilter() {
+    const selectedGroup = dfGroupInput ? dfGroupInput.value.trim() : '';
+    const filteredList = getActiveDefectsList();
+
+    if (dfGroupClearBtn) {
+      dfGroupClearBtn.style.display = selectedGroup ? 'inline-block' : 'none';
+    }
+    if (dfGroupFilterBadge) {
+      dfGroupFilterBadge.textContent = selectedGroup
+        ? `📂 ${selectedGroup} (${filteredList.length})`
+        : `📋 هەموو گرووپەکان (${filteredList.length})`;
+    }
+
+    populateDefectsNativeSelect();
+
+    if (dfCodeInput && dfCodeInput.value.trim()) {
+      const codeVal = parseInt(dfCodeInput.value, 10);
+      const found = !isNaN(codeVal) ? filteredList.find(item => item.id === codeVal) : null;
+      if (dfXxInput) dfXxInput.value = found ? found.Xx_ : '';
+    } else if (dfXxInput && selectedGroup && dfXxInput.value.trim()) {
+      const currentTxt = dfXxInput.value.trim();
+      const stillExists = filteredList.some(item => item.Xx_ === currentTxt);
+      if (!stillExists) dfXxInput.value = '';
+    }
+
+    if (dfXxMenu && dfXxMenu.style.display === 'flex') {
+      renderDefectsComboboxMenu(dfXxInput ? dfXxInput.value.trim() : '');
+    }
+  }
+
+  if (dfGroupInput) {
+    ['input', 'change'].forEach(evt => {
+      dfGroupInput.addEventListener(evt, () => applyDefectGroupFilter());
+    });
+  }
+  if (dfGroupClearBtn) {
+    dfGroupClearBtn.addEventListener('click', () => {
+      if (dfGroupInput) {
+        dfGroupInput.value = '';
+        dfGroupInput.focus();
+      }
+      if (dfCodeInput) dfCodeInput.value = '';
+      if (dfXxInput) dfXxInput.value = '';
+      applyDefectGroupFilter();
+    });
   }
 
   if (dfXxSelect) {
@@ -5093,7 +5201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       console.warn('loadDefectsSuggestions error:', e);
     } finally {
-      populateDefectsNativeSelect();
+      applyDefectGroupFilter();
     }
   }
 
@@ -5142,7 +5250,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (dfXxMenu) dfXxMenu.style.display = 'none';
             renderDefectsGrid();
           }
+        } else {
+          if (dfXxInput) dfXxInput.value = '';
         }
+      } else {
+        if (dfXxInput && !dfCodeInput.value.trim()) dfXxInput.value = '';
       }
     };
 
@@ -5578,37 +5690,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const xxxDefectFeedback = document.getElementById('xxx-defect-feedback');
   const xxxCatalogTbody = document.getElementById('xxx-catalog-tbody');
   const xxxCatalogCountBadge = document.getElementById('xxx-catalog-count-badge');
-
-  const defectGroupsList = [
-    'پەیکەری ئۆتۆمبێل',
-    'جام',
-    'فڵچە',
-    'هه‌ڵواسراه‌وه‌كان'
-  ].sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
-
-  async function loadDefectGroupsSuggestions() {
-    try {
-      const res = await authFetch('/api/defect-groups-list');
-      const data = await res.json();
-      if (data && data.success && Array.isArray(data.groups)) {
-        const seen = new Set();
-        const fresh = [];
-        for (const g of data.groups) {
-          const val = String(g || '').trim();
-          if (val && !seen.has(val)) {
-            seen.add(val);
-            fresh.push(val);
-          }
-        }
-        fresh.sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
-        if (fresh.length > 0) {
-          defectGroupsList.splice(0, defectGroupsList.length, ...fresh);
-        }
-      }
-    } catch (err) {
-      console.warn('loadDefectGroupsSuggestions error:', err);
-    }
-  }
 
   setupCustomCombobox({
     inputId: 'xxx-defect-group-input',
