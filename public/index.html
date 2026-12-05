@@ -679,14 +679,8 @@
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 0.85rem; overflow: visible !important;">
-              <!-- Row 1: Code Input + Group Filter Combobox + Native Mobile Select -->
+              <!-- Row 1: Group Filter Combobox + Code Input + Native Mobile Select -->
               <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; overflow: visible !important;">
-                <div style="width: 110px; min-width: 90px; flex-shrink: 0;">
-                  <label for="df-code-input" style="font-size: 0.72rem; color: #fbbf24; font-weight: 700; margin-bottom: 0.2rem;">🔢 کۆد (1, 2...)</label>
-                  <input type="number" id="df-code-input" placeholder="1, 2..."
-                    style="font-family: 'JetBrains Mono', monospace; font-weight: 800; text-align: center; font-size: 1rem; border-color: rgba(245, 158, 11, 0.5); background: rgba(0,0,0,0.4);"
-                    title="کۆدی ژمارەی کەموکوڕی لێبدە">
-                </div>
                 <div style="flex: 0 1 240px; min-width: 190px; position: relative; overflow: visible !important;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.2rem;">
                     <label for="df-group-input" style="font-size: 0.72rem; color: var(--accent-cyan); font-weight: 700; margin: 0;">📂 گرووپی کەموکوڕی</label>
@@ -701,6 +695,12 @@
                     <button type="button" class="combobox-arrow-btn" id="df-group-arrow-btn" tabindex="-1" title="کردنەوەی لیست">▼</button>
                     <div id="df-group-dropdown-menu" class="custom-dropdown-menu" style="display: none; position: absolute; z-index: 999999 !important;"></div>
                   </div>
+                </div>
+                <div style="width: 110px; min-width: 90px; flex-shrink: 0;">
+                  <label for="df-code-input" style="font-size: 0.72rem; color: #fbbf24; font-weight: 700; margin-bottom: 0.2rem;">🔢 کۆد (1, 2...)</label>
+                  <input type="number" id="df-code-input" placeholder="1, 2..."
+                    style="font-family: 'JetBrains Mono', monospace; font-weight: 800; text-align: center; font-size: 1rem; border-color: rgba(245, 158, 11, 0.5); background: rgba(0,0,0,0.4);"
+                    title="کۆدی ژمارەی کەموکوڕی لێبدە">
                 </div>
                 <div style="flex: 1 1 240px; min-width: 200px;">
                   <label for="df-Xx_-select" style="font-size: 0.72rem; color: #fbbf24; font-weight: 700; margin-bottom: 0.2rem;">📋 هەڵبژاردنی خێرا لە لیست (بۆ مۆبایل)</label>
