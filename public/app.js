@@ -3434,11 +3434,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── 4. CAR SCANNER FORM SUBMIT (#car-form & #btn-save-scanner — تۆمارکردنی زانیاری و وێنە) ───
   function resetScannerForm() {
     const carNoInput = document.getElementById('car-carNo');
+    const bashInput = document.getElementById('car-bash');
+    const pletInput = document.getElementById('car-plet');
+    const pletMenu = document.getElementById('plet-dropdown-menu');
     const notesInput = document.getElementById('car-notes');
     const dateIntoInput = document.getElementById('car-date_into');
 
     if (carNoInput) carNoInput.value = '';
-    // پاراستنی تەواوی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین (وەک دووەم) تا بەهیچ شێوەیەک نەگۆڕێن بۆ یەکەم
+    if (bashInput) bashInput.value = 'تایبەت';
+    if (pletInput) pletInput.value = 'سلێمانى';
+    if (pletMenu) pletMenu.style.display = 'none';
+    // پاراستنی هەڵبژێردراوی پشکنین (وەک دووەم) تا بەهیچ شێوەیەک نەگۆڕێن بۆ یەکەم
     if (notesInput) notesInput.value = '';
     if (dateIntoInput) {
       const today = new Date();
