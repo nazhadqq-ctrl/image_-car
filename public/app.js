@@ -71,7 +71,8 @@ document.addEventListener('DOMContentLoaded', () => {
            e.target.id === 'car-bash' ||
            e.target.id === 'cd-bash' ||
            e.target.id === 'car-N_pshknin' ||
-           e.target.id === 'cd-N_pshknin'
+           e.target.id === 'cd-N_pshknin' ||
+           e.target.id === 'xxx-defect-group-input'
          ) return;
          
          const start = e.target.selectionStart;
@@ -829,6 +830,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadDefectsSuggestions();
       loadDefectsBBHistory();
     } else if (viewId === 'add-defect') {
+      loadDefectGroupsSuggestions();
       loadXxxDefectsCatalog();
     } else if (viewId === 'car-details') {
       // Lock lab name to Charmoo and disable both lab name & registration username fields
@@ -1069,6 +1071,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
       if ((perm === 'admin' || perm === 'data') && typeof loadDefectsSuggestions === 'function') {
         loadDefectsSuggestions();
+      }
+      if ((perm === 'admin' || perm === 'data') && typeof loadDefectGroupsSuggestions === 'function') {
+        loadDefectGroupsSuggestions();
       }
     } else {
       loggedUserName.textContent = 'Not Logged In';
@@ -1432,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (target.id === 'search-car-no' || target.id === 'search-car-plet' || target.id === 'search-car-bash') {
         return;
       }
-      if (target.id === 'xxx-defect-input' || target.id === 'xxx-defect-id-input') {
+      if (target.id === 'xxx-defect-input' || target.id === 'xxx-defect-id-input' || target.id === 'xxx-defect-group-input') {
         return;
       }
 
@@ -5567,11 +5572,50 @@ document.addEventListener('DOMContentLoaded', () => {
   // ══════════════════════════════════════════════════════════════════════════════
   const addDefectCatalogForm = document.getElementById('add-defect-catalog-form');
   const xxxDefectIdInput = document.getElementById('xxx-defect-id-input');
+  const xxxDefectGroupInput = document.getElementById('xxx-defect-group-input');
   const xxxDefectInput = document.getElementById('xxx-defect-input');
   const btnInsertXxxDefect = document.getElementById('btn-insert-xxx-defect');
   const xxxDefectFeedback = document.getElementById('xxx-defect-feedback');
   const xxxCatalogTbody = document.getElementById('xxx-catalog-tbody');
   const xxxCatalogCountBadge = document.getElementById('xxx-catalog-count-badge');
+
+  const defectGroupsList = [
+    'پەیکەری ئۆتۆمبێل',
+    'جام',
+    'فڵچە',
+    'هه‌ڵواسراه‌وه‌كان'
+  ].sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+
+  async function loadDefectGroupsSuggestions() {
+    try {
+      const res = await authFetch('/api/defect-groups-list');
+      const data = await res.json();
+      if (data && data.success && Array.isArray(data.groups)) {
+        const seen = new Set();
+        const fresh = [];
+        for (const g of data.groups) {
+          const val = String(g || '').trim();
+          if (val && !seen.has(val)) {
+            seen.add(val);
+            fresh.push(val);
+          }
+        }
+        fresh.sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+        if (fresh.length > 0) {
+          defectGroupsList.splice(0, defectGroupsList.length, ...fresh);
+        }
+      }
+    } catch (err) {
+      console.warn('loadDefectGroupsSuggestions error:', err);
+    }
+  }
+
+  setupCustomCombobox({
+    inputId: 'xxx-defect-group-input',
+    menuId: 'xxx-defect-group-dropdown-menu',
+    arrowId: 'xxx-defect-group-arrow-btn',
+    wrapId: 'xxx-defect-group-combobox-wrap'
+  }, defectGroupsList);
 
   let xxxCatalogItems = [];
   let xxxLastLookupText = '';
@@ -5632,12 +5676,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const found = xxxCatalogItems.find(item => Number(item.id) === idVal);
     if (found) {
       const txt = String(found.Xx_ || '').trim();
+      const grp = String(found.Group_ || '').trim();
       if (xxxDefectInput) {
         xxxDefectInput.value = txt;
         xxxLastLookupText = txt;
       }
       highlightXxxCatalogRow(idVal);
-      showXxxDefectFeedback(`🔍 تۆماری ژمارە #${idVal} دۆزرایەوە: ${txt}`, 'info', 0);
+      showXxxDefectFeedback(`🔍 تۆماری ژمارە #${idVal} دۆزرایەوە${grp ? ` (${grp})` : ''}: ${txt}`, 'info', 0);
       return true;
     }
 
@@ -5673,7 +5718,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (items.length === 0) {
-        xxxCatalogTbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">هیچ کەم و کوڕییەک تۆمار نەکراوە</td></tr>`;
+        xxxCatalogTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">هیچ کەم و کوڕییەک تۆمار نەکراوە</td></tr>`;
         return;
       }
 
@@ -5681,6 +5726,9 @@ document.addEventListener('DOMContentLoaded', () => {
         <tr data-id="${Number(item.id) || 0}">
           <td style="text-align: center; font-weight: 700;">
             <span class="tag-badge" style="background: rgba(245, 158, 11, 0.16); color: var(--accent-amber); font-family: 'JetBrains Mono', monospace;">#${Number(item.id) || 0}</span>
+          </td>
+          <td>
+            ${item.Group_ ? `<span class="tag-badge" style="background: rgba(34, 211, 238, 0.14); color: var(--accent-cyan); font-weight: 700;">${escapeHtml(item.Group_)}</span>` : '<span style="color: var(--text-muted);">—</span>'}
           </td>
           <td style="font-weight: 600; color: #f8fafc;">${escapeHtml(item.Xx_ || '')}</td>
           <td style="text-align: center;">
@@ -5728,7 +5776,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) lucide.createIcons();
     } catch (err) {
       console.error('loadXxxDefectsCatalog error:', err);
-      xxxCatalogTbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--accent-rose); padding: 1.5rem;">هەڵە لە هێنانی زانیارییەکان: ${escapeHtml(err.message)}</td></tr>`;
+      xxxCatalogTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--accent-rose); padding: 1.5rem;">هەڵە لە هێنانی زانیارییەکان: ${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
@@ -5745,6 +5793,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const groupVal = xxxDefectGroupInput ? xxxDefectGroupInput.value.trim() : '';
     const text = xxxDefectInput ? xxxDefectInput.value.trim() : '';
     if (!text) {
       showXxxDefectFeedback('⚠️ تکایە دەقی کەم و کوڕی بنووسە بەرلەوەی ئینسێرتی بکەیت.', 'error');
@@ -5761,6 +5810,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const payload = { Xx_: text };
       if (parsedId !== null) payload.id = parsedId;
+      if (groupVal) payload.Group_ = groupVal;
 
       const res = await authFetch('/api/defects-catalog/insert', {
         method: 'POST',
@@ -5772,6 +5822,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showXxxDefectFeedback(data.message || '✅ کەم و کوڕییەکە بە سەرکەوتوویی زیادکرا', 'success');
         xxxLastLookupText = '';
         if (xxxDefectIdInput) xxxDefectIdInput.value = '';
+        // Do NOT clear xxxDefectGroupInput so user keeps their chosen group!
         if (xxxDefectInput) {
           xxxDefectInput.value = '';
           xxxDefectInput.focus();
@@ -5807,8 +5858,12 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         e.stopPropagation();
         const found = lookupXxxDefectById(true);
-        if (!found && xxxDefectInput) {
-          xxxDefectInput.focus();
+        if (!found) {
+          if (xxxDefectGroupInput && !xxxDefectGroupInput.value.trim()) {
+            xxxDefectGroupInput.focus();
+          } else if (xxxDefectInput) {
+            xxxDefectInput.focus();
+          }
         }
       }
     });

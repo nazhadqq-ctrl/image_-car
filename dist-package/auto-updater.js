@@ -121,7 +121,7 @@ function getLocalVersion() {
       return JSON.parse(fs.readFileSync(p, 'utf8'));
     }
   } catch (e) {}
-  return { version: '1.8.54', build: 1365 };
+  return { version: '1.8.55', build: 1370 };
 }
 
 async function resolveLatestRawBaseUrl() {

@@ -2,7 +2,14 @@
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
 - **بەرواری کۆتایی هاتن:** 2026-12-05
-- **دوایین وەشان:** v1.8.54 (Build 1365)
+- **دوایین وەشان:** v1.8.55 (Build 1370)
+
+---
+
+## پوختەی وەشانی v1.8.55 (Build 1370):
+- **زیادکردنی کۆمبۆبۆکسی «گرووپ» لە فۆرمی «زیادکردنی کەم و کوڕیەکان» ([server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)، [index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):**
+  1. **سەرچاوەی داتا لە `dbo.Group_` (کۆلۆمی `df`) بە سەگێست و ڕێکخستن بەپێی ناو:** زیادکردنی `GET /api/defect-groups-list` و بەستنەوەی بە `setupCustomCombobox` لە نێوان خانەی «ژمارەی کۆد» و «ناوی کەم و کوڕی».
+  2. **تۆمارکردن لە ستوونی `Group_` ی `dbo.XXX` و نەهێشتنی بەتاڵبوونەوەی خانەی گرووپ:** پاشەکەوتکردنی `Group_` لە `POST /api/defects-catalog/insert` و پیشاندانی لە داتا گرایدەکەدا، لەگەڵ پاراستنی هەڵبژاردنی گرووپ دوای ئینسێرتکردن تا یوزەر خۆی هەڵبژاردن بکات.
 
 ---
 

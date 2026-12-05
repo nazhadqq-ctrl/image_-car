@@ -19,7 +19,7 @@
       <div style="min-width:0;">
         <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
           <span class="brand-title">تۆمارکردنی زانیاری و وێنەی ئۆتۆمبێل</span>
-          <span id="app-current-version-label" style="font-size:0.75rem; font-weight:800; color:var(--accent-cyan); background:rgba(34,211,238,0.18); border:1px solid rgba(34,211,238,0.5); padding:0.15rem 0.6rem; border-radius:6px; letter-spacing:0.5px;">v1.8.54</span>
+          <span id="app-current-version-label" style="font-size:0.75rem; font-weight:800; color:var(--accent-cyan); background:rgba(34,211,238,0.18); border:1px solid rgba(34,211,238,0.5); padding:0.15rem 0.6rem; border-radius:6px; letter-spacing:0.5px;">v1.8.55</span>
         </div>
         <div style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="header-status">System Ready</div>
       </div>
@@ -796,14 +796,26 @@
 
         <form id="add-defect-catalog-form" dir="rtl" autocomplete="off" onsubmit="return false;" style="margin-bottom: 1.5rem;">
           <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end;">
-            <div class="form-group" style="flex: 0 0 140px; min-width: 120px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 0 0 130px; min-width: 110px; margin-bottom: 0;">
               <label for="xxx-defect-id-input" style="font-size: 0.88rem; color: var(--accent-amber);">🔢 ژمارەی کۆد</label>
               <input type="number" id="xxx-defect-id-input" min="1" step="1" inputmode="numeric"
                 placeholder="1, 2..."
                 autocomplete="off"
                 style="height: 44px; font-family: 'JetBrains Mono', monospace; font-weight: 800; text-align: center; font-size: 1rem; direction: ltr; border-color: rgba(245, 158, 11, 0.45);">
             </div>
-            <div class="form-group" style="flex: 1 1 320px; min-width: 240px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 0 1 230px; min-width: 190px; position: relative; margin-bottom: 0;">
+              <label for="xxx-defect-group-input" style="font-size: 0.88rem; color: var(--accent-cyan);">📂 گرووپ</label>
+              <div class="custom-combobox-wrap" id="xxx-defect-group-combobox-wrap">
+                <input type="text" id="xxx-defect-group-input" maxlength="50" dir="rtl"
+                  placeholder="🔍 گرووپ هەڵبژێرە..."
+                  autocomplete="off"
+                  class="kurdish-input"
+                  style="height: 44px; font-size: 0.95rem; font-weight: 500; cursor: pointer;">
+                <button type="button" class="combobox-arrow-btn" id="xxx-defect-group-arrow-btn" tabindex="-1" title="کردنەوەی لیست" style="height: 44px;">▼</button>
+                <div id="xxx-defect-group-dropdown-menu" class="custom-dropdown-menu" style="display: none;"></div>
+              </div>
+            </div>
+            <div class="form-group" style="flex: 1 1 280px; min-width: 220px; margin-bottom: 0;">
               <label for="xxx-defect-input" style="font-size: 0.88rem;">ناوی کەم و کوڕی</label>
               <input type="text" id="xxx-defect-input" maxlength="250" dir="rtl" required
                 placeholder="دەقی کەم و کوڕی بنووسە..."
@@ -836,13 +848,14 @@
               <thead>
                 <tr>
                   <th style="width: 90px; text-align: center;">زنجیرە</th>
+                  <th style="width: 190px;">گرووپ</th>
                   <th>جۆری کەم و کوڕی</th>
                   <th style="width: 120px; text-align: center;">کردار</th>
                 </tr>
               </thead>
               <tbody id="xxx-catalog-tbody">
                 <tr>
-                  <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">
+                  <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">
                     ⏳ لە حاڵەتی هێنانی تۆمارەکاندا...
                   </td>
                 </tr>
@@ -1081,7 +1094,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:0.5rem; background:rgba(6,9,16,0.7); padding:0.5rem 1rem; border-radius:10px; border:1px solid var(--border-color);">
             <span style="font-size:0.78rem; color:var(--text-muted);">وەشانی ئێستا:</span>
-            <span id="update-page-version-badge" style="font-weight:800; color:var(--accent-cyan); font-size:1rem;">v1.8.54</span>
+            <span id="update-page-version-badge" style="font-weight:800; color:var(--accent-cyan); font-size:1rem;">v1.8.55</span>
           </div>
         </div>
 
@@ -1265,7 +1278,7 @@
           </h2>
           <p class="card-subtitle">Enter credentials to access the system.</p>
           <div id="v1.8.0-login-badge" style="margin-bottom:1rem; text-align:center; font-size:0.8rem; font-weight:700; color:var(--accent-cyan); background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.35); border-radius:6px; padding:0.4rem;">
-            ✨ نوێکرایەوە بۆ وەشانی نوێ: v1.8.54 (Build 1365)
+            ✨ نوێکرایەوە بۆ وەشانی نوێ: v1.8.55 (Build 1370)
           </div>
 
           <div id="login-working-hours-banner" style="display:none; margin-bottom:1rem; padding:0.75rem 0.9rem; border-radius:8px; background:rgba(220,38,38,0.22); border:1.5px solid #ef4444; color:#fecaca; font-size:0.85rem; font-weight:700; direction:rtl; text-align:center; line-height:1.6;"></div>
@@ -1368,9 +1381,9 @@
     </div>
   </main>
 
-  <script src="certificate-assets.js?v=1.8.54"></script>
-  <script src="config.js?v=1.8.54"></script>
-  <script src="rdlc-report.js?v=1.8.54"></script>
-  <script src="app.js?v=1.8.54"></script>
+  <script src="certificate-assets.js?v=1.8.55"></script>
+  <script src="config.js?v=1.8.55"></script>
+  <script src="rdlc-report.js?v=1.8.55"></script>
+  <script src="app.js?v=1.8.55"></script>
 </body>
 </html>

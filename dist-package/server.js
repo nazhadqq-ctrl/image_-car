@@ -601,6 +601,12 @@ let defectsXXXList = [
   { id: 14, Xx_: 'لایت و ئاماژەکانی لادان کارناکەن' },
   { id: 15, Xx_: 'لیزەر یان لایتی زیادە بەستراوە' }
 ];
+const defaultDefectGroupsList = [
+  'پەیکەری ئۆتۆمبێل',
+  'جام',
+  'فڵچە',
+  'هه‌ڵواسراه‌وه‌كان'
+];
 let defectsBBRecords = [];
 
 // In-Memory Fallback parz (Province) List ordered by id DESC
@@ -932,20 +938,27 @@ async function initSqlServer(config) {
       IF OBJECT_ID(N'dbo.XXX', N'U') IS NULL
       BEGIN
           CREATE TABLE dbo.XXX (
-              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-              [Xx_] [nvarchar](250) NULL
+              [idd] [int] IDENTITY(1,1) NOT NULL,
+              [id] [int] NULL,
+              [Xx_] [nvarchar](250) NULL,
+              [Group_] [nvarchar](50) NULL
           );
-          INSERT INTO dbo.XXX ([Xx_]) VALUES
-          (N'لایتی پێشەوە کارناکات'),
-          (N'لایتی دواوە / ستۆپ شکاوە'),
-          (N'تایەکان سوابوون یان خراپن'),
-          (N'سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە'),
-          (N'جام شکاوە یان درزی تێدایە'),
-          (N'دەرچوونی دووکەڵی ڕەش / شین لە گزۆز'),
-          (N'دەنگی نائاسایی لە محەرەک'),
-          (N'کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)'),
-          (N'جامشۆر یان فڵچەی جام کارناکات'),
-          (N'شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە');
+          INSERT INTO dbo.XXX ([id], [Xx_]) VALUES
+          (1, N'لایتی پێشەوە کارناکات'),
+          (2, N'لایتی دواوە / ستۆپ شکاوە'),
+          (3, N'تایەکان سوابوون یان خراپن'),
+          (4, N'سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە'),
+          (5, N'جام شکاوە یان درزی تێدایە'),
+          (6, N'دەرچوونی دووکەڵی ڕەش / شین لە گزۆز'),
+          (7, N'دەنگی نائاسایی لە محەرەک'),
+          (8, N'کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)'),
+          (9, N'جامشۆر یان فڵچەی جام کارناکات'),
+          (10, N'شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە');
+      END
+      ELSE
+      BEGIN
+          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.XXX') AND name = 'Group_')
+              ALTER TABLE dbo.XXX ADD [Group_] [nvarchar](50) NULL;
       END
     `;
     console.log(`🔒 [SECURE SHIELD] Connected to SQL Server [${config.server}/${config.database}]`);
@@ -1461,7 +1474,7 @@ const server = http.createServer((req, res) => {
         return res.end(fs.readFileSync(vPath, 'utf8'));
       }
     } catch (e) { }
-    return res.end(JSON.stringify({ version: '1.8.54', build: 1365 }));
+    return res.end(JSON.stringify({ version: '1.8.55', build: 1370 }));
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
@@ -2334,10 +2347,11 @@ const server = http.createServer((req, res) => {
         let items = [];
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
-          const result = await request.query(`SELECT id, Xx_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
+          const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
           items = result.recordset.map(r => ({
             id: r.id,
-            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim()
+            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim(),
+            Group_: r.Group_ ? String(r.Group_).trim() : ''
           }));
         }
         if (!items || items.length === 0) {
@@ -2353,6 +2367,40 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- API 8.3a-0: FETCH DEFECT GROUPS FROM dbo.Group_ (COLUMN df, SORTED BY NAME) ---
+  if (pathname === '/api/defect-groups-list' && req.method === 'GET') {
+    if (!requireAuth(req, res, ['admin', 'data'])) return;
+    (async () => {
+      try {
+        let groups = [];
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, df FROM dbo.Group_ WHERE df IS NOT NULL AND LTRIM(RTRIM(df)) <> '' ORDER BY df ASC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = typeof r.df === 'string' ? r.df.trim() : String(r.df || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              groups.push(val);
+            }
+          }
+        }
+        if (!groups || groups.length === 0) {
+          groups = [...defaultDefectGroupsList];
+        }
+        groups.sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups }));
+      } catch (err) {
+        console.error('/api/defect-groups-list SQL error:', err.message);
+        const groups = [...defaultDefectGroupsList].sort((a, b) => a.localeCompare(b, ['ckb', 'ar', 'ku', 'en'], { sensitivity: 'base' }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups }));
+      }
+    })();
+    return;
+  }
+
   // --- API 8.3a-1: FETCH ALL DEFECT CATALOG RECORDS FROM dbo.XXX (FOR DATAGRID) ---
   if (pathname === '/api/defects-catalog' && req.method === 'GET') {
     if (!requireAuth(req, res, ['admin', 'data'])) return;
@@ -2361,10 +2409,11 @@ const server = http.createServer((req, res) => {
         let items = [];
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
-          const result = await request.query(`SELECT id, Xx_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
+          const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
           items = (result.recordset || []).map(r => ({
             id: r.id,
-            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim()
+            Xx_: typeof r.Xx_ === 'string' ? r.Xx_.trim() : String(r.Xx_ || '').trim(),
+            Group_: r.Group_ ? String(r.Group_).trim() : ''
           }));
         } else {
           items = [...defectsXXXList].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
@@ -2402,6 +2451,9 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ success: false, error: 'دەقی کەم و کوڕی نابێت لە ٢٥٠ پیت زیاتر بێت.' }));
       }
 
+      const rawGroup = typeof body.Group_ === 'string' ? body.Group_ : String(body.Group_ || body.group || '');
+      const groupVal = rawGroup.trim() ? rawGroup.trim().slice(0, 50) : null;
+
       const hasCustomId = body.id !== undefined && body.id !== null && String(body.id).trim() !== '';
       const customId = hasCustomId ? parseInt(String(body.id).trim(), 10) : null;
       if (hasCustomId && (isNaN(customId) || customId <= 0)) {
@@ -2438,11 +2490,12 @@ const server = http.createServer((req, res) => {
             const insReq = new sql.Request();
             insReq.input('id', sql.Int, customId);
             insReq.input('Xx_', sql.NVarChar(250), defectText);
+            insReq.input('Group_', sql.NVarChar(50), groupVal);
             if (isIdentity) {
               await insReq.query(`
                 BEGIN TRY
                   SET IDENTITY_INSERT dbo.XXX ON;
-                  INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@id, @Xx_);
+                  INSERT INTO dbo.XXX ([id], [Xx_], [Group_]) VALUES (@id, @Xx_, @Group_);
                   SET IDENTITY_INSERT dbo.XXX OFF;
                 END TRY
                 BEGIN CATCH
@@ -2452,21 +2505,22 @@ const server = http.createServer((req, res) => {
                 END CATCH
               `);
             } else {
-              await insReq.query(`INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@id, @Xx_);`);
+              await insReq.query(`INSERT INTO dbo.XXX ([id], [Xx_], [Group_]) VALUES (@id, @Xx_, @Group_);`);
             }
           } else {
             const insReq = new sql.Request();
             insReq.input('Xx_', sql.NVarChar(250), defectText);
+            insReq.input('Group_', sql.NVarChar(50), groupVal);
             if (isIdentity) {
               const insRes = await insReq.query(`
-                INSERT INTO dbo.XXX ([Xx_]) VALUES (@Xx_);
+                INSERT INTO dbo.XXX ([Xx_], [Group_]) VALUES (@Xx_, @Group_);
                 SELECT CAST(SCOPE_IDENTITY() AS INT) AS newId;
               `);
               newId = insRes.recordset && insRes.recordset[0] ? insRes.recordset[0].newId : null;
             } else {
               const insRes = await insReq.query(`
                 DECLARE @nextId INT = (SELECT ISNULL(MAX([id]), 0) + 1 FROM dbo.XXX);
-                INSERT INTO dbo.XXX ([id], [Xx_]) VALUES (@nextId, @Xx_);
+                INSERT INTO dbo.XXX ([id], [Xx_], [Group_]) VALUES (@nextId, @Xx_, @Group_);
                 SELECT @nextId AS newId;
               `);
               newId = insRes.recordset && insRes.recordset[0] ? insRes.recordset[0].newId : null;
@@ -2478,7 +2532,7 @@ const server = http.createServer((req, res) => {
               newId = lookRes.recordset && lookRes.recordset[0] ? lookRes.recordset[0].id : 0;
             }
           }
-          newItem = { id: newId, Xx_: defectText };
+          newItem = { id: newId, Xx_: defectText, Group_: groupVal || '' };
         } else {
           if (hasCustomId && defectsXXXList.some(d => Number(d.id) === customId)) {
             res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2490,7 +2544,7 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ success: false, error: 'ئەم کەم و کوڕییە پێشتر تۆمار کراوە!' }));
           }
           const nextId = hasCustomId ? customId : (defectsXXXList.reduce((maxId, d) => Math.max(maxId, Number(d.id) || 0), 0) + 1);
-          newItem = { id: nextId, Xx_: defectText };
+          newItem = { id: nextId, Xx_: defectText, Group_: groupVal || '' };
           defectsXXXList.push(newItem);
         }
 
