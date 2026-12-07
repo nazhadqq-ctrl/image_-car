@@ -3437,6 +3437,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bashInput = document.getElementById('car-bash');
     const pletInput = document.getElementById('car-plet');
     const pletMenu = document.getElementById('plet-dropdown-menu');
+    const nPshkninInput = document.getElementById('car-N_pshknin');
     const notesInput = document.getElementById('car-notes');
     const dateIntoInput = document.getElementById('car-date_into');
 
@@ -3444,7 +3445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (bashInput) bashInput.value = 'تایبەت';
     if (pletInput) pletInput.value = 'سلێمانى';
     if (pletMenu) pletMenu.style.display = 'none';
-    // پاراستنی هەڵبژێردراوی پشکنین (وەک دووەم) تا بەهیچ شێوەیەک نەگۆڕێن بۆ یەکەم
+    if (nPshkninInput) nPshkninInput.value = 'یەکەم';
     if (notesInput) notesInput.value = '';
     if (dateIntoInput) {
       const today = new Date();
