@@ -166,8 +166,7 @@ namespace CarAppLauncher
                 bool webViewOk = await InitializeEmbeddedWebViewAsync();
                 if (!webViewOk)
                 {
-                    // Emergency fallback only if WebView2 runtime is missing
-                    LaunchIsolatedEdgeFallback();
+                    ShowStandaloneRuntimeError("WebView2 Runtime is required to run this standalone Windows application.");
                     this.Close();
                     return;
                 }
@@ -177,7 +176,7 @@ namespace CarAppLauncher
             catch (Exception ex)
             {
                 LogLauncherError("MainAppForm_Load: " + ex.ToString());
-                LaunchIsolatedEdgeFallback();
+                ShowStandaloneRuntimeError(ex.Message);
                 this.Close();
             }
         }
@@ -603,49 +602,18 @@ namespace CarAppLauncher
             return null;
         }
 
-        private void LaunchIsolatedEdgeFallback()
+        private void ShowStandaloneRuntimeError(string details)
         {
             try
             {
-                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string profileDir = Path.Combine(localApp, "CarManagementSystem", "AppProfile");
-                if (!Directory.Exists(profileDir)) Directory.CreateDirectory(profileDir);
-
-                string progFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-                string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-                string[] candidates = new string[]
-                {
-                    Path.Combine(progFiles86, @"Microsoft\Edge\Application\msedge.exe"),
-                    Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"),
-                    Path.Combine(localApp, @"Microsoft\Edge\Application\msedge.exe"),
-                    FindAppPathFromRegistry("msedge.exe"),
-                    Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"),
-                    Path.Combine(progFiles86, @"Google\Chrome\Application\chrome.exe"),
-                    FindAppPathFromRegistry("chrome.exe")
-                };
-
-                string runtimeExe = null;
-                foreach (string c in candidates)
-                {
-                    if (!string.IsNullOrEmpty(c) && File.Exists(c)) { runtimeExe = c; break; }
-                }
-
-                if (!string.IsNullOrEmpty(runtimeExe))
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = runtimeExe;
-                    psi.Arguments = string.Format(
-                        "--app={0} --user-data-dir=\"{1}\" --no-first-run --no-default-browser-check --disable-extensions --disable-features=msEdgeSleepingTabs,msEdgeEfficiencyMode,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --start-maximized",
-                        AppUrl,
-                        profileDir
-                    );
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                }
-                else
-                {
-                    Process.Start(AppUrl);
-                }
+                MessageBox.Show(
+                    "نەتوانرا پەنجەرەی سەربەخۆی بەرنامە (Microsoft Edge WebView2 Runtime) بکرێتەوە.\n\n" +
+                    "تکایە Microsoft Edge WebView2 Runtime دابمەزرێنە و دووبارە هەوڵبدەرەوە.\n\n" +
+                    details,
+                    "تۆماری تاقیگەکان — هەڵەی بەرنامە",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
             }
             catch { }
         }
