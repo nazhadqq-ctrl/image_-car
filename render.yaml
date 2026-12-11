@@ -6,3 +6,6 @@ services:
     buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /api/setup-status
+    envVars:
+      - key: ADMIN_PASSWORD_HASH
+        value: $2b$10$28BcriCF31ohY0a68Z97oOzph.7bO4TB4GCM.SEQJ46WwZWdBfbnC
