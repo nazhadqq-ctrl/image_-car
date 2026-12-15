@@ -6,3 +6,7 @@ node_modules/
 config.json
 .env
 cloudflared.exe
+server-cert.pfx
+android-system/android/.gradle/
+android-system/android/app/build/
+android-system/android/local.properties

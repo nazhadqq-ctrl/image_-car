@@ -1324,13 +1324,13 @@ async function verifyAdminPassword(adminPassword) {
   });
   if (masterAdmin) return true;
 
-  // 2. Check SQL Server [image_coart].[dbo].[Tbl_User]
+  // 2. Check SQL Server [dbo].[Tbl_User]
   if (isSqlServerConnected && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
         SELECT id, User_id, Password, Permission 
-        FROM [image_coart].[dbo].[Tbl_User] 
+        FROM [dbo].[Tbl_User] 
         WHERE (LOWER(User_id) = 'admin' OR LOWER(Permission) = 'admin' OR LOWER(Permission) = 'manager')
       `);
       for (const row of result.recordset) {
@@ -1633,14 +1633,14 @@ const server = http.createServer((req, res) => {
         if (masterAdmin) isValid = true;
       }
 
-      // 3. Check SQL Server [image_coart].[dbo].[Tbl_User]
+      // 3. Check SQL Server [dbo].[Tbl_User]
       if (!isValid && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), username);
           const result = await request.query(`
             SELECT id, User_id, Password, Permission 
-            FROM [image_coart].[dbo].[Tbl_User] 
+            FROM [dbo].[Tbl_User] 
             WHERE LOWER(User_id) = LOWER(@User_id) 
               AND (LOWER(Permission) = 'admin' OR LOWER(Permission) = 'manager' OR LOWER(User_id) = 'admin')
           `);
@@ -1970,14 +1970,14 @@ const server = http.createServer((req, res) => {
         if (masterAdmin) user = masterAdmin;
       }
 
-      // 2. Query [image_coart].[dbo].[Tbl_User] first with parameterized SQL query
+      // 2. Query [dbo].[Tbl_User] first with parameterized SQL query
       if (!user && isSqlServerConnected && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), String(username).trim());
           const result = await request.query(`
             SELECT id, User_id, Password, Permission 
-            FROM [image_coart].[dbo].[Tbl_User] 
+            FROM [dbo].[Tbl_User] 
             WHERE LOWER(User_id) = LOWER(@User_id)
           `);
           for (const row of result.recordset) {
@@ -2089,17 +2089,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 7: GET USERS FROM [image_coart].[dbo].[Tbl_User] (ADMIN ONLY - PASSWORDS NEVER EXPOSED) ---
+  // --- API 7: GET USERS FROM [dbo].[Tbl_User] (ADMIN ONLY - PASSWORDS NEVER EXPOSED) ---
   if (pathname === '/api/users' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
 
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       request.query(`
-        IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
+        IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
           SELECT id, User_id as User_, Permission as permetion, 'on' as on_off 
-          FROM [image_coart].[dbo].[Tbl_User] 
+          FROM [dbo].[Tbl_User] 
           ORDER BY id ASC;
         END
         ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
@@ -2138,7 +2138,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 8: ADD / UPDATE USER IN [image_coart].[dbo].[Tbl_User] (ADMIN ONLY) ---
+  // --- API 8: ADD / UPDATE USER IN [dbo].[Tbl_User] (ADMIN ONLY) ---
   if (pathname === '/api/users' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
 
@@ -2175,23 +2175,23 @@ const server = http.createServer((req, res) => {
           request.input('permetion', sql.NVarChar(50), permetion);
           request.input('on_off', sql.NVarChar(50), on_off);
 
-          // Update/Insert into [image_coart].[dbo].[Tbl_User] using bcrypt hash (expanding column if < 255 chars)
+          // Update/Insert into [dbo].[Tbl_User] using bcrypt hash (expanding column if < 255 chars)
           await request.query(`
-            IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
+            IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
-              IF COL_LENGTH('[image_coart].[dbo].[Tbl_User]', 'Password') IS NOT NULL AND COL_LENGTH('[image_coart].[dbo].[Tbl_User]', 'Password') < 510
+              IF COL_LENGTH('[dbo].[Tbl_User]', 'Password') IS NOT NULL AND COL_LENGTH('[dbo].[Tbl_User]', 'Password') < 510
               BEGIN
-                ALTER TABLE [image_coart].[dbo].[Tbl_User] ALTER COLUMN [Password] NVARCHAR(255) NULL;
+                ALTER TABLE [dbo].[Tbl_User] ALTER COLUMN [Password] NVARCHAR(255) NULL;
               END
-              IF EXISTS (SELECT 1 FROM [image_coart].[dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
+              IF EXISTS (SELECT 1 FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
               BEGIN
-                UPDATE [image_coart].[dbo].[Tbl_User] 
+                UPDATE [dbo].[Tbl_User] 
                 SET Password = @hashedPass, Permission = @permetion 
                 WHERE LOWER(User_id) = LOWER(@User_);
               END
               ELSE
               BEGIN
-                INSERT INTO [image_coart].[dbo].[Tbl_User] (User_id, Password, Permission) 
+                INSERT INTO [dbo].[Tbl_User] (User_id, Password, Permission) 
                 VALUES (@User_, @hashedPass, @permetion);
               END
             END
@@ -2312,10 +2312,10 @@ const server = http.createServer((req, res) => {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           const uRes = await request.query(`
-            IF OBJECT_ID(N'[image_coart].[dbo].[Tbl_User]', N'U') IS NOT NULL
+            IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
-              SELECT User_id AS uname FROM [image_coart].[dbo].[Tbl_User] WHERE id = @id;
-              DELETE FROM [image_coart].[dbo].[Tbl_User] WHERE id = @id;
+              SELECT User_id AS uname FROM [dbo].[Tbl_User] WHERE id = @id;
+              DELETE FROM [dbo].[Tbl_User] WHERE id = @id;
             END
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
@@ -4402,3 +4402,21 @@ server.listen(PORT, '0.0.0.0', () => {
   listenRetries = 0;
   console.log(`🔒 [SECURE SHIELD ACTIVE] 3-Page App running at http://localhost:${PORT}`);
 });
+
+const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
+const pfxPath = path.join(__dirname, 'server-cert.pfx');
+if (fs.existsSync(pfxPath)) {
+  try {
+    const httpsOptions = {
+      pfx: fs.readFileSync(pfxPath),
+      passphrase: process.env.HTTPS_PFX_PASSWORD || 'CarApp2026!'
+    };
+    const requestHandler = server.listeners('request')[0];
+    const httpsServer = https.createServer(httpsOptions, requestHandler);
+    httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+      console.log(`🔒 [HTTPS ACTIVE] Secure iPhone/Safari App running at https://localhost:${HTTPS_PORT}`);
+    });
+  } catch (httpsErr) {
+    console.warn('⚠️ [HTTPS WARNING] Could not start HTTPS server:', httpsErr.message);
+  }
+}

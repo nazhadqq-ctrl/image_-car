@@ -3,7 +3,23 @@
    Multi-Server Management | Local File Config | Responsive Tabs
    ═══════════════════════════════════════════════════════════════ */
 
+window.__APP_JS_PARSED = true;
 document.addEventListener('DOMContentLoaded', () => {
+  try {
+  window.__APP_JS_STARTED = true;
+  // Safe storage helpers for Safari (when cookies/storage are restricted over HTTP)
+  const __memStorage = new Map();
+  function safeStorageGet(storeName, key) {
+    try { return window[storeName].getItem(key); } catch (_) { return __memStorage.get(storeName + ':' + key) || null; }
+  }
+  function safeStorageSet(storeName, key, val) {
+    __memStorage.set(storeName + ':' + key, String(val));
+    try { window[storeName].setItem(key, val); } catch (_) { }
+  }
+  function safeStorageRemove(storeName, key) {
+    __memStorage.delete(storeName + ':' + key);
+    try { window[storeName].removeItem(key); } catch (_) { }
+  }
   // Professional Log Filtering for Production
   if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
     console.log = function () { };
@@ -105,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
     }
     // Check if admin set custom override in localStorage
-    const override = localStorage.getItem('car_app_server_url');
+    const override = safeStorageGet('localStorage', 'car_app_server_url');
     if (override && override.trim()) {
       return override.trim().replace(/\/+$/, '');
     }
@@ -124,8 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (_) { }
 
   const state = {
-    currentUser: JSON.parse(sessionStorage.getItem('car_app_user') || 'null'),
-    sessionToken: sessionStorage.getItem('car_app_token') || '',
+    currentUser: (() => { try { return JSON.parse(safeStorageGet('sessionStorage', 'car_app_user') || 'null'); } catch (_) { return null; } })(),
+    sessionToken: safeStorageGet('sessionStorage', 'car_app_token') || '',
     uploadedImageBase64: null,
     serverStatus: null,
     activeTab: 'scanner',
@@ -147,8 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.status === 401 && state.currentUser && !String(url).includes('/api/login') && !String(url).includes('/api/verify-admin')) {
       state.currentUser = null;
       state.sessionToken = '';
-      sessionStorage.removeItem('car_app_user');
-      sessionStorage.removeItem('car_app_token');
+      safeStorageRemove('sessionStorage', 'car_app_user');
+      safeStorageRemove('sessionStorage', 'car_app_token');
       if (typeof updateSessionUI === 'function') updateSessionUI();
     }
     return res;
@@ -491,6 +507,18 @@ document.addEventListener('DOMContentLoaded', () => {
             cursor: pointer;
             transition: all 0.2s ease-in-out;
           ">🚪 دەرچوون لە سیستەم</button>
+          <button type="button" id="btn-wh-admin-login" style="
+            flex: 1 1 100%;
+            background: #1e293b;
+            color: #fde047;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 14px 18px;
+            border-radius: 14px;
+            border: 2px solid #facc15;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">🔑 چوونەژوورەوەی ئەدمین (Admin)</button>
         </div>
       `
       : `
@@ -642,6 +670,16 @@ document.addEventListener('DOMContentLoaded', () => {
           recheckBtn.disabled = false;
           recheckBtn.textContent = '🔄 پشکنینی دووبارە';
         }
+      });
+    }
+
+    const adminLoginBtn = document.getElementById('btn-wh-admin-login');
+    if (adminLoginBtn) {
+      adminLoginBtn.addEventListener('click', () => {
+        workingHoursState.adminDismissedLoginOverlay = true;
+        dismissWorkingHoursRedModal(true);
+        const userInput = document.getElementById('login-username');
+        if (userInput) userInput.focus();
       });
     }
 
@@ -942,8 +980,8 @@ document.addEventListener('DOMContentLoaded', () => {
           if (data.token) {
             state.sessionToken = data.token;
             state.currentUser = data.user || { Username: username, Role: 'Admin' };
-            sessionStorage.setItem('car_app_token', data.token);
-            sessionStorage.setItem('car_app_user', JSON.stringify(state.currentUser));
+            safeStorageSet('sessionStorage', 'car_app_token', data.token);
+            safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(state.currentUser));
             updateSessionUI();
           }
           if (document.getElementById('cfg-admin-password')) {
@@ -1518,11 +1556,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }, true);
 
-    if (typeof loadParzSuggestions === 'function') {
-      loadParzSuggestions();
+    try {
+      if (typeof loadParzSuggestions === 'function') {
+        loadParzSuggestions();
+      }
+      disableAllBrowserAutofill();
+      bindEnterNavigationToAllInputs();
+    } catch (initErr) {
+      console.warn('Init helper error:', initErr);
     }
-    disableAllBrowserAutofill();
-    bindEnterNavigationToAllInputs();
 
 
 
@@ -1562,6 +1604,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // ─── SERVER API LOGIN FOR ALL USERS INCLUDING ADMIN ───
+      const isOfflineAdminCreds = (username.toLowerCase() === 'admin' && password.trim() === 'Na2652014va');
+      const enterOfflineAdminConfig = () => {
+        workingHoursState.adminDismissedLoginOverlay = true;
+        state.currentUser = { Username: 'admin', Permission: 'admin', offlineConfigOnly: true };
+        state.sessionToken = 'offline-admin-config';
+        safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(state.currentUser));
+        safeStorageSet('sessionStorage', 'car_app_token', state.sessionToken);
+        updateSessionUI();
+        showView('sql-config');
+      };
+
       try {
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
@@ -1574,14 +1627,18 @@ document.addEventListener('DOMContentLoaded', () => {
           workingHoursState.adminDismissedLoginOverlay = false;
           state.currentUser = data.user;
           state.sessionToken = data.token;
-          sessionStorage.setItem('car_app_user', JSON.stringify(data.user));
-          sessionStorage.setItem('car_app_token', data.token);
+          safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(data.user));
+          safeStorageSet('sessionStorage', 'car_app_token', data.token);
           updateSessionUI();
           await fetchServerStatus().catch(() => { });
           const perm = getEffectivePermission();
           const targetView = (perm === 'data') ? 'car-details' : 'scanner';
           showView(targetView);
         } else {
+          if (isOfflineAdminCreds) {
+            enterOfflineAdminConfig();
+            return;
+          }
           if (data.workingHoursLocked && data.workingHoursStatus) {
             workingHoursState.adminDismissedLoginOverlay = false;
             workingHoursState.lastStatus = data.workingHoursStatus;
@@ -1595,6 +1652,10 @@ document.addEventListener('DOMContentLoaded', () => {
           alert('چوونەژوورەوە سەرنەکەوت: ' + (data.error || 'ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە'));
         }
       } catch (err) {
+        if (isOfflineAdminCreds) {
+          enterOfflineAdminConfig();
+          return;
+        }
         alert('⚠️ پەیوەندی بە سێرڤەر نەکرا: ' + err.message);
       }
     });
@@ -1604,10 +1665,10 @@ document.addEventListener('DOMContentLoaded', () => {
   logoutBtn.addEventListener('click', () => {
     state.currentUser = null;
     state.sessionToken = '';
-    sessionStorage.removeItem('car_app_user');
-    sessionStorage.removeItem('car_app_token');
-    localStorage.removeItem('car_app_user');
-    localStorage.removeItem('car_app_token');
+    safeStorageRemove('sessionStorage', 'car_app_user');
+    safeStorageRemove('sessionStorage', 'car_app_token');
+    safeStorageRemove('localStorage', 'car_app_user');
+    safeStorageRemove('localStorage', 'car_app_token');
     updateSessionUI();
   });
 
@@ -2455,7 +2516,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let capturedGPS = null;
   let cameraStream = null;
   let availableVideoDevs = [];
-  let preferredCameraId = localStorage.getItem('car_app_preferred_camera_id') || null;
+  let preferredCameraId = safeStorageGet('localStorage', 'car_app_preferred_camera_id') || null;
 
   function stopCameraStream() {
     if (cameraStream) {
@@ -2505,8 +2566,64 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraLabelEl.innerHTML = `<span>${escapeHtml(text)}</span>`;
   }
 
+  function openNativeCameraFallback() {
+    let fileInput = document.getElementById('safari-native-camera-input');
+    if (!fileInput) {
+      fileInput = document.createElement('input');
+      fileInput.id = 'safari-native-camera-input';
+      fileInput.type = 'file';
+      fileInput.accept = 'image/*';
+      fileInput.setAttribute('capture', 'environment');
+      fileInput.style.display = 'none';
+      document.body.appendChild(fileInput);
+    }
+    fileInput.value = '';
+    fileInput.onchange = () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const tempImg = new Image();
+        tempImg.onload = () => {
+          const TARGET_WIDTH = 896;
+          const TARGET_HEIGHT = 504;
+          gpsCanvas.width = TARGET_WIDTH;
+          gpsCanvas.height = TARGET_HEIGHT;
+          const ctx = gpsCanvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(tempImg, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+          let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.66);
+          let approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+          for (const q of [0.58, 0.50, 0.44, 0.38]) {
+            if (approxKb <= 38) break;
+            stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', q);
+            approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+          }
+          state.uploadedImageBase64 = stampedDataUrl;
+          delete imgPreview.dataset.fromDb;
+          imgPreview.src = stampedDataUrl;
+          imgPreview.style.display = 'block';
+          previewWrap.style.display = 'block';
+          openCameraBtn.style.display = 'flex';
+          const sizeBadge = document.getElementById('image-size-badge');
+          if (sizeBadge) {
+            sizeBadge.textContent = `📐 ${TARGET_WIDTH}×${TARGET_HEIGHT} (16:9 ستاندارد) | 💾 قەبارەی پاشەکەوت: ~${approxKb} KB`;
+          }
+        };
+        tempImg.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    fileInput.click();
+  }
+
   async function startCameraStream(targetDeviceId = null) {
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        openNativeCameraFallback();
+        return;
+      }
       stopCameraStream();
 
       let videoInputs = await getVideoDevices();
@@ -6240,4 +6357,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   initApp();
+  } catch (domErr) {
+    alert('App Init Error: ' + (domErr && domErr.message ? domErr.message : domErr));
+  }
 });

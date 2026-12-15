@@ -1,7 +1,7 @@
 {
-  "version": "1.8.62",
-  "build": 1397,
+  "version": "1.8.63",
+  "build": 1398,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.62: کارکردن تەنها وەک ئەپی سەربەخۆی ویندۆز بێ کردنەوەی براوسەر",
-  "lastSha": "v1.8.62-standalone-windows-app"
+  "description": "وەشانی نوێ v1.8.63: چاککردنی ئەپی ئەندرۆید (URL/Admin)، HTTPS بۆ Safari/ئایفۆن (3443)، دیتابەیسی یوزەر، و Watchdogـی ٢٤/٧",
+  "lastSha": "v1.8.63-android-ios-https-watchdog"
 }
