@@ -2,13 +2,18 @@ package com.carmanagement.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -68,6 +73,40 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccessFromFileURLs(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public boolean isLocationEnabled() {
+                try {
+                    LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                    return lm != null && (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+
+            @JavascriptInterface
+            public void openLocationSettings() {
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "تکایە Location لە ڕێکخستنەکانی مۆبایل هەڵبکە", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "AndroidBridge");
+        try {
+            LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            boolean gpsOn = lm != null && (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+            if (!gpsOn) {
+                new AlertDialog.Builder(this)
+                    .setTitle("چالاککردنی لۆکەیشن (GPS)")
+                    .setMessage("بۆ گرتنی وێنەی ئۆتۆمبێل بە لۆکەیشنەوە، پێویستە GPS/Location هەڵکرابێت. دەتەوێت ئێستا بیکەیتەوە؟")
+                    .setPositiveButton("کردنەوەی Location", (d, w) -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                    .setNegativeButton("دواتر", null)
+                    .show();
+            }
+        } catch (Exception ignored) { }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }

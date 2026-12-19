@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { execFile } = require('child_process');
 const bcrypt = require('bcryptjs');
+const centralSync = require('./central-sync');
 
 // Prevent crash if stdout/stderr is detached or closed in GUI/background mode
 if (process.stdout && process.stdout.on) {
@@ -171,6 +172,23 @@ function requireAdmin(req, res) {
   if (role !== 'admin') {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
+    return false;
+  }
+  return true;
+}
+
+function requireMasterAdmin(req, res) {
+  const session = verifySession(req);
+  if (!session) {
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Access Denied: Authentication required.' }));
+    return false;
+  }
+  const role = normalizeRoleName(session.role, session.username);
+  const uname = String(session.username || '').trim().toLowerCase();
+  if (role !== 'admin' || uname !== 'admin') {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Access Denied: Master admin (admin) access only.' }));
     return false;
   }
   return true;
@@ -514,6 +532,23 @@ async function enforceWorkingHoursForNonAdmin(req, res) {
       workingHoursStatus: status,
       error: status.messageKu
     }));
+    return false;
+  }
+  return true;
+}
+
+function requireMasterAdmin(req, res) {
+  const session = verifySession(req);
+  if (!session) {
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Access Denied: Authentication required.' }));
+    return false;
+  }
+  const role = normalizeRoleName(session.role, session.username);
+  const uname = String(session.username || '').trim().toLowerCase();
+  if (role !== 'admin' || uname !== 'admin') {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Access Denied: Master admin (admin) access only.' }));
     return false;
   }
   return true;
@@ -967,7 +1002,9 @@ async function initSqlServer(config) {
               ALTER TABLE dbo.XXX ADD [Group_] [nvarchar](50) NULL;
       END
     `;
+    await centralSync.ensureCentralSyncSchema(sql);
     console.log(`🔒 [SECURE SHIELD] Connected to SQL Server [${config.server}/${config.database}]`);
+    startCentralSyncTimerIfConfigured();
     return true;
   } catch (err) {
     console.warn(`⚠️ [SQL WARNING] Could not connect to SQL Server [${config.server}]:`, err.message);
@@ -3948,10 +3985,11 @@ const server = http.createServer((req, res) => {
     const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
     const bash = String(parsedUrl.query.bash || '').trim();
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
     const q = String(parsedUrl.query.q || '').trim();
 
     // Prevent unneeded database load: If no criteria are provided, return empty list
-    if (!carNo && !bash && !plet && !q) {
+    if (!carNo && !bash && !plet && !barcode && !q) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify([]));
     }
@@ -3959,6 +3997,10 @@ const server = http.createServer((req, res) => {
     if (isSqlServerConnected && sql) {
       const request = new sql.Request();
       const whereParts = [];
+      if (barcode) {
+        request.input('barcode', sql.NVarChar(255), barcode);
+        whereParts.push("LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode");
+      }
       if (carNo) {
         request.input('carNo', sql.NVarChar(50), carNo);
         whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
@@ -3974,7 +4016,7 @@ const server = http.createServer((req, res) => {
       if (q) {
         const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
         request.input('q', sql.NVarChar(100), escapedQ);
-        whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
+        whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
       }
 
       const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
@@ -4303,6 +4345,271 @@ try {
     return;
   }
 
+  // --- API 15: CENTRAL SYNC & CROSS-BRANCH BARCODE SEARCH (23 LOCATIONS) ---
+  if (pathname === '/api/https-info' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ httpsActive: !!isHttpsServerActive, httpsPort: Number(HTTPS_PORT) || 3443 }));
+  }
+
+  if (pathname === '/api/central-sync/upload' && req.method === 'POST') {
+    const settings = centralSync.getSyncSettings(dbConfig);
+    const providedToken = String(req.headers['x-sync-token'] || '').trim();
+    if (settings.syncToken && providedToken !== settings.syncToken) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+    }
+    if (!isSqlServerConnected || !sql) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Central SQL Server is not connected' }));
+    }
+    sanitizeBody(req, async (err, body) => {
+      if (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+      }
+      const branchId = String(body.branchId || '').trim();
+      const branchName = String(body.branchName || '').trim();
+      const records = Array.isArray(body.records) ? body.records : [];
+      if (!branchId || records.length === 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'branchId and non-empty records array are required' }));
+      }
+      try {
+        const syncedIds = await centralSync.upsertCentralBatch(sql, branchId, branchName, records);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, syncedIds }));
+      } catch (e) {
+        console.error('/api/central-sync/upload error:', e);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Central upsert failed' }));
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/central-sync/trigger' && req.method === 'POST') {
+    if (!requireMasterAdmin(req, res)) return;
+    if (!isSqlServerConnected || !sql) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'SQL Server is not connected' }));
+    }
+    sanitizeBody(req, async (_err, body) => {
+      const result = await centralSync.syncBranchToCentral(sql, dbConfig, { todayOnly: !!(body && body.todayOnly) });
+      res.writeHead(result.ok || result.skipped ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(result));
+    });
+    return;
+  }
+
+  if (pathname === '/api/central-sync/status' && req.method === 'GET') {
+    if (!requireMasterAdmin(req, res)) return;
+    (async () => {
+      const settings = centralSync.getSyncSettings(dbConfig);
+      let unsyncedCount = null;
+      if (isSqlServerConnected && sql) {
+        try {
+          const r = await sql.query`SELECT COUNT(*) AS cnt FROM dbo.CAR_ WHERE synced_at IS NULL`;
+          unsyncedCount = (r.recordset && r.recordset[0]) ? r.recordset[0].cnt : 0;
+        } catch (_) {}
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        branchId: settings.branchId || null,
+        branchName: settings.branchName || null,
+        isCentralServer: settings.isCentralServer,
+        centralUrlConfigured: !!settings.centralUrl,
+        intervalMs: settings.intervalMs,
+        unsyncedCount,
+        lastSync: centralSync.getLastSyncSummary()
+      }));
+    })();
+    return;
+  }
+
+  if (pathname === '/api/central-search' && req.method === 'GET') {
+    const settings = centralSync.getSyncSettings(dbConfig);
+    const providedToken = String(req.headers['x-sync-token'] || '').trim();
+    const isSyncPeer = !!(settings.syncToken && providedToken === settings.syncToken);
+    if (!isSyncPeer && !requireMasterAdmin(req, res)) return;
+
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    if (!barcode) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'barcode parameter is required' }));
+    }
+
+    (async () => {
+      try {
+        const results = [];
+        const seen = new Set();
+
+        if (isSqlServerConnected && sql) {
+          if (settings.isCentralServer || isSyncPeer) {
+            const cReq = new sql.Request();
+            cReq.input('barcode', sql.NVarChar(255), barcode);
+            const cRes = await cReq.query(`
+              SELECT TOP 50
+                branch_id, branch_name, local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                inspector_name, price, result, expire_date, lab_name,
+                CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+              FROM dbo.CAR_CENTRAL
+              WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
+              ORDER BY updated_at DESC
+            `);
+            for (const row of (cRes.recordset || [])) {
+              const key = `${row.branch_id}:${row.local_id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                results.push(row);
+              }
+            }
+          }
+
+          // Also search local dbo.CAR_
+          const lReq = new sql.Request();
+          lReq.input('barcode', sql.NVarChar(255), barcode);
+          const lRes = await lReq.query(`
+            SELECT TOP 50
+              id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+              driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+              inspector_name, price, result, expire_date, lab_name,
+              CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+            FROM dbo.CAR_
+            WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
+            ORDER BY id DESC
+          `);
+          const localBranchId = settings.branchId || 'LOCAL';
+          const localBranchName = settings.branchName || 'Local';
+          for (const row of (lRes.recordset || [])) {
+            const key = `${localBranchId}:${row.local_id}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+            }
+          }
+        }
+
+        // If this is a branch server and not a peer-to-peer call, also query Central Server
+        let centralOffline = false;
+        if (!isSyncPeer && !settings.isCentralServer && settings.centralUrl) {
+          try {
+            const headers = settings.syncToken ? { 'x-sync-token': settings.syncToken } : {};
+            const remote = await centralSync.httpJsonRequest(
+              `${settings.centralUrl}/api/central-search?barcode=${encodeURIComponent(barcode)}`,
+              'GET',
+              headers,
+              null,
+              10000
+            );
+            for (const row of (remote.results || [])) {
+              const key = `${row.branch_id}:${row.local_id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                results.push(row);
+              }
+            }
+          } catch (_) {
+            centralOffline = true;
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ barcode, count: results.length, centralOffline, results }));
+      } catch (e) {
+        console.error('/api/central-search error:', e);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Central barcode search failed' }));
+      }
+    })();
+    return;
+  }
+
+  if (pathname === '/api/central-image' && req.method === 'GET') {
+    if (!requireMasterAdmin(req, res)) return;
+    const branchId = String(parsedUrl.query.branchId || '').trim();
+    const localId = parseInt(parsedUrl.query.localId, 10);
+    if (!branchId || !Number.isFinite(localId)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'branchId and localId are required' }));
+    }
+    const settings = centralSync.getSyncSettings(dbConfig);
+    (async () => {
+      try {
+        if (isSqlServerConnected && sql && (settings.isCentralServer || branchId === 'LOCAL' || branchId === settings.branchId)) {
+          const imgReq = new sql.Request();
+          imgReq.input('branch_id', sql.NVarChar(50), branchId);
+          imgReq.input('local_id', sql.Int, localId);
+          const query = settings.isCentralServer
+            ? 'SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WHERE branch_id = @branch_id AND local_id = @local_id'
+            : 'SELECT TOP 1 pic FROM dbo.CAR_ WHERE id = @local_id';
+          const r = await imgReq.query(query);
+          const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+          if (!pic) {
+            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            return res.end('Image not found');
+          }
+          res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
+          return res.end(Buffer.from(pic));
+        }
+        if (!settings.isCentralServer && settings.centralUrl) {
+          const headers = settings.syncToken ? { 'x-sync-token': settings.syncToken } : {};
+          const remote = await centralSync.httpJsonRequest(
+            `${settings.centralUrl}/api/central-image-b64?branchId=${encodeURIComponent(branchId)}&localId=${localId}`,
+            'GET',
+            headers,
+            null,
+            15000
+          );
+          if (remote && remote.picBase64) {
+            res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
+            return res.end(Buffer.from(remote.picBase64, 'base64'));
+          }
+        }
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Image not found');
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Failed to load central image');
+      }
+    })();
+    return;
+  }
+
+  if (pathname === '/api/central-image-b64' && req.method === 'GET') {
+    const settings = centralSync.getSyncSettings(dbConfig);
+    const providedToken = String(req.headers['x-sync-token'] || '').trim();
+    if (settings.syncToken && providedToken !== settings.syncToken) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+    }
+    const branchId = String(parsedUrl.query.branchId || '').trim();
+    const localId = parseInt(parsedUrl.query.localId, 10);
+    if (!isSqlServerConnected || !sql || !branchId || !Number.isFinite(localId)) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Not found' }));
+    }
+    (async () => {
+      try {
+        const imgReq = new sql.Request();
+        imgReq.input('branch_id', sql.NVarChar(50), branchId);
+        imgReq.input('local_id', sql.Int, localId);
+        const r = await imgReq.query('SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WHERE branch_id = @branch_id AND local_id = @local_id');
+        const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+        if (!pic) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Image not found' }));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ picBase64: Buffer.from(pic).toString('base64') }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Failed to load image' }));
+      }
+    })();
+    return;
+  }
+
   // --- HARDENED STATIC FILE SERVING (PREVENTS ACCESS TO SYSTEM/DATABASE FILES) ---
   let cleanPath = pathname;
   try {
@@ -4378,6 +4685,25 @@ try {
   });
 });
 
+let centralSyncTimer = null;
+function startCentralSyncTimerIfConfigured() {
+  if (centralSyncTimer) return;
+  const settings = centralSync.getSyncSettings(dbConfig);
+  if (!settings.isCentralServer && settings.centralUrl && settings.branchId) {
+    centralSyncTimer = setInterval(() => {
+      if (isSqlServerConnected && sql) {
+        centralSync.syncBranchToCentral(sql, dbConfig).catch(() => {});
+      }
+    }, settings.intervalMs);
+    setTimeout(() => {
+      if (isSqlServerConnected && sql) {
+        centralSync.syncBranchToCentral(sql, dbConfig).catch(() => {});
+      }
+    }, 10000);
+    console.log(`🔄 [CENTRAL SYNC] Branch "${settings.branchId}" auto-syncing every ${Math.round(settings.intervalMs / 1000)}s -> ${settings.centralUrl}`);
+  }
+}
+
 let listenRetries = 0;
 server.on('error', (err) => {
   try {
@@ -4403,6 +4729,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`🔒 [SECURE SHIELD ACTIVE] 3-Page App running at http://localhost:${PORT}`);
 });
 
+let isHttpsServerActive = false;
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
 const pfxPath = path.join(__dirname, 'server-cert.pfx');
 if (fs.existsSync(pfxPath)) {
@@ -4414,6 +4741,7 @@ if (fs.existsSync(pfxPath)) {
     const requestHandler = server.listeners('request')[0];
     const httpsServer = https.createServer(httpsOptions, requestHandler);
     httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+      isHttpsServerActive = true;
       console.log(`🔒 [HTTPS ACTIVE] Secure iPhone/Safari App running at https://localhost:${HTTPS_PORT}`);
     });
   } catch (httpsErr) {

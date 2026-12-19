@@ -6,8 +6,8 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Professional Log Filtering for Production
   if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    console.log = function() {};
-    console.info = function() {};
+    console.log = function () { };
+    console.info = function () { };
   }
 
   // Global Unhandled Error Shield
@@ -58,38 +58,38 @@ document.addEventListener('DOMContentLoaded', () => {
       const type = e.target.type;
       // Apply to text, search, and undefined types, but NOT passwords or emails where exact characters might matter (though rarely typed in Kurdish)
       if (type === 'text' || type === 'search' || !type || e.target.tagName === 'TEXTAREA') {
-         // Skip fields where exact characters must not be modified
-         if (
-           e.target.id === 'cd-chassis' ||
-           e.target.id === 'cd-barcode' ||
-           e.target.id === 'car-carNo' ||
-           e.target.id === 'cd-carNo' ||
-           e.target.id === 'car-plet' ||
-           e.target.id === 'cd-plet' ||
-           e.target.id === 'df-CCC' ||
-           e.target.id === 'search-car-plet' ||
-           e.target.id === 'car-bash' ||
-           e.target.id === 'cd-bash' ||
-           e.target.id === 'car-N_pshknin' ||
-           e.target.id === 'cd-N_pshknin' ||
-           e.target.id === 'xxx-defect-group-input' ||
-           e.target.id === 'df-group-input'
-         ) return;
-         
-         const start = e.target.selectionStart;
-         const end = e.target.selectionEnd;
-         const originalValue = e.target.value;
-         const newValue = standardizeKurdishText(originalValue);
-         
-         if (originalValue !== newValue) {
-             e.target.value = newValue;
-             // Restore cursor position if possible
-             if (start !== null) {
-                 // Adjust cursor if length changed (removing characters)
-                 const diff = originalValue.length - newValue.length;
-                 e.target.setSelectionRange(start - diff, end - diff);
-             }
-         }
+        // Skip fields where exact characters must not be modified
+        if (
+          e.target.id === 'cd-chassis' ||
+          e.target.id === 'cd-barcode' ||
+          e.target.id === 'car-carNo' ||
+          e.target.id === 'cd-carNo' ||
+          e.target.id === 'car-plet' ||
+          e.target.id === 'cd-plet' ||
+          e.target.id === 'df-CCC' ||
+          e.target.id === 'search-car-plet' ||
+          e.target.id === 'car-bash' ||
+          e.target.id === 'cd-bash' ||
+          e.target.id === 'car-N_pshknin' ||
+          e.target.id === 'cd-N_pshknin' ||
+          e.target.id === 'xxx-defect-group-input' ||
+          e.target.id === 'df-group-input'
+        ) return;
+
+        const start = e.target.selectionStart;
+        const end = e.target.selectionEnd;
+        const originalValue = e.target.value;
+        const newValue = standardizeKurdishText(originalValue);
+
+        if (originalValue !== newValue) {
+          e.target.value = newValue;
+          // Restore cursor position if possible
+          if (start !== null) {
+            // Adjust cursor if length changed (removing characters)
+            const diff = originalValue.length - newValue.length;
+            e.target.setSelectionRange(start - diff, end - diff);
+          }
+        }
       }
     }
   });
@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.removeItem('car_app_user');
     localStorage.removeItem('car_app_token');
     localStorage.removeItem('car_app_saved_sql_config');
-  } catch (_) {}
+  } catch (_) { }
 
   const state = {
     currentUser: JSON.parse(sessionStorage.getItem('car_app_user') || 'null'),
@@ -331,7 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
         workingHoursState.lastStatus = data;
         return data;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // Secondary fallback: query public internet time API directly
     try {
@@ -349,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return st;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // If we previously synced internet offset in this session, keep using internet offset (never trust changed local clock)
     if (workingHoursState.internetOffsetMs !== null) {
@@ -653,17 +653,17 @@ document.addEventListener('DOMContentLoaded', () => {
             window.Capacitor.Plugins.App.exitApp();
             return;
           }
-        } catch (_) {}
+        } catch (_) { }
         try {
           if (window.electronAPI && typeof window.electronAPI.quit === 'function') {
             window.electronAPI.quit();
             return;
           }
-        } catch (_) {}
+        } catch (_) { }
         try {
           window.open('', '_self');
           window.close();
-        } catch (_) {}
+        } catch (_) { }
         setTimeout(() => {
           dismissWorkingHoursRedModal(false);
           document.body.innerHTML = `
@@ -795,7 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Prevent Memory Leak: Stop camera when navigating away from scanner
     if (viewId !== 'scanner' && typeof stopCameraStream === 'function') {
-      try { stopCameraStream(); } catch(e) {}
+      try { stopCameraStream(); } catch (e) { }
     }
 
     Object.keys(views).forEach(k => {
@@ -1157,7 +1157,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!el.readOnly && typeof el.select === 'function' && el.tagName !== 'BUTTON' && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'number' && el.type !== 'date') {
           el.select();
         }
-      } catch (selErr) {}
+      } catch (selErr) { }
       return true;
     } catch (e) {
       return false;
@@ -1165,7 +1165,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Helper to focus next element like Tab (تاب بە ئینتەر بۆ خانەی داهاتوو)
-  window.focusNextElement = function(currentElement) {
+  window.focusNextElement = function (currentElement) {
     if (!currentElement) return;
     const currentId = currentElement.id;
 
@@ -1179,7 +1179,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .then(r => r.json())
           .then(azData => {
             if (azData && azData.inAz && azData.record) triggerAzRedScreenWarning(azData.record);
-          }).catch(() => {});
+          }).catch(() => { });
       }
     }
     if (currentId === 'cd-N_pshknin') {
@@ -1219,11 +1219,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Generic fallback for any other form/view:
     const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
     const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
-    const filtered = focusable.filter(el => 
-      !el.classList.contains('combobox-arrow-btn') && 
-      el.tabIndex !== -1 && 
+    const filtered = focusable.filter(el =>
+      !el.classList.contains('combobox-arrow-btn') &&
+      el.tabIndex !== -1 &&
       (!el.readOnly || (el.dataset && el.dataset.autofillGuard === '1')) &&
-      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) &&
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -1235,7 +1235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Helper to focus previous element like Shift+Tab (شیفت + ئینتەر بۆ خانەی پێشوو)
-  window.focusPreviousElement = function(currentElement) {
+  window.focusPreviousElement = function (currentElement) {
     if (!currentElement) return;
     const currentId = currentElement.id;
 
@@ -1256,11 +1256,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const container = currentElement.closest('form') || currentElement.closest('.page-view') || document.body;
     const focusable = Array.from(container.querySelectorAll('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'));
-    const filtered = focusable.filter(el => 
-      !el.classList.contains('combobox-arrow-btn') && 
-      el.tabIndex !== -1 && 
+    const filtered = focusable.filter(el =>
+      !el.classList.contains('combobox-arrow-btn') &&
+      el.tabIndex !== -1 &&
       (!el.readOnly || (el.dataset && el.dataset.autofillGuard === '1')) &&
-      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) && 
+      (el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent !== null) &&
       el.id !== 'btn-search-car'
     );
     const index = filtered.indexOf(currentElement);
@@ -1337,7 +1337,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   el.select();
                 }
               }
-            } catch (_) {}
+            } catch (_) { }
           }, isComboboxInput ? 0 : 25);
         });
 
@@ -1411,7 +1411,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupAuthListeners();
 
     // Fast Enter keyboard navigation (acts as Tab) on all data forms (تاب بکات بە ئینتەر بۆ خانەی داهاتوو)
-    document.addEventListener('keydown', function(e) {
+    document.addEventListener('keydown', function (e) {
       if (e.isComposing || e.keyCode === 229) return;
       const isEnter = (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13 || e.which === 13);
       if (!isEnter) return;
@@ -1577,7 +1577,7 @@ document.addEventListener('DOMContentLoaded', () => {
           sessionStorage.setItem('car_app_user', JSON.stringify(data.user));
           sessionStorage.setItem('car_app_token', data.token);
           updateSessionUI();
-          await fetchServerStatus().catch(() => {});
+          await fetchServerStatus().catch(() => { });
           const perm = getEffectivePermission();
           const targetView = (perm === 'data') ? 'car-details' : 'scanner';
           showView(targetView);
@@ -1922,7 +1922,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbody = document.getElementById('users-table-tbody');
     if (!tbody) return;
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران</td></tr>`;
-    
+
     try {
       const res = await authFetch('/api/users');
       const data = await res.json();
@@ -2042,7 +2042,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── UTILITY: DEBOUNCE ───
   function debounce(fn, delay) {
     let timer;
-    return function(...args) {
+    return function (...args) {
       clearTimeout(timer);
       timer = setTimeout(() => fn.apply(this, args), delay);
     };
@@ -2437,23 +2437,23 @@ document.addEventListener('DOMContentLoaded', () => {
   initSearchEvents();
 
   // --- 7. SCANNER & DATA ENTRY (CAMERA + GPS WATERMARK) ---
-  const openCameraBtn  = document.getElementById('open-camera-btn');
+  const openCameraBtn = document.getElementById('open-camera-btn');
   const cameraLiveWrap = document.getElementById('camera-live-wrap');
-  const cameraVideo    = document.getElementById('camera-video');
-  const captureBtn     = document.getElementById('capture-photo-btn');
-  const closeCameraBtn  = document.getElementById('close-camera-btn');
+  const cameraVideo = document.getElementById('camera-video');
+  const captureBtn = document.getElementById('capture-photo-btn');
+  const closeCameraBtn = document.getElementById('close-camera-btn');
   const switchCameraBtn = document.getElementById('switch-camera-btn');
-  const retakeBtn       = document.getElementById('retake-btn');
-  const imgPreview      = document.getElementById('image-preview');
-  const gpsCanvas       = document.getElementById('gps-canvas');
-  const gpsDot          = document.getElementById('gps-dot');
-  const gpsText         = document.getElementById('gps-text');
-  const previewWrap     = document.getElementById('capture-preview-wrap');
-  const gpsOverlay      = document.getElementById('gps-overlay-label');
-  const cameraLabelEl   = document.getElementById('camera-active-label');
+  const retakeBtn = document.getElementById('retake-btn');
+  const imgPreview = document.getElementById('image-preview');
+  const gpsCanvas = document.getElementById('gps-canvas');
+  const gpsDot = document.getElementById('gps-dot');
+  const gpsText = document.getElementById('gps-text');
+  const previewWrap = document.getElementById('capture-preview-wrap');
+  const gpsOverlay = document.getElementById('gps-overlay-label');
+  const cameraLabelEl = document.getElementById('camera-active-label');
 
-  let capturedGPS       = null;
-  let cameraStream      = null;
+  let capturedGPS = null;
+  let cameraStream = null;
   let availableVideoDevs = [];
   let preferredCameraId = localStorage.getItem('car_app_preferred_camera_id') || null;
 
@@ -2628,7 +2628,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const TARGET_WIDTH = 896;
     const TARGET_HEIGHT = 504;
 
-    gpsCanvas.width  = TARGET_WIDTH;
+    gpsCanvas.width = TARGET_WIDTH;
     gpsCanvas.height = TARGET_HEIGHT;
     const ctx = gpsCanvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
@@ -2797,7 +2797,7 @@ document.addEventListener('DOMContentLoaded', () => {
               gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       },
       (err) => {
         capturedGPS = null;
@@ -2831,18 +2831,18 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── AUTOMATIC ENGLISH UPPERCASE & DIGITS CONVERTER FOR CAR NUMBER ───
   const carNoInput = document.getElementById('car-carNo');
 
-  window.__forceEnglishCarNo = function(inputEl) {
+  window.__forceEnglishCarNo = function (inputEl) {
     if (!inputEl) return;
     const charMap = {
       // Kurdish & Arabic Digits -> English Digits (0-9)
-      '٠':'0', '١':'1', '٢':'2', '٣':'3', '٤':'4', '٥':'5', '٦':'6', '٧':'7', '٨':'8', '٩':'9',
-      '۰':'0', '۱':'1', '۲':'2', '۳':'3', '۴':'4', '۵':'5', '۶':'6', '۷':'7', '۸':'8', '۹':'9',
+      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+      '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
 
       // Kurdish & Arabic Keyboard Letters -> English Uppercase (QWERTY Layout Mapping)
-      'ض':'Q', 'ص':'W', 'ث':'E', 'ق':'R', 'ف':'T', 'غ':'Y', 'ع':'U', 'ه':'I', 'خ':'O', 'ح':'P', 'ج':'P', 'چ':'C', 'پ':'P',
-      'ش':'A', 'س':'S', 'ی':'D', 'ێ':'D', 'ب':'F', 'ل':'G', 'ا':'H', 'ت':'J', 'ن':'K', 'م':'L', 'ک':'K', 'گ':'G', 'ڵ':'L',
-      'ئ':'Z', 'ء':'X', 'ؤ':'C', 'ر':'V', 'ڕ':'R', 'ى':'N', 'ی':'N', 'ة':'M', 'ە':'M', 'ۆ':'O', 'ژ':'Z', 'ڤ':'V',
-      'ط':'I', 'ظ':'Z', 'ذ':'Z', 'د':'D', 'ز':'Z'
+      'ض': 'Q', 'ص': 'W', 'ث': 'E', 'ق': 'R', 'ف': 'T', 'غ': 'Y', 'ع': 'U', 'ه': 'I', 'خ': 'O', 'ح': 'P', 'ج': 'P', 'چ': 'C', 'پ': 'P',
+      'ش': 'A', 'س': 'S', 'ی': 'D', 'ێ': 'D', 'ب': 'F', 'ل': 'G', 'ا': 'H', 'ت': 'J', 'ن': 'K', 'م': 'L', 'ک': 'K', 'گ': 'G', 'ڵ': 'L',
+      'ئ': 'Z', 'ء': 'X', 'ؤ': 'C', 'ر': 'V', 'ڕ': 'R', 'ى': 'N', 'ی': 'N', 'ة': 'M', 'ە': 'M', 'ۆ': 'O', 'ژ': 'Z', 'ڤ': 'V',
+      'ط': 'I', 'ظ': 'Z', 'ذ': 'Z', 'د': 'D', 'ز': 'Z'
     };
 
     let val = inputEl.value;
@@ -2866,7 +2866,7 @@ document.addEventListener('DOMContentLoaded', () => {
       inputEl.value = converted;
       try {
         inputEl.setSelectionRange(start, end);
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -2879,18 +2879,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ─── AUTOMATIC ENGLISH UPPERCASE & DIGITS CONVERTER FOR CHASSIS / QAMARA (17 CHARACTERS) ───
-  window.__forceEnglishChassis = function(inputEl) {
+  window.__forceEnglishChassis = function (inputEl) {
     if (!inputEl) return;
     const charMap = {
       // Kurdish & Arabic Digits -> English Digits (0-9)
-      '٠':'0', '١':'1', '٢':'2', '٣':'3', '٤':'4', '٥':'5', '٦':'6', '٧':'7', '٨':'8', '٩':'9',
-      '۰':'0', '۱':'1', '۲':'2', '۳':'3', '۴':'4', '۵':'5', '۶':'6', '۷':'7', '۸':'8', '۹':'9',
+      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+      '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
 
       // Kurdish & Arabic Keyboard Letters -> English Uppercase (QWERTY Layout Mapping)
-      'ض':'Q', 'ص':'W', 'ث':'E', 'ق':'R', 'ف':'T', 'غ':'Y', 'ع':'U', 'ه':'I', 'خ':'O', 'ح':'P', 'ج':'P', 'چ':'C', 'پ':'P',
-      'ش':'A', 'س':'S', 'ی':'D', 'ێ':'D', 'ب':'F', 'ل':'G', 'ا':'H', 'ت':'J', 'ن':'K', 'م':'L', 'ک':'K', 'گ':'G', 'ڵ':'L',
-      'ئ':'Z', 'ء':'X', 'ؤ':'C', 'ر':'V', 'ڕ':'R', 'ى':'N', 'ة':'M', 'ە':'M', 'ۆ':'O', 'ژ':'Z', 'ڤ':'V',
-      'ط':'I', 'ظ':'Z', 'ذ':'Z', 'د':'D', 'ز':'Z', 'و':'W'
+      'ض': 'Q', 'ص': 'W', 'ث': 'E', 'ق': 'R', 'ف': 'T', 'غ': 'Y', 'ع': 'U', 'ه': 'I', 'خ': 'O', 'ح': 'P', 'ج': 'P', 'چ': 'C', 'پ': 'P',
+      'ش': 'A', 'س': 'S', 'ی': 'D', 'ێ': 'D', 'ب': 'F', 'ل': 'G', 'ا': 'H', 'ت': 'J', 'ن': 'K', 'م': 'L', 'ک': 'K', 'گ': 'G', 'ڵ': 'L',
+      'ئ': 'Z', 'ء': 'X', 'ؤ': 'C', 'ر': 'V', 'ڕ': 'R', 'ى': 'N', 'ة': 'M', 'ە': 'M', 'ۆ': 'O', 'ژ': 'Z', 'ڤ': 'V',
+      'ط': 'I', 'ظ': 'Z', 'ذ': 'Z', 'د': 'D', 'ز': 'Z', 'و': 'W'
     };
 
     let val = inputEl.value;
@@ -2914,7 +2914,7 @@ document.addEventListener('DOMContentLoaded', () => {
       inputEl.value = converted;
       try {
         inputEl.setSelectionRange(start, end);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Auto generate 10-digit barcode from chassis if barcode is empty or not 10 digits
@@ -3434,11 +3434,18 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── 4. CAR SCANNER FORM SUBMIT (#car-form & #btn-save-scanner — تۆمارکردنی زانیاری و وێنە) ───
   function resetScannerForm() {
     const carNoInput = document.getElementById('car-carNo');
+    const bashInput = document.getElementById('car-bash');
+    const pletInput = document.getElementById('car-plet');
+    const pletMenu = document.getElementById('plet-dropdown-menu');
+    const nPshkninInput = document.getElementById('car-N_pshknin');
     const notesInput = document.getElementById('car-notes');
     const dateIntoInput = document.getElementById('car-date_into');
 
     if (carNoInput) carNoInput.value = '';
-    // پاراستنی تەواوی هەڵبژێردراوەکانی بەش، پارێزگا، و پشکنین (وەک دووەم) تا بەهیچ شێوەیەک نەگۆڕێن بۆ یەکەم
+    if (bashInput) bashInput.value = 'تایبەت';
+    if (pletInput) pletInput.value = 'سلێمانى';
+    if (pletMenu) pletMenu.style.display = 'none';
+    if (nPshkninInput) nPshkninInput.value = 'یەکەم';
     if (notesInput) notesInput.value = '';
     if (dateIntoInput) {
       const today = new Date();
@@ -3465,11 +3472,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (statusBadge) statusBadge.style.display = 'none';
 
     if (typeof stopCameraStream === 'function') {
-      try { stopCameraStream(); } catch(e) {}
+      try { stopCameraStream(); } catch (e) { }
+    }
+
+    if (window.__isCarBlockedByAZ) {
+      window.__isCarBlockedByAZ = false;
+      ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
+        const btnSave = document.getElementById(btnId);
+        if (btnSave) {
+          btnSave.disabled = false;
+          btnSave.style.opacity = '1';
+          btnSave.style.cursor = 'pointer';
+          btnSave.title = '';
+        }
+      });
+      const existingAzModal = document.getElementById('az-red-screen-modal');
+      if (existingAzModal) existingAzModal.remove();
     }
 
     if (carNoInput) {
-      setTimeout(() => { try { carNoInput.focus(); } catch(e) {} }, 100);
+      setTimeout(() => { try { carNoInput.focus(); } catch (e) { } }, 100);
     }
   }
 
@@ -3532,7 +3554,7 @@ document.addEventListener('DOMContentLoaded', () => {
           existingRec = checkData.record;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // ئەگەر وێنەی نوێ نەگیرابوو:
     if (!pic) {
@@ -3574,7 +3596,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (keys.length > 50) delete cache[keys[0]];
         cache[`${carNo}|${String(date_into).slice(0, 10)}`] = state.lastCapturedGpsSummary;
         localStorage.setItem('car_gps_meta_cache', JSON.stringify(cache));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const submitBtn = document.getElementById('btn-save-scanner') || (document.getElementById('car-form') ? document.getElementById('car-form').querySelector('button[type="submit"]') : null);
@@ -3586,11 +3608,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const res = await authFetch('/api/car-records', {
+      const res = await authFetch(`${getApiBase()}/api/car-records`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errJson = JSON.parse(errText);
+          if (errJson && errJson.error) errMsg = errJson.error;
+        } catch (_) {
+          if (errText) errMsg = errText.slice(0, 120);
+        }
+        alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + errMsg);
+        return;
+      }
       const data = await res.json();
 
       if (data.success) {
@@ -3718,7 +3752,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (camPreview) camPreview.style.display = 'none';
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const btnSaveScanner = document.getElementById('btn-save-scanner');
@@ -4353,7 +4387,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
         price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
         result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-        bar_: (function() {
+        bar_: (function () {
           const bEl = document.getElementById('cd-barcode');
           let val = bEl ? bEl.value.trim() : '';
           if (!/^\d{10}$/.test(val)) {
@@ -4365,23 +4399,23 @@ document.addEventListener('DOMContentLoaded', () => {
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim().slice(0, 50) : null,
         expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
-        uuser: (function() {
+        uuser: (function () {
           const uEl = document.getElementById('cd-username');
           const val = uEl ? uEl.value.trim() : '';
           return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
         })(),
-        user_reg: (function() {
+        user_reg: (function () {
           const uEl = document.getElementById('cd-username');
           const val = uEl ? uEl.value.trim() : '';
           return val ? val.slice(0, 30) : ((state.currentUser && state.currentUser.Username) ? state.currentUser.Username.slice(0, 30) : 'کارمەند');
         })(),
         km: document.getElementById('cd-km') ? document.getElementById('cd-km').value.trim().replace(/[^0-9]/g, '').slice(0, 7) : null,
         qurs: document.getElementById('cd-qurs') ? document.getElementById('cd-qurs').value.trim().replace(/[^0-9]/g, '').slice(0, 8) : null,
-        time_reg: (function() {
+        time_reg: (function () {
           const now = new Date();
           return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
         })(),
-        time_into: (function() {
+        time_into: (function () {
           const now = new Date();
           return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
         })()
@@ -4515,7 +4549,7 @@ document.addEventListener('DOMContentLoaded', () => {
               }
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }, 200);
 
@@ -4654,7 +4688,7 @@ document.addEventListener('DOMContentLoaded', () => {
           document.head.appendChild(s);
         });
         if (typeof window.getPrintCertificateFunction === 'function') return true;
-      } catch (_) {}
+      } catch (_) { }
     }
     return false;
   }
@@ -4663,7 +4697,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.getPrintCertificateFunction === 'function') {
       return window.getPrintCertificateFunction(result);
     }
-    return async function(record) {
+    return async function (record) {
       try {
         const loaded = await ensureRdlcReportModuleLoaded();
         if (loaded && typeof window.getPrintCertificateFunction === 'function') {
@@ -4706,7 +4740,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
-  window.clearCarDetailsAllFields = function() {
+  window.clearCarDetailsAllFields = function () {
     const fields = [
       'cd-carNo',
       'cd-carGroup',
@@ -4773,7 +4807,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (carNoInput && !isRdlcOpen) carNoInput.focus();
   };
 
-  window.printCarDetailsFromForm = async function() {
+  window.printCarDetailsFromForm = async function () {
     const carNoInput = document.getElementById('cd-carNo');
     const carNo = carNoInput ? String(carNoInput.value).trim().toUpperCase() : '';
     const bash = document.getElementById('cd-bash') ? document.getElementById('cd-bash').value.trim() : '';
@@ -4891,7 +4925,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  window.__printCarReport = async function(recordId, btnEl) {
+  window.__printCarReport = async function (recordId, btnEl) {
     const btn = btnEl || null;
     if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
 
@@ -5011,7 +5045,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const records = await res.json();
             if (Array.isArray(records) && records.length > 0) {
               const currentBashVal = dfBBB && dfBBB.value ? dfBBB.value.trim() : '';
-              const matched = records.find(r => 
+              const matched = records.find(r =>
                 (r.carNo || '').toUpperCase() === carNoVal.toUpperCase() &&
                 (!currentBashVal || String(r.bash || '').trim() === currentBashVal)
               ) || records.find(r => (r.carNo || '').toUpperCase() === carNoVal.toUpperCase()) || records[0];
@@ -5421,7 +5455,7 @@ document.addEventListener('DOMContentLoaded', () => {
     `).join('');
   }
 
-  window.__removeDefectFromGrid = function(index) {
+  window.__removeDefectFromGrid = function (index) {
     if (index >= 0 && index < state.queuedDefects.length) {
       state.queuedDefects.splice(index, 1);
       renderDefectsGrid();
@@ -5602,7 +5636,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const day = String(d.getDate()).padStart(2, '0');
         return `${year}-${month}-${day}`;
       }
-    } catch (e) {}
+    } catch (e) { }
     return String(rawDate).slice(0, 10);
   }
 
@@ -5964,7 +5998,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cdInspectionResult = document.getElementById('cd-inspectionResult');
   const cdExpiryDate = document.getElementById('cd-expiryDate');
   const cdDate_ = document.getElementById('cd-date_');
-  
+
   if (cdInspectionResult && cdExpiryDate && cdDate_) {
     cdInspectionResult.addEventListener('change', () => {
       const result = cdInspectionResult.value.trim();
@@ -5973,16 +6007,16 @@ document.addEventListener('DOMContentLoaded', () => {
         cdExpiryDate.value = '';
         return;
       }
-      
+
       const baseDate = new Date(baseDateStr);
       let daysToAdd = 0;
-      
+
       if (result.includes('دەرنەچووە')) {
         daysToAdd = 30; // 30 days for fail
       } else if (result.includes('دەرچووە')) {
         daysToAdd = 365; // 365 days for pass
       }
-      
+
       if (daysToAdd > 0) {
         baseDate.setDate(baseDate.getDate() + daysToAdd);
         const yyyy = baseDate.getFullYear();
@@ -6014,7 +6048,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
         if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   loadSystemVersion();
 
@@ -6107,7 +6141,7 @@ document.addEventListener('DOMContentLoaded', () => {
               window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
               return;
             }
-          } catch(e) {}
+          } catch (e) { }
           reloadAttempts++;
           if (reloadAttempts < 25) {
             setTimeout(checkAndReload, 800);

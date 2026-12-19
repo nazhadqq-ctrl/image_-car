@@ -2766,47 +2766,174 @@ document.addEventListener('DOMContentLoaded', () => {
     startCameraStream();
 
     if (!navigator.geolocation) {
-      gpsDot.style.background = '#ef4444';
-      gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
-      capturedGPS = null;
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem('car_app_last_gps') || 'null'); } catch (_) { }
+      if (cached && cached.lat && cached.lng) {
         capturedGPS = {
-          lat: pos.coords.latitude.toFixed(6),
-          lng: pos.coords.longitude.toFixed(6),
-          accuracy: Math.round(pos.coords.accuracy),
-          placeName: '',
+          lat: cached.lat,
+          lng: cached.lng,
+          accuracy: cached.accuracy || 50,
+          placeName: cached.placeName || '',
           timestamp: new Date().toLocaleString('ar-IQ', {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', second: '2-digit'
           })
         };
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 دوایین شوێنی تۆمارکراو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
+        gpsDot.style.background = '#ef4444';
+        gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
+        capturedGPS = null;
+      }
+      return;
+    }
 
-        gpsDot.style.background = '#10b981';
-        gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — ${capturedGPS.timestamp}`;
+    const formatGpsNow = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
 
-        // Fetch Reverse Geocoded Place Name in background
-        authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
-          .then(r => r.json())
-          .then(geo => {
-            if (geo.placeName) {
-              capturedGPS.placeName = geo.placeName;
-              gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
-            }
-          })
-          .catch(() => {});
-      },
-      (err) => {
+    let cachedGps = null;
+    try { cachedGps = JSON.parse(localStorage.getItem('car_app_last_gps') || 'null'); } catch (_) { }
+    if (cachedGps && cachedGps.lat && cachedGps.lng) {
+      capturedGPS = {
+        lat: cachedGps.lat,
+        lng: cachedGps.lng,
+        accuracy: cachedGps.accuracy || 50,
+        placeName: cachedGps.placeName || '',
+        timestamp: formatGpsNow()
+      };
+      gpsDot.style.background = '#f59e0b';
+      gpsText.textContent = `⏳ GPS (Offline cache): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+    }
+
+    const onGpsSuccess = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let inheritedPlace = '';
+      if (cachedGps && cachedGps.placeName && Math.abs(parseFloat(cachedGps.lat) - pos.coords.latitude) < 0.01 && Math.abs(parseFloat(cachedGps.lng) - pos.coords.longitude) < 0.01) {
+        inheritedPlace = cachedGps.placeName;
+      }
+      capturedGPS = {
+        lat,
+        lng,
+        accuracy,
+        placeName: inheritedPlace,
+        timestamp: formatGpsNow()
+      };
+      try { localStorage.setItem('car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: inheritedPlace })); } catch (_) { }
+
+      gpsDot.style.background = '#10b981';
+      gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)${inheritedPlace ? ' — 📍 ' + inheritedPlace : ''} — ${capturedGPS.timestamp}`;
+
+      // Fetch Reverse Geocoded Place Name in background (if internet is available)
+      authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
+        .then(r => r.json())
+        .then(geo => {
+          if (geo.placeName) {
+            capturedGPS.placeName = geo.placeName;
+            try { localStorage.setItem('car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName })); } catch (_) { }
+            gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
+          }
+        })
+        .catch(() => { });
+    };
+
+    const onGpsFinalError = (err) => {
+      if (cachedGps && cachedGps.lat && cachedGps.lng) {
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 شوێنی پێشوو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
         capturedGPS = null;
         gpsDot.style.background = '#ef4444';
         gpsText.textContent = `⚠️ تعذّر الحصول على GPS (${err.message}). الکامیرا تعمل بدون موقع.`;
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      onGpsSuccess,
+      () => {
+        navigator.geolocation.getCurrentPosition(
+          onGpsSuccess,
+          onGpsFinalError,
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 3600000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }
     );
   });
+
+  // Always-On GPS Button & Continuous Watchdog
+  const btnEnableGps = document.getElementById('btn-enable-gps');
+  let __gpsWatchId = null;
+  function startAlwaysOnGps(fromUserClick = false) {
+    if (fromUserClick && window.AndroidBridge && typeof window.AndroidBridge.isLocationEnabled === 'function' && !window.AndroidBridge.isLocationEnabled()) {
+      window.AndroidBridge.openLocationSettings();
+      return;
+    }
+    if (!navigator.geolocation) {
+      alert('❌ ئەم ئامێرە پشتگیری GPS ناکات.');
+      return;
+    }
+    if (btnEnableGps) {
+      btnEnableGps.textContent = '⏳ خەریکی چالاککردنی GPS...';
+    }
+    const formatWatchTime = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    const onWatchPos = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let prevPlace = (capturedGPS && capturedGPS.placeName) ? capturedGPS.placeName : '';
+      if (!prevPlace) {
+        try {
+          const c = JSON.parse(localStorage.getItem('car_app_last_gps') || 'null');
+          if (c && c.placeName) prevPlace = c.placeName;
+        } catch (_) { }
+      }
+      capturedGPS = { lat, lng, accuracy, placeName: prevPlace, timestamp: formatWatchTime() };
+      try { localStorage.setItem('car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: prevPlace })); } catch (_) { }
+      if (gpsDot) gpsDot.style.background = '#10b981';
+      if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m)${prevPlace ? ' — 📍 ' + prevPlace : ''}`;
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '✅ لۆکەیشن چالاکە و بەردەوامە (GPS On)';
+      }
+      if (!prevPlace) {
+        authFetch(`/api/reverse-geocode?lat=${lat}&lng=${lng}`)
+          .then(r => r.json())
+          .then(geo => {
+            if (geo && geo.placeName && capturedGPS) {
+              capturedGPS.placeName = geo.placeName;
+              try { localStorage.setItem('car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName })); } catch (_) { }
+              if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m) — 📍 ${geo.placeName}`;
+            }
+          }).catch(() => { });
+      }
+    };
+    const onWatchErr = (err) => {
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '📍 چالاککردنی لۆکەیشن بە بەردەوامی (Always On GPS)';
+      }
+      if (fromUserClick && err && err.code === 1) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.openLocationSettings === 'function') {
+          window.AndroidBridge.openLocationSettings();
+        } else {
+          alert('⚠️ مۆڵەتی لۆکەیشن ڕەتکراوەتەوە!\n\nلە ئەندرۆید: App info -> Permissions -> Location -> Allow.');
+        }
+      }
+    };
+    navigator.geolocation.getCurrentPosition(onWatchPos, onWatchErr, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    if (__gpsWatchId === null && typeof navigator.geolocation.watchPosition === 'function') {
+      __gpsWatchId = navigator.geolocation.watchPosition(onWatchPos, () => { }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+    }
+  }
+  if (btnEnableGps) {
+    btnEnableGps.addEventListener('click', () => startAlwaysOnGps(true));
+  }
 
   captureBtn.addEventListener('click', captureFrameWithGPS);
 

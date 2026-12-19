@@ -187,6 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'add-defect': document.getElementById('view-add-defect'),
     'car-details': document.getElementById('view-car-details'),
     'system-update': document.getElementById('view-system-update'),
+    'central-barcode': document.getElementById('view-central-barcode'),
     'about-me': document.getElementById('view-about-me'),
     'login': document.getElementById('view-login')
   };
@@ -219,6 +220,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isCurrentUserAdmin() {
     return !!(state.currentUser && getEffectivePermission() === 'admin');
+  }
+
+  function isMasterAdminUser() {
+    if (!isCurrentUserAdmin()) return false;
+    const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
+    return uname === 'admin';
   }
 
   function evaluateBaghdadWorkingHoursClient(utcMs) {
@@ -815,6 +822,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- 1. ROUTING & TAB NAVIGATION ---
   function showView(viewId) {
     // Permission Guard: Restrict views based on User Role
+    if (viewId === 'central-barcode' && !isMasterAdminUser()) {
+      viewId = state.currentUser ? 'search' : 'login';
+    }
     if (state.currentUser) {
       const perm = getEffectivePermission();
       if (perm === 'user') {
@@ -834,6 +844,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Prevent Memory Leak: Stop camera when navigating away from scanner
     if (viewId !== 'scanner' && typeof stopCameraStream === 'function') {
       try { stopCameraStream(); } catch (e) { }
+    }
+    if (viewId !== 'central-barcode' && typeof stopCentralBarcodeCamera === 'function') {
+      try { stopCentralBarcodeCamera(); } catch (e) { }
     }
 
     Object.keys(views).forEach(k => {
@@ -1061,10 +1074,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabAddDefectBtn = document.getElementById('tab-add-defect-btn');
       const tabCarDetailsBtn = document.getElementById('tab-car-details-btn');
       const tabUpdateBtn = document.getElementById('tab-update-btn');
+      const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
       const tabAboutBtn = document.getElementById('tab-about-btn');
 
       if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
       if (tabUpdateBtn) tabUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
+      if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = isMasterAdminUser() ? 'inline-flex' : 'none';
 
       const headerUpdateBtn = document.getElementById('header-update-btn');
       if (headerUpdateBtn) {
@@ -1118,6 +1133,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       loggedUserName.textContent = 'Not Logged In';
       logoutBtn.style.display = 'none';
+      const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
+      if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = 'none';
       adminTabsNav.style.display = 'none';
       const cdUsernameEl = document.getElementById('cd-username');
       if (cdUsernameEl) cdUsernameEl.value = '';
@@ -2883,47 +2900,175 @@ document.addEventListener('DOMContentLoaded', () => {
     startCameraStream();
 
     if (!navigator.geolocation) {
-      gpsDot.style.background = '#ef4444';
-      gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
-      capturedGPS = null;
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      let cached = null;
+      try { cached = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null'); } catch (_) { }
+      if (cached && cached.lat && cached.lng) {
         capturedGPS = {
-          lat: pos.coords.latitude.toFixed(6),
-          lng: pos.coords.longitude.toFixed(6),
-          accuracy: Math.round(pos.coords.accuracy),
-          placeName: '',
+          lat: cached.lat,
+          lng: cached.lng,
+          accuracy: cached.accuracy || 50,
+          placeName: cached.placeName || '',
           timestamp: new Date().toLocaleString('ar-IQ', {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', second: '2-digit'
           })
         };
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 دوایین شوێنی تۆمارکراو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
+        gpsDot.style.background = '#ef4444';
+        gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
+        capturedGPS = null;
+      }
+      return;
+    }
 
-        gpsDot.style.background = '#10b981';
-        gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — ${capturedGPS.timestamp}`;
+    const formatGpsNow = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
 
-        // Fetch Reverse Geocoded Place Name in background
-        authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
-          .then(r => r.json())
-          .then(geo => {
-            if (geo.placeName) {
-              capturedGPS.placeName = geo.placeName;
-              gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
-            }
-          })
-          .catch(() => { });
-      },
-      (err) => {
+    let cachedGps = null;
+    try { cachedGps = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null'); } catch (_) { }
+    if (cachedGps && cachedGps.lat && cachedGps.lng) {
+      capturedGPS = {
+        lat: cachedGps.lat,
+        lng: cachedGps.lng,
+        accuracy: cachedGps.accuracy || 50,
+        placeName: cachedGps.placeName || '',
+        timestamp: formatGpsNow()
+      };
+      gpsDot.style.background = '#f59e0b';
+      gpsText.textContent = `⏳ GPS (Offline cache): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+    }
+
+    const onGpsSuccess = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let inheritedPlace = '';
+      if (cachedGps && cachedGps.placeName && Math.abs(parseFloat(cachedGps.lat) - pos.coords.latitude) < 0.01 && Math.abs(parseFloat(cachedGps.lng) - pos.coords.longitude) < 0.01) {
+        inheritedPlace = cachedGps.placeName;
+      }
+      capturedGPS = {
+        lat,
+        lng,
+        accuracy,
+        placeName: inheritedPlace,
+        timestamp: formatGpsNow()
+      };
+      safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: inheritedPlace }));
+
+      gpsDot.style.background = '#10b981';
+      gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)${inheritedPlace ? ' — 📍 ' + inheritedPlace : ''} — ${capturedGPS.timestamp}`;
+
+      // Fetch Reverse Geocoded Place Name in background (if internet is available)
+      authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
+        .then(r => r.json())
+        .then(geo => {
+          if (geo.placeName) {
+            capturedGPS.placeName = geo.placeName;
+            safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName }));
+            gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
+          }
+        })
+        .catch(() => { });
+    };
+
+    const onGpsFinalError = (err) => {
+      if (cachedGps && cachedGps.lat && cachedGps.lng) {
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 شوێنی پێشوو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
         capturedGPS = null;
         gpsDot.style.background = '#ef4444';
         gpsText.textContent = `⚠️ تعذّر الحصول على GPS (${err.message}). الکامیرا تعمل بدون موقع.`;
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      onGpsSuccess,
+      () => {
+        // Offline fallback: lower accuracy / longer maxAge works without internet/A-GPS
+        navigator.geolocation.getCurrentPosition(
+          onGpsSuccess,
+          onGpsFinalError,
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 3600000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }
     );
   });
+
+  // Always-On GPS Button & Continuous Watchdog
+  const btnEnableGps = document.getElementById('btn-enable-gps');
+  let __gpsWatchId = null;
+  function startAlwaysOnGps(fromUserClick = false) {
+    if (fromUserClick && window.AndroidBridge && typeof window.AndroidBridge.isLocationEnabled === 'function' && !window.AndroidBridge.isLocationEnabled()) {
+      window.AndroidBridge.openLocationSettings();
+      return;
+    }
+    if (!navigator.geolocation) {
+      alert('❌ ئەم بڕاوزەرە پشتگیری GPS ناکات.');
+      return;
+    }
+    if (btnEnableGps) {
+      btnEnableGps.textContent = '⏳ خەریکی چالاککردنی GPS...';
+    }
+    const formatWatchTime = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    const onWatchPos = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let prevPlace = (capturedGPS && capturedGPS.placeName) ? capturedGPS.placeName : '';
+      if (!prevPlace) {
+        try {
+          const c = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null');
+          if (c && c.placeName) prevPlace = c.placeName;
+        } catch (_) { }
+      }
+      capturedGPS = { lat, lng, accuracy, placeName: prevPlace, timestamp: formatWatchTime() };
+      safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: prevPlace }));
+      if (gpsDot) gpsDot.style.background = '#10b981';
+      if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m)${prevPlace ? ' — 📍 ' + prevPlace : ''}`;
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '✅ لۆکەیشن چالاکە و بەردەوامە (GPS On)';
+      }
+      if (!prevPlace) {
+        authFetch(`/api/reverse-geocode?lat=${lat}&lng=${lng}`)
+          .then(r => r.json())
+          .then(geo => {
+            if (geo && geo.placeName && capturedGPS) {
+              capturedGPS.placeName = geo.placeName;
+              safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName }));
+              if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m) — 📍 ${geo.placeName}`;
+            }
+          }).catch(() => { });
+      }
+    };
+    const onWatchErr = (err) => {
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '📍 چالاککردنی لۆکەیشن بە بەردەوامی (Always On GPS)';
+      }
+      if (fromUserClick && err && err.code === 1) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.openLocationSettings === 'function') {
+          window.AndroidBridge.openLocationSettings();
+        } else {
+          alert('⚠️ مۆڵەتی لۆکەیشن ڕەتکراوەتەوە!\n\nلە ئایفۆن: Settings -> Privacy -> Location Services -> Safari Websites -> Allow.\nلە ئەندرۆید: App info -> Permissions -> Location -> Allow.');
+        }
+      }
+    };
+    navigator.geolocation.getCurrentPosition(onWatchPos, onWatchErr, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    if (__gpsWatchId === null && typeof navigator.geolocation.watchPosition === 'function') {
+      __gpsWatchId = navigator.geolocation.watchPosition(onWatchPos, () => { }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+    }
+  }
+  if (btnEnableGps) {
+    btnEnableGps.addEventListener('click', () => startAlwaysOnGps(true));
+  }
 
   captureBtn.addEventListener('click', captureFrameWithGPS);
 
@@ -6347,6 +6492,413 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       } else {
         alert('ژمارەی مۆبایل: 07726171818');
+      }
+    });
+  }
+
+  // --- CENTRAL BARCODE SEARCH (MASTER ADMIN ONLY: admin) ---
+  const centralBarcodeForm = document.getElementById('central-barcode-form');
+  const centralBarcodeInput = document.getElementById('central-barcode-input');
+  const centralBarcodeDgvBody = document.getElementById('central-barcode-dgv-body');
+  const centralBarcodeSummary = document.getElementById('central-barcode-summary');
+  const centralSyncStatusBadge = document.getElementById('central-sync-status-badge');
+  const btnCentralSyncNow = document.getElementById('btn-central-sync-now');
+  const btnCentralBarcodeClear = document.getElementById('btn-central-barcode-clear');
+  const tabCentralBarcodeBtnEl = document.getElementById('tab-central-barcode-btn');
+  const centralImageModal = document.getElementById('central-image-modal');
+  const centralImageModalImg = document.getElementById('central-image-modal-img');
+  const centralImageModalTitle = document.getElementById('central-image-modal-title');
+  const btnCloseCentralImage = document.getElementById('btn-close-central-image');
+  const btnCentralCameraScan = document.getElementById('btn-central-camera-scan');
+  const btnStopCentralCamera = document.getElementById('btn-stop-central-camera');
+  const centralCameraScanBox = document.getElementById('central-camera-scan-box');
+  const centralCameraVideo = document.getElementById('central-camera-video');
+  const centralCameraScanStatus = document.getElementById('central-camera-scan-status');
+  const centralBarcodeFileInput = document.getElementById('central-barcode-file-input');
+  let activeCentralImgBlobUrl = null;
+  let centralCamStream = null;
+  let centralCamRafId = null;
+  let centralZxingReader = null;
+
+  const CENTRAL_BARCODE_FORMATS = ['code_128', 'code_39', 'ean_13', 'ean_8', 'qr_code', 'data_matrix', 'codabar', 'itf', 'upc_a', 'upc_e'];
+
+  function stopCentralBarcodeCamera() {
+    if (centralCamRafId) {
+      cancelAnimationFrame(centralCamRafId);
+      centralCamRafId = null;
+    }
+    if (centralZxingReader) {
+      try { centralZxingReader.reset(); } catch (_) {}
+      centralZxingReader = null;
+    }
+    if (centralCamStream) {
+      try { centralCamStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      centralCamStream = null;
+    }
+    if (centralCameraVideo) centralCameraVideo.srcObject = null;
+    if (centralCameraScanBox) centralCameraScanBox.style.display = 'none';
+  }
+
+  function handleDetectedCentralBarcode(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return;
+    stopCentralBarcodeCamera();
+    if (centralBarcodeInput) centralBarcodeInput.value = code;
+    if (centralBarcodeForm) {
+      centralBarcodeForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+  }
+
+  async function ensureZXingLoaded() {
+    if (window.ZXing) return window.ZXing;
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('ZXing load failed'));
+      document.head.appendChild(s);
+    });
+    return window.ZXing;
+  }
+
+  async function decodeBarcodeFromImageFile(file) {
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    try {
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⏳ خەریکی خوێندنەوەی بارکۆدە لە وێنەکە...';
+      if ('BarcodeDetector' in window) {
+        const img = new Image();
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+          img.src = objUrl;
+        });
+        const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
+        const codes = await detector.detect(img);
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          handleDetectedCentralBarcode(codes[0].rawValue);
+          return;
+        }
+      }
+      const ZXingLib = await ensureZXingLoaded();
+      const reader = new ZXingLib.BrowserMultiFormatReader();
+      const result = await reader.decodeFromImageUrl(objUrl);
+      if (result && result.getText) {
+        handleDetectedCentralBarcode(result.getText());
+        return;
+      }
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⚠️ بارکۆد لە وێنەکەدا نەخوێندرایەوە، تکایە دووبارە نزیکتر وێنە بگرە.';
+    } catch (_) {
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⚠️ بارکۆد لە وێنەکەدا نەدۆزرایەوە، تکایە ڕوونتر وێنە بگرە.';
+    } finally {
+      URL.revokeObjectURL(objUrl);
+      if (centralBarcodeFileInput) centralBarcodeFileInput.value = '';
+    }
+  }
+
+  if (centralBarcodeFileInput) {
+    centralBarcodeFileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) decodeBarcodeFromImageFile(f);
+    });
+  }
+
+  async function tryAutoSwitchToHttpsIfNeeded() {
+    if (window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      return false;
+    }
+    try {
+      if (sessionStorage.getItem('car_https_redirected')) return false;
+      const res = await fetch('/api/https-info');
+      if (!res.ok) return false;
+      const info = await res.json();
+      if (info && info.httpsActive && info.httpsPort) {
+        sessionStorage.setItem('car_https_redirected', '1');
+        location.href = `https://${location.hostname}:${info.httpsPort}${location.pathname}${location.search}`;
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function openRearCameraStream() {
+    // 1. Strictly request rear camera first
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+    } catch (_) {}
+
+    // 2. Fallback: find rear camera by device label if available
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+      const rearCam = videoInputs.find((d) => /back|rear|environment|خلف|پشت/i.test(d.label || ''))
+        || (videoInputs.length > 1 ? videoInputs[videoInputs.length - 1] : videoInputs[0]);
+      if (rearCam && rearCam.deviceId) {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: rearCam.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+      }
+    } catch (_) {}
+
+    // 3. Final fallback for single-camera devices
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+  }
+
+  async function startCentralBarcodeCamera() {
+    if (!isMasterAdminUser()) return;
+    if (await tryAutoSwitchToHttpsIfNeeded()) return;
+
+    // If getUserMedia is blocked (e.g. plain HTTP), open native mobile camera capture silently with zero errors
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+      return;
+    }
+
+    stopCentralBarcodeCamera();
+    if (centralCameraScanBox) centralCameraScanBox.style.display = 'block';
+    if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 خەریکی کردنەوەی کامێرای پشتەوەیە...';
+
+    try {
+      if ('BarcodeDetector' in window) {
+        centralCamStream = await openRearCameraStream();
+        centralCameraVideo.srcObject = centralCamStream;
+        await centralCameraVideo.play();
+        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+
+        const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
+        let lastScanTs = 0;
+        const scanLoop = async (ts) => {
+          if (!centralCamStream) return;
+          if (ts - lastScanTs >= 180 && centralCameraVideo.readyState >= 2) {
+            lastScanTs = ts;
+            try {
+              const codes = await detector.detect(centralCameraVideo);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                handleDetectedCentralBarcode(codes[0].rawValue);
+                return;
+              }
+            } catch (_) {}
+          }
+          centralCamRafId = requestAnimationFrame(scanLoop);
+        };
+        centralCamRafId = requestAnimationFrame(scanLoop);
+      } else {
+        const ZXingLib = await ensureZXingLoaded();
+        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+        centralZxingReader = new ZXingLib.BrowserMultiFormatReader();
+        try {
+          await centralZxingReader.decodeFromConstraints(
+            { video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            centralCameraVideo,
+            (result) => {
+              if (result && result.getText) {
+                handleDetectedCentralBarcode(result.getText());
+              }
+            }
+          );
+        } catch (_) {
+          await centralZxingReader.decodeFromConstraints(
+            { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            centralCameraVideo,
+            (result) => {
+              if (result && result.getText) {
+                handleDetectedCentralBarcode(result.getText());
+              }
+            }
+          );
+        }
+      }
+    } catch (_) {
+      // Zero-error fallback: open native mobile camera input
+      stopCentralBarcodeCamera();
+      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+    }
+  }
+
+  if (btnCentralCameraScan) {
+    btnCentralCameraScan.addEventListener('click', startCentralBarcodeCamera);
+  }
+  if (btnStopCentralCamera) {
+    btnStopCentralCamera.addEventListener('click', stopCentralBarcodeCamera);
+  }
+
+  function escapeHtmlCentral(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function refreshCentralSyncStatus() {
+    if (!isMasterAdminUser() || !centralSyncStatusBadge) return;
+    try {
+      const res = await authFetch('/api/central-sync/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.isCentralServer) {
+        centralSyncStatusBadge.textContent = '🏢 سێرڤەری ناوەندی (Central)';
+      } else if (data.centralUrlConfigured) {
+        const cnt = (data.unsyncedCount != null) ? data.unsyncedCount : '?';
+        centralSyncStatusBadge.textContent = `🔗 لق ${data.branchId || ''} | نەنێردراو: ${cnt}`;
+      } else {
+        centralSyncStatusBadge.textContent = '📍 لۆکاڵ (سێرڤەری ناوەندی دانەنراوە)';
+      }
+    } catch (_) {}
+  }
+
+  async function openCentralRowImage(branchId, localId, titleText) {
+    if (!centralImageModal || !centralImageModalImg) return;
+    try {
+      if (activeCentralImgBlobUrl) {
+        URL.revokeObjectURL(activeCentralImgBlobUrl);
+        activeCentralImgBlobUrl = null;
+      }
+      const res = await authFetch(`/api/central-image?branchId=${encodeURIComponent(branchId)}&localId=${encodeURIComponent(localId)}`);
+      if (!res.ok) {
+        alert('وێنە بۆ ئەم تۆمارە نەدۆزرایەوە.');
+        return;
+      }
+      const blob = await res.blob();
+      activeCentralImgBlobUrl = URL.createObjectURL(blob);
+      centralImageModalImg.src = activeCentralImgBlobUrl;
+      if (centralImageModalTitle) centralImageModalTitle.textContent = `🖼️ ${titleText || 'وێنەی ئۆتۆمبێل'}`;
+      centralImageModal.style.display = 'flex';
+    } catch (e) {
+      alert('هەڵە لە هێنانی وێنە: ' + e.message);
+    }
+  }
+
+  if (btnCloseCentralImage && centralImageModal) {
+    btnCloseCentralImage.addEventListener('click', () => {
+      centralImageModal.style.display = 'none';
+      if (activeCentralImgBlobUrl) {
+        URL.revokeObjectURL(activeCentralImgBlobUrl);
+        activeCentralImgBlobUrl = null;
+      }
+    });
+  }
+
+  if (tabCentralBarcodeBtnEl) {
+    tabCentralBarcodeBtnEl.addEventListener('click', () => {
+      refreshCentralSyncStatus();
+      setTimeout(() => { if (centralBarcodeInput) centralBarcodeInput.focus(); }, 100);
+    });
+  }
+
+  if (btnCentralSyncNow) {
+    btnCentralSyncNow.addEventListener('click', async () => {
+      if (!isMasterAdminUser()) return;
+      btnCentralSyncNow.disabled = true;
+      const oldText = btnCentralSyncNow.textContent;
+      btnCentralSyncNow.textContent = '⏳ خەریکی ناردنە...';
+      try {
+        const res = await authFetch('/api/central-sync/trigger', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ todayOnly: false })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          alert(`✅ هاوتاکردن تەواوبوو! ژمارەی تۆماری نێردراو: ${data.syncedCount}`);
+        } else if (data.skipped) {
+          alert(`ℹ️ ${data.reason}`);
+        } else {
+          alert(`❌ هەڵە: ${data.error || 'نەتوانرا هاوتا بکرێت'}`);
+        }
+        refreshCentralSyncStatus();
+      } catch (err) {
+        alert('❌ هەڵە لە هاوتاکردن: ' + err.message);
+      } finally {
+        btnCentralSyncNow.disabled = false;
+        btnCentralSyncNow.textContent = oldText;
+      }
+    });
+  }
+
+  if (btnCentralBarcodeClear) {
+    btnCentralBarcodeClear.addEventListener('click', () => {
+      if (centralBarcodeInput) {
+        centralBarcodeInput.value = '';
+        centralBarcodeInput.focus();
+      }
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '';
+      if (centralBarcodeDgvBody) {
+        centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:var(--text-muted);">بارکۆدێک بنووسە یان سکان بکە بۆ گەڕان لە هەموو ٢٣ شوێنەکەدا...</td></tr>';
+      }
+    });
+  }
+
+  if (centralBarcodeForm && centralBarcodeInput && centralBarcodeDgvBody) {
+    centralBarcodeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isMasterAdminUser()) return;
+      const barcode = String(centralBarcodeInput.value || '').trim();
+      if (!barcode) {
+        centralBarcodeInput.focus();
+        return;
+      }
+      centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#38bdf8;">⏳ خەریکی گەڕانە لە هەموو شوێنەکاندا...</td></tr>';
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '';
+
+      try {
+        const res = await authFetch(`/api/central-search?barcode=${encodeURIComponent(barcode)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          centralBarcodeDgvBody.innerHTML = `<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#f87171;">❌ ${escapeHtmlCentral(data.error || 'Access Denied')}</td></tr>`;
+          return;
+        }
+        const rows = Array.isArray(data.results) ? data.results : [];
+        if (centralBarcodeSummary) {
+          const offlineNote = data.centralOffline ? ' ⚠️ (سێرڤەری ناوەندی دەستنەکەوت، تەنها ئەنجامی لۆکاڵ پیشاندرا)' : '';
+          centralBarcodeSummary.textContent = `ئەنجام: ${rows.length} تۆمار دۆزرایەوە بۆ بارکۆدی "${barcode}"${offlineNote}`;
+        }
+        if (rows.length === 0) {
+          centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#fbbf24;">هیچ تۆمارێک بەم بارکۆدە نەدۆزرایەوە.</td></tr>';
+          return;
+        }
+
+        centralBarcodeDgvBody.innerHTML = rows.map((r, idx) => {
+          const bg = idx % 2 === 0 ? 'rgba(15,23,42,0.55)' : 'rgba(30,41,59,0.45)';
+          const branchLabel = r.branch_name || r.lab_name || `لق ${r.branch_id || ''}`;
+          const dateVal = r.date_into ? String(r.date_into).slice(0, 10) : '';
+          const pletBash = [r.plet, r.bash].filter(Boolean).join(' / ');
+          const driverMob = [r.driver_name, r.mobile].filter(Boolean).join(' — ');
+          const imgBtn = r.hasPic
+            ? `<button type="button" class="btn btn-secondary btn-central-row-img" data-branch="${escapeHtmlCentral(r.branch_id)}" data-id="${escapeHtmlCentral(r.local_id)}" data-car="${escapeHtmlCentral(r.carNo || r.bar_)}" style="padding:0.25rem 0.6rem; font-size:0.78rem;">🖼️ بینین</button>`
+            : '<span style="color:var(--text-muted);">—</span>';
+
+          return `
+            <tr style="background:${bg};">
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${idx + 1}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:700; color:#34d399;">${escapeHtmlCentral(branchLabel)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-family:monospace; color:#38bdf8;">${escapeHtmlCentral(r.bar_)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:800; color:#fff;">${escapeHtmlCentral(r.carNo)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(pletBash)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-family:monospace;">${escapeHtmlCentral(r.chassis)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); white-space:nowrap;">${escapeHtmlCentral(dateVal)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:700;">${escapeHtmlCentral(r.result || r.N_pshknin)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(driverMob)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(r.uuser)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); text-align:center;">${imgBtn}</td>
+            </tr>
+          `;
+        }).join('');
+
+        centralBarcodeDgvBody.querySelectorAll('.btn-central-row-img').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openCentralRowImage(btn.getAttribute('data-branch'), btn.getAttribute('data-id'), btn.getAttribute('data-car'));
+          });
+        });
+      } catch (err) {
+        centralBarcodeDgvBody.innerHTML = `<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#f87171;">❌ هەڵە لە گەڕان: ${escapeHtmlCentral(err.message)}</td></tr>`;
       }
     });
   }

@@ -65,6 +65,10 @@
         <i data-lucide="file-text"></i>
         <span>ئەنجام و وردەکاری ئۆتۆمبێل</span>
       </button>
+      <button type="button" class="nav-tab-btn" data-tab="central-barcode" id="tab-central-barcode-btn" style="display: none; border-color: rgba(16, 185, 129, 0.5); color: #34d399;">
+        <i data-lucide="scan-barcode"></i>
+        <span>🌐 گەڕانی ناوەندی (بارکۆد)</span>
+      </button>
       <button type="button" class="nav-tab-btn" data-tab="system-update" id="tab-update-btn" style="border-color: rgba(34, 211, 238, 0.4); color: var(--accent-cyan);">
         <i data-lucide="refresh-cw"></i>
         <span>🔄 نوێکردنەوەی سیستەم</span>
@@ -470,6 +474,13 @@
                   <span id="gps-dot" style="width:10px;height:10px;border-radius:50%;background:#6b7280;display:inline-block;flex-shrink:0;"></span>
                   <span id="gps-text">⏳ کرتە لەسەر دوگمەی کامێرا بکە بۆ چالاککردنی GPS و کردنەوەی کامێرا...</span>
                 </div>
+
+                <button type="button" id="btn-enable-gps" class="btn btn-secondary" style="
+                  width: 100%; padding: 0.55rem 0.8rem; font-size: 0.84rem; font-weight: 800;
+                  border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); color: #34d399;
+                  display: flex; align-items: center; justify-content: center; gap: 0.45rem;
+                  margin-bottom: 0.55rem; border-radius: 8px; cursor: pointer;
+                ">📍 چالاککردنی لۆکەیشن بە بەردەوامی (Always On GPS)</button>
 
                 <!-- Open Camera Button -->
                 <button type="button" id="open-camera-btn" class="btn btn-secondary" style="
@@ -1333,6 +1344,89 @@
       </div>
     </section>
 
+    <!-- CENTRAL BARCODE SEARCH VIEW (MASTER ADMIN ONLY: admin) -->
+    <section id="view-central-barcode" class="page-view">
+      <div class="glass-card" dir="rtl">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; margin-bottom:1rem;">
+          <div>
+            <h2 class="card-title" style="margin:0; display:flex; align-items:center; gap:0.5rem;">
+              <span>🌐 گەڕانی ناوەندی بە بارکۆد (٢٣ شوێن)</span>
+              <span style="font-size:0.72rem; padding:0.18rem 0.6rem; border-radius:999px; background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.45); color:#34d399; font-weight:800;">تایبەت بە admin</span>
+            </h2>
+            <p class="card-subtitle" style="margin:0.25rem 0 0;">گەڕانی سەرتاسەری لە نێوان هەموو ٢٣ شوێنەکەدا بە بارکۆد و پیشاندانی ئەنجامەکان لە DataGridView</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span id="central-sync-status-badge" style="font-size:0.78rem; padding:0.3rem 0.7rem; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#38bdf8; font-weight:700;">⏳ باری هاوتاکردن...</span>
+            <button type="button" id="btn-central-sync-now" class="btn btn-secondary" style="padding:0.45rem 0.9rem; font-size:0.82rem; font-weight:700;">🔄 هاوتاکردنی ئێستا (Sync)</button>
+          </div>
+        </div>
+
+        <form id="central-barcode-form" autocomplete="off" style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center; margin-bottom:1rem; padding:0.9rem; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.1); border-radius:12px;">
+          <div style="flex:1; min-width:240px;">
+            <input type="text" id="central-barcode-input" placeholder="بارکۆد لێرە بنووسە یان سکان بکە (Enter)..." autocomplete="off" style="width:100%; padding:0.72rem 0.95rem; font-size:1rem; font-weight:700; border-radius:8px; border:1.5px solid rgba(16,185,129,0.45); background:rgba(2,6,23,0.75); color:#fff;">
+          </div>
+          <button type="submit" id="btn-central-barcode-search" class="btn btn-primary" style="padding:0.72rem 1.35rem; font-size:0.95rem; font-weight:800; background:linear-gradient(135deg,#059669,#10b981);">
+            🔍 گەڕان بە بارکۆد
+          </button>
+          <button type="button" id="btn-central-camera-scan" class="btn btn-secondary" style="padding:0.72rem 1.1rem; font-size:0.92rem; font-weight:800; border-color:rgba(56,189,248,0.5); color:#38bdf8;">
+            📷 سکان بە کامێرا
+          </button>
+          <input type="file" id="central-barcode-file-input" accept="image/*" capture="environment" style="display:none;">
+          <button type="button" id="btn-central-barcode-clear" class="btn btn-secondary" style="padding:0.72rem 1rem; font-size:0.88rem;">
+            ✕ پاککردنەوە
+          </button>
+        </form>
+
+        <!-- Mobile Camera Barcode Scanner Box -->
+        <div id="central-camera-scan-box" style="display:none; margin-bottom:1rem; padding:0.75rem; border-radius:12px; background:rgba(2,6,23,0.85); border:1.5px solid rgba(56,189,248,0.45); text-align:center;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <span id="central-camera-scan-status" style="font-size:0.85rem; font-weight:700; color:#38bdf8;">📷 کامێرا ئاڕاستەی بارکۆدەکە بکە...</span>
+            <button type="button" id="btn-stop-central-camera" class="btn btn-secondary" style="padding:0.3rem 0.75rem; font-size:0.8rem; background:rgba(239,68,68,0.2); border-color:rgba(239,68,68,0.5); color:#fecaca;">✕ داخستنی کامێرا</button>
+          </div>
+          <video id="central-camera-video" autoplay playsinline muted style="width:100%; max-width:460px; max-height:280px; border-radius:10px; background:#000; object-fit:cover; border:1px solid rgba(255,255,255,0.15);"></video>
+        </div>
+
+        <div id="central-barcode-summary" style="font-size:0.85rem; color:var(--text-label); margin-bottom:0.65rem; font-weight:700;"></div>
+
+        <!-- DataGridView Container -->
+        <div style="overflow:auto; max-height:60vh; border:1.5px solid rgba(148,163,184,0.28); border-radius:10px; background:rgba(2,6,23,0.65);">
+          <table id="central-barcode-dgv-table" style="width:100%; border-collapse:collapse; font-size:0.84rem; text-align:right; direction:rtl;">
+            <thead style="position:sticky; top:0; z-index:2; background:#0f172a; color:#34d399;">
+              <tr>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">#</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">شوێن / تاقیگە</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">بارکۆد</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">ژمارەی ئۆتۆمبێل</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">پارێزگا / جۆر</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">شاصی</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">بەروار</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">ئەنجام</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">شۆفێر / مۆبایل</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">بەکارهێنەر</th>
+                <th style="padding:0.6rem 0.65rem; border:1px solid rgba(148,163,184,0.22); white-space:nowrap;">وێنە</th>
+              </tr>
+            </thead>
+            <tbody id="central-barcode-dgv-body">
+              <tr>
+                <td colspan="11" style="padding:1.5rem; text-align:center; color:var(--text-muted);">بارکۆدێک بنووسە یان سکان بکە بۆ گەڕان لە هەموو ٢٣ شوێنەکەدا...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CENTRAL IMAGE PREVIEW MODAL -->
+    <div id="central-image-modal" class="custom-modal-backdrop" style="display:none; z-index:999999;">
+      <div class="custom-modal-card" style="max-width:760px; width:95%; text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+          <span id="central-image-modal-title" style="font-weight:800; color:#fff;">🖼️ وێنەی ئۆتۆمبێل</span>
+          <button type="button" id="btn-close-central-image" class="btn btn-secondary" style="padding:0.35rem 0.8rem;">✕ داخستن</button>
+        </div>
+        <img id="central-image-modal-img" src="" alt="Car Image" style="max-width:100%; max-height:75vh; border-radius:10px; border:1px solid rgba(255,255,255,0.15);">
+      </div>
+    </div>
+
     <!-- ADMIN SECURITY CHALLENGE MODAL (PROMPTS ON SQL SERVER TAB CLICK) -->
     <div id="admin-security-modal" class="custom-modal-backdrop" style="display:none;">
       <div class="custom-modal-card">
@@ -1404,6 +1498,6 @@
   <script src="certificate-assets.js?v=1.8.56"></script>
   <script src="config.js?v=1.8.56"></script>
   <script src="rdlc-report.js?v=1.8.56"></script>
-  <script src="app.js?v=1.8.66"></script>
+  <script src="app.js?v=1.8.70"></script>
 </body>
 </html>

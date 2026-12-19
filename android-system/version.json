@@ -1,6 +1,6 @@
 {
-  "version": "1.8.63",
-  "build": 1398,
+  "version": "1.8.64",
+  "build": 1399,
   "developer": "نەژاد قادر محەمەد",
   "description": "وەشانی نوێ v1.8.63: چاککردنی ئەپی ئەندرۆید (URL/Admin)، HTTPS بۆ Safari/ئایفۆن (3443)، دیتابەیسی یوزەر، و Watchdogـی ٢٤/٧",
   "lastSha": "v1.8.63-android-ios-https-watchdog"
