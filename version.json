@@ -1,7 +1,7 @@
 {
-  "version": "1.8.67",
-  "build": 1402,
+  "version": "1.8.68",
+  "build": 1403,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.67: ئینستاڵەری تاک-فایل (Single EXE)، چاککردنی Setup.cs بۆ WebView2، نیشاندانی ناوی تاقیگە لە Connected to، بینینی وێنە لە تۆمارەکانی ئەمڕۆ، و نوێکردنەوەی ناوی گەڕانی ئەرشیف و تاقیگە",
-  "lastSha": "v1.8.67-single-exe-view-today-archive-label"
+  "description": "وەشانی نوێ v1.8.68: ڕاگرتنی چاپی ڕاستەوخۆ لە فۆرمی گەڕان لە تۆمارەکانی ئەرشیف و تاقیگە (تەنها بینین و چاپی دەستی)",
+  "lastSha": "v1.8.68-search-manual-print-only"
 }

@@ -5152,11 +5152,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.getPrintCertificateFunction === 'function') {
       return window.getPrintCertificateFunction(result);
     }
-    return async function (record) {
+    return async function (record, options) {
       try {
         const loaded = await ensureRdlcReportModuleLoaded();
         if (loaded && typeof window.getPrintCertificateFunction === 'function') {
-          return await window.getPrintCertificateFunction(result)(record);
+          return await window.getPrintCertificateFunction(result)(record, options);
         }
         // Offline / fallback: open independent modal & send direct 2-page / 1-page print request
         const resText = String((record && record.result) || result || '').trim();
@@ -5174,6 +5174,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (closeBtn && !closeBtn.__fbBound) {
             closeBtn.__fbBound = true;
             closeBtn.addEventListener('click', () => { modal.style.display = 'none'; iframe.srcdoc = ''; });
+          }
+          if (options && options.autoPrint === false) {
+            if (pill) pill.textContent = '👁️ بینین و وردبینی — بۆ چاپ دوگمەی چاپی دەستی دابگرە';
+            return;
           }
           if (pill) pill.textContent = `⏳ خەریکی چاپی ڕاستەوخۆ (${copies === 2 ? '٢ پەڕە' : '١ پەڕە'})...`;
         }
@@ -5423,7 +5427,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const finalResult = String(r.result || '').trim();
       const printCertificateFn = getPrintCertificateFunction(finalResult);
-      await printCertificateFn(r);
+      await printCertificateFn(r, { autoPrint: false });
     } catch (err) {
       alert('❌ هەڵە لە بارکردنی تۆمار بۆ چاپ: ' + err.message);
     } finally {
