@@ -2110,6 +2110,27 @@ const server = http.createServer((req, res) => {
   }
 
   // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
+  if (pathname === '/api/branch-configs/public' && req.method === 'GET') {
+    azService.listBranchConfigs()
+      .then((branches) => {
+        const safeList = (branches || []).map(b => ({
+          id: b.id,
+          branch_code: b.branch_code,
+          branch_name: b.branch_name,
+          server_ip: b.server_ip,
+          database_name: b.database_name,
+          port: b.port || 1433
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, branches: safeList }));
+      })
+      .catch((err) => {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      });
+    return;
+  }
+
   if (pathname === '/api/branch-configs' && req.method === 'GET') {
     const session = verifySession(req);
     const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';

@@ -856,6 +856,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (views[viewId]) {
       views[viewId].classList.add('active');
     }
+    if (viewId === 'sql-config' && typeof loadBranchConfigs === 'function') {
+      loadBranchConfigs(true);
+    }
 
     // Update active tab button
     document.querySelectorAll('.nav-tab-btn').forEach(btn => {
@@ -1865,28 +1868,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadBranchConfigs(silent = false) {
     if (!cfgBranchSelect) return;
+    const isAndroidFile = (window.location.protocol === 'file:');
+    const centralHub = ((window.APP_CONFIG && window.APP_CONFIG.centralConfigServerUrl) || 'http://62.201.232.190:3002').replace(/\/+$/, '');
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
     try {
-      const res = isCurrentUserAdmin()
-        ? await authFetch('/api/branch-configs')
-        : await authFetch('/api/branch-configs/list', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ adminPassword })
-          });
+      let res;
+      if (isAndroidFile) {
+        res = await fetch(`${centralHub}/api/branch-configs/public?t=${Date.now()}`, { cache: 'no-store' });
+      } else {
+        res = isCurrentUserAdmin()
+          ? await authFetch('/api/branch-configs')
+          : await authFetch('/api/branch-configs/list', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ adminPassword })
+            });
+      }
       const data = await res.json();
       if (!res.ok || !data.success) {
         if (!silent) alert(data.error || '⚠️ نەتوانرا لیستی لقەکان بهێنرێت');
         return;
       }
       const list = data.branches || [];
+      state.centralBranches = list;
       cfgBranchSelect.innerHTML = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
-        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)} / ${escapeHtml(b.database_name)}]</option>`).join('');
+        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)}]</option>`).join('');
       if (!silent && list.length === 0) {
-        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە — دەتوانیت لێرەوە لقەکان پاشەکەوت بکەیت بۆ ناو تەیبڵەکە.');
+        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە.');
       }
     } catch (err) {
-      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان: ' + err.message);
+      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان لە 62.201.232.190:3002: ' + err.message);
     }
   }
 
@@ -1899,6 +1910,42 @@ document.addEventListener('DOMContentLoaded', () => {
       const branchId = cfgBranchSelect ? cfgBranchSelect.value : '';
       if (!branchId) {
         alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
+        return;
+      }
+      if (window.location.protocol === 'file:') {
+        const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
+        if (!picked || !picked.server_ip) {
+          alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
+          return;
+        }
+        const targetUrl = `http://${String(picked.server_ip).trim()}:3002`;
+        if (androidServerInput) androidServerInput.value = targetUrl;
+        if (sqlStatusBanner && sqlStatusText) {
+          sqlStatusBanner.className = 'config-status-banner';
+          sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${targetUrl})...`;
+        }
+        try {
+          const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
+          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+          safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner connected';
+            sqlStatusText.textContent = `Connected to: ${picked.branch_name}`;
+          }
+          alert(`✅ لقەکە بەسترایەوە (${picked.branch_name})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+          state.currentUser = null;
+          state.sessionToken = '';
+          safeStorageRemove('sessionStorage', 'car_app_user');
+          safeStorageRemove('sessionStorage', 'car_app_token');
+          updateSessionUI();
+          showView('login');
+        } catch (err) {
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner error';
+            sqlStatusText.textContent = `❌ پەیوەندی بە ${targetUrl} نەکرا`;
+          }
+          alert(`⚠️ پەیوەندی بە ${targetUrl} نەکرا: ${err.message}\nدڵنیابە پۆرتی 3002 لەسەر سێرڤەری ئەم لقە کراوەتەوە.`);
+        }
         return;
       }
       const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';

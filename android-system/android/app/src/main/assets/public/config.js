@@ -10,6 +10,7 @@ window.APP_CONFIG = {
   // Default Backend Server URL (Node.js API Server on port 3002)
   // ئای‌پی و پۆڕتی سێرڤەری پرۆگرامەکە (بۆ بەستنەوەی ئەندرۆید و تابلێت)
   serverUrl: "",
+  centralConfigServerUrl: "http://62.201.232.190:3002",
 
   // Lock server URL: When true, the app strictly uses the serverUrl above and prevents accidental overrides
   lockServerUrl: false,
