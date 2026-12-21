@@ -35,6 +35,7 @@ fs.copyFileSync(path.join(rootDir, 'github-sync.js'), path.join(distDir, 'github
 if (fs.existsSync(path.join(rootDir, 'README.md'))) fs.copyFileSync(path.join(rootDir, 'README.md'), path.join(distDir, 'README.md'));
 if (fs.existsSync(path.join(rootDir, 'CONVERSATION_HISTORY.md'))) fs.copyFileSync(path.join(rootDir, 'CONVERSATION_HISTORY.md'), path.join(distDir, 'CONVERSATION_HISTORY.md'));
 if (fs.existsSync(path.join(rootDir, 'config.json'))) fs.copyFileSync(path.join(rootDir, 'config.json'), path.join(distDir, 'config.json'));
+if (fs.existsSync(path.join(rootDir, 'server-cert.pfx'))) fs.copyFileSync(path.join(rootDir, 'server-cert.pfx'), path.join(distDir, 'server-cert.pfx'));
 if (fs.existsSync(path.join(rootDir, '.env'))) fs.copyFileSync(path.join(rootDir, '.env'), path.join(distDir, '.env'));
 if (fs.existsSync(path.join(rootDir, '.env.example'))) fs.copyFileSync(path.join(rootDir, '.env.example'), path.join(distDir, '.env.example'));
 fs.copyFileSync(path.join(rootDir, 'package.json'), path.join(distDir, 'package.json'));
@@ -213,7 +214,9 @@ If Not fso.FolderExists(installDir) Then
     fso.CreateFolder(installDir)
 End If
 
-wshShell.Run "robocopy """ & currentDir & """ """ & installDir & """ /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np", 0, True
+wshShell.Run "powershell -NoProfile -NonInteractive -Command ""Get-Process -Name CarManagement,Start-App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter \""Name='msedgewebview2.exe'\"" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -Filter \""Name='node.exe'\"" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }""", 0, True
+
+wshShell.Run "robocopy """ & currentDir & """ """ & installDir & """ /E /IS /IT /R:2 /W:1 /XD WebView2Data AppProfile .git /XF *.log /NFL /NDL /NJH /NJS /nc /ns /np", 0, True
 
 targetExe = installDir & "\\CarManagement.exe"
 targetVbs = installDir & "\\Start-App-Silent.vbs"

@@ -261,11 +261,18 @@ namespace CarAppLauncher
                     args.Handled = true;
                     try
                     {
-                        if (!string.IsNullOrEmpty(args.Uri) &&
-                            (args.Uri.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-                             args.Uri.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)))
+                        if (!string.IsNullOrEmpty(args.Uri))
                         {
-                            core.Navigate(args.Uri);
+                            if (args.Uri.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                                args.Uri.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+                            {
+                                core.Navigate(args.Uri);
+                            }
+                            else if (args.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                                     args.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Process.Start(new ProcessStartInfo(args.Uri) { UseShellExecute = true });
+                            }
                         }
                     }
                     catch { }
@@ -501,7 +508,7 @@ namespace CarAppLauncher
             }
         }
 
-        private static void KillStuckNodeServers()
+        private void KillStuckNodeServers()
         {
             try
             {
@@ -513,7 +520,8 @@ namespace CarAppLauncher
                         try
                         {
                             string cmd = obj["CommandLine"] as string ?? "";
-                            if (cmd.IndexOf("server.js", StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (cmd.IndexOf("server.js", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                cmd.IndexOf(_baseDir, StringComparison.OrdinalIgnoreCase) >= 0)
                             {
                                 int pid = Convert.ToInt32(obj["ProcessId"]);
                                 Process p = Process.GetProcessById(pid);

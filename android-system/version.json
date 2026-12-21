@@ -1,7 +1,7 @@
 {
-  "version": "1.8.68",
-  "build": 1403,
+  "version": "1.8.69",
+  "build": 1404,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.68: ڕاگرتنی چاپی ڕاستەوخۆ لە فۆرمی گەڕان لە تۆمارەکانی ئەرشیف و تاقیگە (تەنها بینین و چاپی دەستی)",
-  "lastSha": "v1.8.68-search-manual-print-only"
+  "description": "وەشانی نوێ v1.8.69: چاکسازیی گشتگیر لە باکئێند و داتابەیس (inheritPic, synced_at, branchId, carNo, AzPool, 3443 close)، ئەپی ویندۆز و سێتەپ، و کامێرا/GPS/تاچ لە ئایفۆن و ئەندرۆید",
+  "lastSha": "v1.8.69-full-cross-platform-hardening"
 }

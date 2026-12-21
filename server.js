@@ -1116,25 +1116,34 @@ class AzTableService {
     };
     this.pool = null;
     this.isConnected = false;
+    this._connectingPromise = null;
   }
 
   async getPool() {
     if (!sql || !this.config.server || !this.config.database || !this.config.user || !this.config.password) return null;
     if (this.pool && this.pool.connected) return this.pool;
-    try {
-      if (this.pool) {
-        try { await this.pool.close(); } catch (_) { }
+    if (this._connectingPromise) return this._connectingPromise;
+
+    this._connectingPromise = (async () => {
+      try {
+        if (this.pool) {
+          try { await this.pool.close(); } catch (_) { }
+        }
+        const nextPool = new sql.ConnectionPool(this.config);
+        await nextPool.connect();
+        this.pool = nextPool;
+        this.isConnected = true;
+        console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
+        return this.pool;
+      } catch (err) {
+        console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${this.config.server}]:`, err.message);
+        this.isConnected = false;
+        return null;
+      } finally {
+        this._connectingPromise = null;
       }
-      this.pool = new sql.ConnectionPool(this.config);
-      await this.pool.connect();
-      this.isConnected = true;
-      console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
-      return this.pool;
-    } catch (err) {
-      console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${this.config.server}]:`, err.message);
-      this.isConnected = false;
-      return null;
-    }
+    })();
+    return this._connectingPromise;
   }
 
   async checkCarInAz(carNo, bash, plet) {
@@ -1685,6 +1694,14 @@ const server = http.createServer((req, res) => {
                 if (typeof server.closeAllConnections === 'function') {
                   server.closeAllConnections();
                 }
+                if (httpsServerInstance) {
+                  try {
+                    if (typeof httpsServerInstance.closeAllConnections === 'function') {
+                      httpsServerInstance.closeAllConnections();
+                    }
+                    httpsServerInstance.close();
+                  } catch (_) {}
+                }
                 server.close(() => {
                   if (!closed) {
                     closed = true;
@@ -2168,18 +2185,25 @@ const server = http.createServer((req, res) => {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ error: 'Branch configuration not found' }));
         }
+        const prevCfg = { ...dbConfig };
         dbConfig.server = String(branch.server_ip || '').trim();
         dbConfig.database = String(branch.database_name || '').trim();
         dbConfig.user = String(branch.sql_user || '').trim();
         dbConfig.password = String(branch.sql_password || '');
         dbConfig.port = parseInt(branch.port, 10) || 1433;
         dbConfig.windowsAuth = !!branch.windows_auth;
+        dbConfig.branchId = branch.branch_code;
         dbConfig.branchCode = branch.branch_code;
         dbConfig.branchName = branch.branch_name;
         dbConfig.setupCompleted = true;
 
-        saveLocalConfig();
         const connected = await initSqlServer(dbConfig);
+        if (connected) {
+          saveLocalConfig();
+        } else if (prevCfg.server && isSqlServerConnected === false) {
+          // Restore previous config if new branch failed to connect so local cache isn't corrupted
+          Object.assign(dbConfig, prevCfg);
+        }
 
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
@@ -3276,7 +3300,8 @@ const server = http.createServer((req, res) => {
                 time_into = CASE WHEN @time_into IS NOT NULL THEN @time_into ELSE time_into END,
                 km = CASE WHEN @km IS NOT NULL THEN @km ELSE km END,
                 qurs = CASE WHEN @qurs IS NOT NULL THEN @qurs ELSE qurs END,
-                DD = ISNULL(DD, GETDATE())
+                DD = ISNULL(DD, GETDATE()),
+                synced_at = NULL
               WHERE id = @targetId;
             `);
 
@@ -3291,10 +3316,10 @@ const server = http.createServer((req, res) => {
 
           // ئەگەر تۆماری پێشوو نەبوو -> INSERT
           const request = new sql.Request();
-          request.input('carNo', sql.NVarChar(50), cleanCarNo);
+          request.input('carNo', sql.NVarChar(8), String(cleanCarNo || '').slice(0, 8));
           request.input('bash', sql.NVarChar(30), cleanBash);
           request.input('plet', sql.NVarChar(30), cleanPlet);
-          request.input('pic', sql.Image, picBuffer);
+          request.input('pic', sql.Image, picBuffer || inheritPicBuffer || null);
           request.input('date_into', sql.Date, dateToCheck);
           request.input('Nnote', sql.NChar(100), Nnote ? String(Nnote).trim().slice(0, 100) : null);
           request.input('uuser', sql.NVarChar(50), uuser ? String(uuser).trim().slice(0, 50) : 'Operator');
@@ -3312,7 +3337,7 @@ const server = http.createServer((req, res) => {
           request.input('inspector_name', sql.NVarChar(100), inspector_name ? String(inspector_name).trim().slice(0, 100) : null);
           request.input('price', sql.NVarChar(50), price ? String(price).trim().slice(0, 50) : null);
           request.input('result', sql.NVarChar(50), result ? String(result).trim().slice(0, 50) : null);
-          request.input('expire_date', sql.Date, expire_date ? expire_date : null);
+          request.input('expire_date', sql.Date, toValidDateOrNull(expire_date));
           request.input('lab_name', sql.NVarChar(100), lab_name ? String(lab_name).trim().slice(0, 100) : null);
           request.input('car_type', sql.NVarChar(100), car_type ? String(car_type).trim().slice(0, 100) : null);
           request.input('Car_group', sql.NVarChar(40), (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null);
@@ -3342,16 +3367,17 @@ const server = http.createServer((req, res) => {
           `);
         } else {
           // In-memory fallback
+          const normKu = (s) => String(s || '').replace(/ـ/g, '').replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/ة/g, 'ە').trim();
           const isDuplicate = carRecords.some(r =>
             String(r.carNo || '').trim().replace(/[-\s]/g, '').toUpperCase() === cleanCarNo.replace(/[-\s]/g, '').toUpperCase() &&
             String(r.bash || '').trim().replace(/[-\s]/g, '') === cleanBash.replace(/[-\s]/g, '') &&
             (
-              normalizeKurdishText(r.plet) === normalizeKurdishText(cleanPlet) ||
-              normalizeKurdishText(r.plet).replace(/ى/g, 'ی') === normalizeKurdishText(cleanPlet).replace(/ى/g, 'ی')
+              normKu(r.plet) === normKu(cleanPlet) ||
+              normKu(r.plet).replace(/ى/g, 'ی') === normKu(cleanPlet).replace(/ى/g, 'ی')
             ) &&
             (
-              normalizeKurdishText(r.N_pshknin) === normalizeKurdishText(cleanNPshknin) ||
-              normalizeKurdishText(r.N_pshknin).replace('سێهەم', 'سێیەم') === normalizeKurdishText(cleanNPshknin).replace('سێهەم', 'سێیەم')
+              normKu(r.N_pshknin) === normKu(cleanNPshknin) ||
+              normKu(r.N_pshknin).replace('سێهەم', 'سێیەم') === normKu(cleanNPshknin).replace('سێهەم', 'سێیەم')
             ) &&
             String(r.date_into || '').slice(0, 10) === dateToCheck
           );
@@ -3483,7 +3509,7 @@ const server = http.createServer((req, res) => {
           request.input('result', sql.NVarChar(50), cleanResult);
           request.input('bar_', sql.NVarChar(255), cleanBarcode);
           request.input('Nnote', sql.NChar(100), cleanNnote);
-          request.input('expire_date', sql.Date, expire_date ? expire_date : null);
+          request.input('expire_date', sql.Date, toValidDateOrNull(expire_date));
           request.input('lab_name', sql.NVarChar(100), cleanLabName);
           request.input('car_type', sql.NVarChar(100), cleanCarType);
           request.input('Car_group', sql.NVarChar(40), cleanCarGroup);
@@ -3547,7 +3573,8 @@ const server = http.createServer((req, res) => {
                 qurs = ISNULL(@qurs, qurs),
                 bash = CASE WHEN (@bash IS NOT NULL AND @bash <> '') THEN @bash ELSE bash END,
                 plet = CASE WHEN (@plet IS NOT NULL AND @plet <> '') THEN @plet ELSE plet END,
-                N_pshknin = CASE WHEN (@N_pshknin IS NOT NULL AND @N_pshknin <> '') THEN @N_pshknin ELSE N_pshknin END
+                N_pshknin = CASE WHEN (@N_pshknin IS NOT NULL AND @N_pshknin <> '') THEN @N_pshknin ELSE N_pshknin END,
+                synced_at = NULL
               WHERE id = @targetId;
 
               SELECT @targetId AS updatedId, 1 AS found;
@@ -4619,9 +4646,13 @@ try {
   if (pathname === '/api/central-sync/upload' && req.method === 'POST') {
     const settings = centralSync.getSyncSettings(dbConfig);
     const providedToken = String(req.headers['x-sync-token'] || '').trim();
-    if (settings.syncToken && providedToken !== settings.syncToken) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+    if (settings.syncToken) {
+      if (providedToken !== settings.syncToken) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+      }
+    } else if (!requireMasterAdmin(req, res)) {
+      return;
     }
     if (!isSqlServerConnected || !sql) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -4844,9 +4875,13 @@ try {
   if (pathname === '/api/central-image-b64' && req.method === 'GET') {
     const settings = centralSync.getSyncSettings(dbConfig);
     const providedToken = String(req.headers['x-sync-token'] || '').trim();
-    if (settings.syncToken && providedToken !== settings.syncToken) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+    if (settings.syncToken) {
+      if (providedToken !== settings.syncToken) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid sync token' }));
+      }
+    } else if (!requireMasterAdmin(req, res)) {
+      return;
     }
     const branchId = String(parsedUrl.query.branchId || '').trim();
     const localId = parseInt(parsedUrl.query.localId, 10);
@@ -4995,6 +5030,7 @@ server.listen(PORT, '0.0.0.0', () => {
 });
 
 let isHttpsServerActive = false;
+let httpsServerInstance = null;
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
 const pfxPath = path.join(__dirname, 'server-cert.pfx');
 if (fs.existsSync(pfxPath)) {
@@ -5004,8 +5040,8 @@ if (fs.existsSync(pfxPath)) {
       passphrase: process.env.HTTPS_PFX_PASSWORD || 'CarApp2026!'
     };
     const requestHandler = server.listeners('request')[0];
-    const httpsServer = https.createServer(httpsOptions, requestHandler);
-    httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+    httpsServerInstance = https.createServer(httpsOptions, requestHandler);
+    httpsServerInstance.listen(HTTPS_PORT, '0.0.0.0', () => {
       isHttpsServerActive = true;
       console.log(`🔒 [HTTPS ACTIVE] Secure iPhone/Safari App running at https://localhost:${HTTPS_PORT}`);
     });

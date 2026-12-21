@@ -14,6 +14,7 @@ const BASE_RAW_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAM
 
 const FILES_TO_UPDATE = [
   'version.json',
+  'package.json',
   'auto-updater.js',
   'github-sync.js',
   'CarManagement.exe',
@@ -39,6 +40,10 @@ const FILES_TO_UPDATE = [
   'public/certificate-assets.js',
   'public/fonts/LibreBarcode39Text-Regular.ttf',
   'public/logocharmoo1.jpg',
+  'public/logo.jpg',
+  'public/logocharmoo.jpg',
+  'public/MOTLOGONOBORDER.png',
+  'public/PeshangCarService.png',
   'public/Screenshot20240821070132.png',
   'public/lucide.min.js',
   'public/profile-avatar.jpg',

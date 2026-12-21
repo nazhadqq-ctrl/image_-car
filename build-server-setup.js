@@ -37,6 +37,7 @@ const filesToCopy = [
   'package.json',
   'start-server-watchdog.vbs',
   'app.ico',
+  'server-cert.pfx',
   'config.json',
   '.env',
   '.env.example',
@@ -90,9 +91,10 @@ echo Stopping server watchdog and node.exe...
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server-watchdog.vbs*') -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '*CarManagementServer*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
 echo Removing Scheduled Task...
 schtasks /Delete /TN "CarManagementServerWatchdog" /F >nul 2>&1
-echo Removing Firewall Rules (1433, 3002)...
+echo Removing Firewall Rules (1433, 3002, 3443)...
 netsh advfirewall firewall delete rule name="CarManagement-SQL-1433" >nul 2>&1
 netsh advfirewall firewall delete rule name="CarManagement-App-3002" >nul 2>&1
+netsh advfirewall firewall delete rule name="CarManagement-HTTPS-3443" >nul 2>&1
 echo Done! Server service and firewall rules removed.
 pause
 `;
