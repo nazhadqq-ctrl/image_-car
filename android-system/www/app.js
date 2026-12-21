@@ -2978,6 +2978,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
     } catch (err) {
+      if (isMobileTouchOS || window.location.protocol === 'file:') {
+        openNativeCameraFallback();
+        return;
+      }
       alert('تعذّر فتح الکامیرا: ' + err.message + '\n\nتأکد من إعطاء إذن الکامیرا للمتصفح.');
     }
   }

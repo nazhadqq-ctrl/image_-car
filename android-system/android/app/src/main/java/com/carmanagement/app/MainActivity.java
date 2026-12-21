@@ -3,6 +3,7 @@ package com.carmanagement.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private Uri pendingCameraUri;
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int PERMISSION_REQUEST_CODE = 2001;
 
@@ -133,7 +135,11 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    request.grant(request.getResources());
+                    runOnUiThread(() -> {
+                        try {
+                            request.grant(request.getResources());
+                        } catch (Exception ignored) {}
+                    });
                 }
             }
 
@@ -151,17 +157,31 @@ public class MainActivity extends Activity {
                 }
                 MainActivity.this.filePathCallback = filePathCallback;
 
-                Intent contentIntent = fileChooserParams.createIntent();
-                Intent chooserIntent;
-                if (fileChooserParams.isCaptureEnabled()) {
-                    Intent captureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                    chooserIntent = Intent.createChooser(contentIntent, "هەڵبژاردنی کامێرا یان وێنە");
-                    chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] { captureIntent });
-                } else {
-                    chooserIntent = contentIntent;
+                pendingCameraUri = null;
+                if (fileChooserParams != null && fileChooserParams.isCaptureEnabled()) {
+                    try {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, "car_" + System.currentTimeMillis() + ".jpg");
+                        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        pendingCameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+
+                        Intent captureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        if (pendingCameraUri != null) {
+                            captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri);
+                        }
+                        captureIntent.putExtra("android.intent.extras.CAMERA_FACING", 0);
+                        captureIntent.putExtra("android.intent.extras.LENS_FACING_BACK", 1);
+                        captureIntent.putExtra("android.intent.extra.USE_FRONT_CAMERA", false);
+                        startActivityForResult(captureIntent, FILE_CHOOSER_REQUEST_CODE);
+                        return true;
+                    } catch (Exception camEx) {
+                        pendingCameraUri = null;
+                    }
                 }
+
+                Intent contentIntent = fileChooserParams.createIntent();
                 try {
-                    startActivityForResult(chooserIntent, FILE_CHOOSER_REQUEST_CODE);
+                    startActivityForResult(contentIntent, FILE_CHOOSER_REQUEST_CODE);
                 } catch (Exception e) {
                     MainActivity.this.filePathCallback = null;
                     return false;
@@ -179,12 +199,14 @@ public class MainActivity extends Activity {
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
             if (filePathCallback != null) {
                 Uri[] results = null;
-                if (resultCode == Activity.RESULT_OK && data != null) {
-                    String dataString = data.getDataString();
-                    if (dataString != null) {
-                        results = new Uri[]{ Uri.parse(dataString) };
+                if (resultCode == Activity.RESULT_OK) {
+                    if (data != null && data.getDataString() != null) {
+                        results = new Uri[]{ Uri.parse(data.getDataString()) };
+                    } else if (pendingCameraUri != null) {
+                        results = new Uri[]{ pendingCameraUri };
                     }
                 }
+                pendingCameraUri = null;
                 filePathCallback.onReceiveValue(results);
                 filePathCallback = null;
             }
