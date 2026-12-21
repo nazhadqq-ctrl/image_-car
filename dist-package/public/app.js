@@ -2734,6 +2734,8 @@ document.addEventListener('DOMContentLoaded', () => {
       reader.onload = (ev) => {
         const tempImg = new Image();
         tempImg.onload = () => {
+          const rawW = tempImg.naturalWidth || tempImg.width;
+          const rawH = tempImg.naturalHeight || tempImg.height;
           const TARGET_WIDTH = 896;
           const TARGET_HEIGHT = 504;
           gpsCanvas.width = TARGET_WIDTH;
@@ -2741,7 +2743,59 @@ document.addEventListener('DOMContentLoaded', () => {
           const ctx = gpsCanvas.getContext('2d');
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(tempImg, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+
+          if (rawH > rawW) {
+            ctx.save();
+            ctx.translate(TARGET_WIDTH / 2, TARGET_HEIGHT / 2);
+            ctx.rotate(90 * Math.PI / 180);
+            ctx.drawImage(tempImg, -TARGET_HEIGHT / 2, -TARGET_WIDTH / 2, TARGET_HEIGHT, TARGET_WIDTH);
+            ctx.restore();
+          } else {
+            ctx.drawImage(tempImg, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+          }
+
+          if (capturedGPS) {
+            const vw = TARGET_WIDTH;
+            const vh = TARGET_HEIGHT;
+            const hasPlace = !!capturedGPS.placeName;
+            const barH = hasPlace ? Math.round(vh * 0.21) : Math.round(vh * 0.13);
+            const fontPrimary = Math.max(24, Math.round(vh * 0.048));
+            const fontSecondary = Math.max(18, Math.round(vh * 0.034));
+            const grad = ctx.createLinearGradient(0, vh - barH, 0, vh);
+            grad.addColorStop(0, 'rgba(0, 0, 0, 0.84)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0.96)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, vh - barH, vw, barH);
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+            ctx.fillRect(0, vh - barH, vw, 3);
+            ctx.save();
+            ctx.shadowColor = '#000000';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.direction = 'rtl';
+            const maxTextWidth = vw - 28;
+            if (hasPlace) {
+              ctx.fillStyle = '#38bdf8';
+              let cf = fontPrimary;
+              const placeStr = `${capturedGPS.placeName} 📍`;
+              ctx.font = `bold ${cf}px 'Segoe UI', Tahoma, sans-serif`;
+              while (ctx.measureText(placeStr).width > maxTextWidth && cf > 14) { cf -= 1; ctx.font = `bold ${cf}px 'Segoe UI', Tahoma, sans-serif`; }
+              ctx.fillText(placeStr, vw / 2, vh - barH + (barH * 0.34));
+            }
+            const dateStr = new Date().toLocaleDateString('en-GB') + ' ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
+            const infoText = `${capturedGPS.lat.toFixed(4)}, ${capturedGPS.lng.toFixed(4)}  |  ${dateStr}`;
+            ctx.fillStyle = '#fde047';
+            ctx.font = `bold ${fontSecondary}px 'Segoe UI', Tahoma, sans-serif`;
+            ctx.fillText(infoText, vw / 2, hasPlace ? (vh - barH + (barH * 0.72)) : (vh - barH + (barH * 0.52)));
+            ctx.restore();
+            if (gpsOverlayLabel) {
+              gpsOverlayLabel.textContent = `📍 ${capturedGPS.placeName || ''} (${capturedGPS.lat.toFixed(4)}, ${capturedGPS.lng.toFixed(4)})`;
+            }
+          }
+
           let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.66);
           let approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
           for (const q of [0.58, 0.50, 0.44, 0.38]) {
@@ -2822,6 +2876,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       cameraVideo.srcObject = cameraStream;
+      try { await cameraVideo.play(); } catch (_) { }
       cameraLiveWrap.style.display = 'block';
       openCameraBtn.style.display = 'none';
       previewWrap.style.display = 'none';
@@ -3674,6 +3729,29 @@ document.addEventListener('DOMContentLoaded', () => {
     menu.addEventListener('mousedown', (e) => {
       if (e.target.closest('.custom-dropdown-item')) {
         e.preventDefault();
+      }
+    });
+
+    let touchStartY = 0;
+    let touchMoved = false;
+    menu.addEventListener('touchstart', (e) => {
+      touchMoved = false;
+      if (e.touches && e.touches[0]) touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    menu.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches[0] && Math.abs(e.touches[0].clientY - touchStartY) > 8) {
+        touchMoved = true;
+      }
+    }, { passive: true });
+    menu.addEventListener('touchend', (e) => {
+      if (touchMoved) return;
+      const item = e.target.closest('.custom-dropdown-item');
+      if (item && item.dataset.value) {
+        e.preventDefault();
+        applySelection(item.dataset.value);
+        if (inputId !== 'search-car-plet') {
+          window.focusNextElement(input);
+        }
       }
     });
 
@@ -5093,22 +5171,22 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>${escapeHtml(r.uuser || '-')}</td>
           <td>${escapeHtml(r.N_pshknin || '-')}</td>
           <td>
-            <button type="button" class="btn-print-today-row" data-print-id="${Number(r.id) || 0}" style="
-              background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            <button type="button" class="btn-view-today-row" data-view-id="${Number(r.id) || 0}" style="
+              background: linear-gradient(135deg, #0ea5e9, #0284c7);
               color: #fff; border: none; border-radius: 6px;
               padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700;
               cursor: pointer; display: flex; align-items: center; gap: 0.3rem;
               transition: all 0.2s; white-space: nowrap;
             ">
-              🖨️ <span>چاپ</span>
+              👁️ <span>نیشاندان</span>
             </button>
           </td>
         </tr>
       `).join('');
-      tbody.querySelectorAll('.btn-print-today-row').forEach(btn => {
+      tbody.querySelectorAll('.btn-view-today-row').forEach(btn => {
         btn.addEventListener('click', () => {
-          const rid = parseInt(btn.getAttribute('data-print-id'), 10);
-          if (rid) window.__printCarReport(rid, btn);
+          const rid = parseInt(btn.getAttribute('data-view-id'), 10);
+          if (rid) window.__viewTodayCarImage(rid, btn);
         });
       });
     } catch (e) {
@@ -5152,11 +5230,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.getPrintCertificateFunction === 'function') {
       return window.getPrintCertificateFunction(result);
     }
-    return async function (record) {
+    return async function (record, options) {
       try {
         const loaded = await ensureRdlcReportModuleLoaded();
         if (loaded && typeof window.getPrintCertificateFunction === 'function') {
-          return await window.getPrintCertificateFunction(result)(record);
+          return await window.getPrintCertificateFunction(result)(record, options);
         }
         // Offline / fallback: open independent modal & send direct 2-page / 1-page print request
         const resText = String((record && record.result) || result || '').trim();
@@ -5174,6 +5252,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (closeBtn && !closeBtn.__fbBound) {
             closeBtn.__fbBound = true;
             closeBtn.addEventListener('click', () => { modal.style.display = 'none'; iframe.srcdoc = ''; });
+          }
+          if (options && options.autoPrint === false) {
+            if (pill) pill.textContent = '👁️ بینین و وردبینی — بۆ چاپ دوگمەی چاپی دەستی دابگرە';
+            return;
           }
           if (pill) pill.textContent = `⏳ خەریکی چاپی ڕاستەوخۆ (${copies === 2 ? '٢ پەڕە' : '١ پەڕە'})...`;
         }
@@ -5380,6 +5462,38 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  window.__viewTodayCarImage = async function (recordId, btnEl) {
+    const btn = btnEl || null;
+    if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
+
+    try {
+      const res = await authFetch('/api/car-record?id=' + encodeURIComponent(recordId));
+      if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
+      const r = await res.json();
+
+      if (!r || !r.pic) {
+        alert('⚠️ هیچ وێنەیەک بۆ ئەم تۆمارە تۆمار نەکراوە!');
+        return;
+      }
+
+      if (centralImageModal && centralImageModalImg) {
+        if (activeCentralImgBlobUrl) {
+          URL.revokeObjectURL(activeCentralImgBlobUrl);
+          activeCentralImgBlobUrl = null;
+        }
+        centralImageModalImg.src = r.pic;
+        if (centralImageModalTitle) {
+          centralImageModalTitle.textContent = `🖼️ ${r.carNo || ''} — ${r.bash || ''} / ${r.plet || ''} (#${r.id || recordId})`;
+        }
+        centralImageModal.style.display = 'flex';
+      }
+    } catch (err) {
+      alert('❌ هەڵە لە هێنانی وێنە: ' + err.message);
+    } finally {
+      if (btn) { btn.innerHTML = '👁️ <span>نیشاندان</span>'; btn.disabled = false; }
+    }
+  };
+
   window.__printCarReport = async function (recordId, btnEl) {
     const btn = btnEl || null;
     if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
@@ -5391,7 +5505,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const finalResult = String(r.result || '').trim();
       const printCertificateFn = getPrintCertificateFunction(finalResult);
-      await printCertificateFn(r);
+      await printCertificateFn(r, { autoPrint: false });
     } catch (err) {
       alert('❌ هەڵە لە بارکردنی تۆمار بۆ چاپ: ' + err.message);
     } finally {
@@ -5868,8 +5982,21 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
+    let defectTouchStartY = 0;
+    let defectTouchMoved = false;
+    dfXxMenu.addEventListener('touchstart', (e) => {
+      defectTouchMoved = false;
+      if (e.touches && e.touches[0]) defectTouchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    dfXxMenu.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches[0] && Math.abs(e.touches[0].clientY - defectTouchStartY) > 8) {
+        defectTouchMoved = true;
+      }
+    }, { passive: true });
+    dfXxMenu.addEventListener('touchend', (e) => {
+      if (!defectTouchMoved) handleDefectItemSelect(e);
+    });
     dfXxMenu.addEventListener('mousedown', handleDefectItemSelect);
-    dfXxMenu.addEventListener('touchstart', handleDefectItemSelect, { passive: false });
     dfXxMenu.addEventListener('click', handleDefectItemSelect);
 
     document.addEventListener('pointerdown', (e) => {

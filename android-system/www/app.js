@@ -1632,6 +1632,12 @@ document.addEventListener('DOMContentLoaded', () => {
         showView('sql-config');
       };
 
+      // ─── ANDROID APK: IF NO SERVER URL SET YET, ALLOW ADMIN TO OPEN SERVER CONFIG ───
+      if (window.location.protocol === 'file:' && !getApiBase() && username.toLowerCase() === 'admin') {
+        enterOfflineAdminConfig();
+        return;
+      }
+
       try {
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
@@ -1791,6 +1797,63 @@ document.addEventListener('DOMContentLoaded', () => {
         sqlStatusBanner.className = 'config-status-banner error';
         sqlStatusText.textContent = '⚠️ پەیوەندی بە سێرڤەرەوە نەکرا';
       }
+    }
+  }
+
+  // ─── ANDROID APK SERVER URL BOX (file://) ───
+  const androidServerBox = document.getElementById('android-server-url-box');
+  const androidServerInput = document.getElementById('android-api-server-ip');
+  const btnSaveAndroidServer = document.getElementById('btn-save-android-server-url');
+  if (androidServerBox && window.location.protocol === 'file:') {
+    androidServerBox.style.display = 'block';
+    if (androidServerInput) {
+      androidServerInput.value = safeStorageGet('localStorage', 'car_app_server_url') || '';
+    }
+    if (btnSaveAndroidServer) {
+      btnSaveAndroidServer.addEventListener('click', async () => {
+        let raw = (androidServerInput ? androidServerInput.value : '').trim().replace(/\/+$/, '');
+        if (!raw) {
+          alert('⚠️ تکایە IPـی سێرڤەر بنووسە!');
+          return;
+        }
+        if (!/^https?:\/\//i.test(raw)) {
+          raw = 'http://' + raw;
+        }
+        try {
+          const u = new URL(raw);
+          if (!u.port) {
+            raw = `${u.protocol}//${u.hostname}:3002`;
+          }
+        } catch (_) {}
+
+        if (sqlStatusBanner && sqlStatusText) {
+          sqlStatusBanner.className = 'config-status-banner';
+          sqlStatusText.textContent = `⏳ تاقیکردنەوەی پەیوەندی بە ${raw}...`;
+        }
+        try {
+          const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
+          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+          safeStorageSet('localStorage', 'car_app_server_url', raw);
+          if (androidServerInput) androidServerInput.value = raw;
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner connected';
+            sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا: ${raw}`;
+          }
+          alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+          state.currentUser = null;
+          state.sessionToken = '';
+          safeStorageRemove('sessionStorage', 'car_app_user');
+          safeStorageRemove('sessionStorage', 'car_app_token');
+          updateSessionUI();
+          showView('login');
+        } catch (err) {
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner error';
+            sqlStatusText.textContent = `❌ نەتوانرا پەیوەندی بە ${raw} بکرێت`;
+          }
+          alert(`⚠️ پەیوەندی بە ${raw} نەکرا: ${err.message}\nدڵنیابە سێرڤەرەکە کاردەکات و هەردووکیان لەسەر یەک تۆڕن.`);
+        }
+      });
     }
   }
 

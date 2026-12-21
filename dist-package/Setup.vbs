@@ -15,7 +15,9 @@ If Not fso.FolderExists(installDir) Then
     fso.CreateFolder(installDir)
 End If
 
-wshShell.Run "robocopy """ & currentDir & """ """ & installDir & """ /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np", 0, True
+wshShell.Run "powershell -NoProfile -NonInteractive -Command ""Get-Process -Name CarManagement,Start-App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Get-CimInstance Win32_Process -Filter ""Name='msedgewebview2.exe'"" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -Filter ""Name='node.exe'"" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }""", 0, True
+
+wshShell.Run "robocopy """ & currentDir & """ """ & installDir & """ /E /IS /IT /R:2 /W:1 /XD WebView2Data AppProfile .git /XF *.log /NFL /NDL /NJH /NJS /nc /ns /np", 0, True
 
 targetExe = installDir & "\CarManagement.exe"
 targetVbs = installDir & "\Start-App-Silent.vbs"

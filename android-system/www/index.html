@@ -92,6 +92,18 @@
           <span id="sql-config-status-text">Not configured — enter details below</span>
         </div>
 
+        <!-- Android APK Server URL Setup (Shown only in Android APK / file://) -->
+        <div id="android-server-url-box" class="form-group full-width" style="display: none; margin-bottom: 1.25rem; background: rgba(56, 189, 248, 0.1); padding: 1rem; border-radius: var(--radius-sm); border: 1.5px solid rgba(56, 189, 248, 0.4);" dir="rtl">
+          <label style="margin-bottom:0.5rem; font-weight:700; color:#38bdf8; display:block;">📱 ناونیشانی سێرڤەری لق بۆ ئەندرۆید (Server IP:3002)</label>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <input type="text" id="android-api-server-ip" dir="ltr" placeholder="e.g. 192.168.1.100 or 185.181.111.17" style="flex:2; min-width:190px; direction:ltr; text-align:left;">
+            <button type="button" id="btn-save-android-server-url" class="btn btn-primary" style="padding:0.45rem 0.9rem; font-size:0.84rem; white-space:nowrap;">💾 پاشەکەوت و بەستنەوە</button>
+          </div>
+          <div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.4rem;">
+            تەنها IP بنووسە (خۆی پۆرتی 3002 دادەنێت)، یان ناونیشانی تەواو وەک http://192.168.1.100:3002.
+          </div>
+        </div>
+
         <!-- Central Branch Configs from Taqega (dbo.BranchConfigs — 23 Locations) -->
         <div id="central-branch-config-box" class="form-group full-width" style="margin-bottom: 1.25rem; background: rgba(16, 185, 129, 0.08); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid rgba(16, 185, 129, 0.3);" dir="rtl">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem; gap:0.5rem; flex-wrap:wrap;">
