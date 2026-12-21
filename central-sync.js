@@ -78,17 +78,29 @@ function httpJsonRequest(targetUrl, method, headers, bodyObj, timeoutMs = 25000)
 
 async function ensureCentralSyncSchema(sql) {
   if (!sql) return;
+
+  // 1. Add sync tracking columns to local dbo.CAR_ in their own batch
+  //    so subsequent UPDATE / INDEX batches can bind to sync_uuid & synced_at.
   await sql.query`
-    -- 1. Add sync tracking columns to local dbo.CAR_
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'sync_uuid')
         ALTER TABLE dbo.CAR_ ADD [sync_uuid] [uniqueidentifier] NULL CONSTRAINT DF_CAR_sync_uuid DEFAULT NEWID();
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'synced_at')
         ALTER TABLE dbo.CAR_ ADD [synced_at] [datetime] NULL;
+  `;
 
-    -- Backfill any existing rows missing sync_uuid
-    UPDATE dbo.CAR_ SET sync_uuid = NEWID() WHERE sync_uuid IS NULL;
+  // 2. Backfill any existing rows missing sync_uuid in bounded chunks
+  await sql.query`
+    IF EXISTS (SELECT TOP 1 1 FROM dbo.CAR_ WHERE sync_uuid IS NULL)
+    BEGIN
+        WHILE EXISTS (SELECT TOP 1 1 FROM dbo.CAR_ WHERE sync_uuid IS NULL)
+        BEGIN
+            UPDATE TOP (10000) dbo.CAR_ SET sync_uuid = NEWID() WHERE sync_uuid IS NULL;
+        END
+    END
+  `;
 
-    -- Fast barcode & unsynced indexes on local dbo.CAR_
+  // 3. Fast barcode & unsynced indexes on local dbo.CAR_ + Central Barcode Index Table
+  await sql.query`
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_bar_')
         CREATE NONCLUSTERED INDEX IX_CAR_bar_ ON dbo.CAR_ (bar_)
         INCLUDE (carNo, bash, plet, date_into, N_pshknin, result, driver_name, chassis, lab_name, expire_date);
@@ -97,7 +109,7 @@ async function ensureCentralSyncSchema(sql) {
         CREATE NONCLUSTERED INDEX IX_CAR_synced_at ON dbo.CAR_ (synced_at)
         INCLUDE (id, date_into);
 
-    -- 2. Central Barcode Index Table (used when this server acts as Central Server)
+    -- Central Barcode Index Table (used when this server acts as Central Server)
     IF OBJECT_ID(N'dbo.CAR_CENTRAL', N'U') IS NULL
     BEGIN
         CREATE TABLE dbo.CAR_CENTRAL (

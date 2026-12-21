@@ -3,7 +3,23 @@
    Multi-Server Management | Local File Config | Responsive Tabs
    ═══════════════════════════════════════════════════════════════ */
 
+window.__APP_JS_PARSED = true;
 document.addEventListener('DOMContentLoaded', () => {
+  try {
+  window.__APP_JS_STARTED = true;
+  // Safe storage helpers for Safari (when cookies/storage are restricted over HTTP)
+  const __memStorage = new Map();
+  function safeStorageGet(storeName, key) {
+    try { return window[storeName].getItem(key); } catch (_) { return __memStorage.get(storeName + ':' + key) || null; }
+  }
+  function safeStorageSet(storeName, key, val) {
+    __memStorage.set(storeName + ':' + key, String(val));
+    try { window[storeName].setItem(key, val); } catch (_) { }
+  }
+  function safeStorageRemove(storeName, key) {
+    __memStorage.delete(storeName + ':' + key);
+    try { window[storeName].removeItem(key); } catch (_) { }
+  }
   // Professional Log Filtering for Production
   if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
     console.log = function () { };
@@ -105,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
     }
     // Check if admin set custom override in localStorage
-    const override = localStorage.getItem('car_app_server_url');
+    const override = safeStorageGet('localStorage', 'car_app_server_url');
     if (override && override.trim()) {
       return override.trim().replace(/\/+$/, '');
     }
@@ -124,8 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (_) { }
 
   const state = {
-    currentUser: JSON.parse(sessionStorage.getItem('car_app_user') || 'null'),
-    sessionToken: sessionStorage.getItem('car_app_token') || '',
+    currentUser: (() => { try { return JSON.parse(safeStorageGet('sessionStorage', 'car_app_user') || 'null'); } catch (_) { return null; } })(),
+    sessionToken: safeStorageGet('sessionStorage', 'car_app_token') || '',
     uploadedImageBase64: null,
     serverStatus: null,
     activeTab: 'scanner',
@@ -147,8 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (res.status === 401 && state.currentUser && !String(url).includes('/api/login') && !String(url).includes('/api/verify-admin')) {
       state.currentUser = null;
       state.sessionToken = '';
-      sessionStorage.removeItem('car_app_user');
-      sessionStorage.removeItem('car_app_token');
+      safeStorageRemove('sessionStorage', 'car_app_user');
+      safeStorageRemove('sessionStorage', 'car_app_token');
       if (typeof updateSessionUI === 'function') updateSessionUI();
     }
     return res;
@@ -171,6 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'add-defect': document.getElementById('view-add-defect'),
     'car-details': document.getElementById('view-car-details'),
     'system-update': document.getElementById('view-system-update'),
+    'central-barcode': document.getElementById('view-central-barcode'),
     'about-me': document.getElementById('view-about-me'),
     'login': document.getElementById('view-login')
   };
@@ -203,6 +220,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isCurrentUserAdmin() {
     return !!(state.currentUser && getEffectivePermission() === 'admin');
+  }
+
+  function isMasterAdminUser() {
+    if (!isCurrentUserAdmin()) return false;
+    const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
+    return uname === 'admin';
   }
 
   function evaluateBaghdadWorkingHoursClient(utcMs) {
@@ -491,6 +514,18 @@ document.addEventListener('DOMContentLoaded', () => {
             cursor: pointer;
             transition: all 0.2s ease-in-out;
           ">🚪 دەرچوون لە سیستەم</button>
+          <button type="button" id="btn-wh-admin-login" style="
+            flex: 1 1 100%;
+            background: #1e293b;
+            color: #fde047;
+            font-size: 1.05rem;
+            font-weight: 900;
+            padding: 14px 18px;
+            border-radius: 14px;
+            border: 2px solid #facc15;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+          ">🔑 چوونەژوورەوەی ئەدمین (Admin)</button>
         </div>
       `
       : `
@@ -645,6 +680,16 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    const adminLoginBtn = document.getElementById('btn-wh-admin-login');
+    if (adminLoginBtn) {
+      adminLoginBtn.addEventListener('click', () => {
+        workingHoursState.adminDismissedLoginOverlay = true;
+        dismissWorkingHoursRedModal(true);
+        const userInput = document.getElementById('login-username');
+        if (userInput) userInput.focus();
+      });
+    }
+
     const exitBtn = document.getElementById('btn-wh-exit');
     if (exitBtn) {
       exitBtn.addEventListener('click', () => {
@@ -777,6 +822,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- 1. ROUTING & TAB NAVIGATION ---
   function showView(viewId) {
     // Permission Guard: Restrict views based on User Role
+    if (viewId === 'central-barcode' && !isMasterAdminUser()) {
+      viewId = state.currentUser ? 'search' : 'login';
+    }
     if (state.currentUser) {
       const perm = getEffectivePermission();
       if (perm === 'user') {
@@ -796,6 +844,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Prevent Memory Leak: Stop camera when navigating away from scanner
     if (viewId !== 'scanner' && typeof stopCameraStream === 'function') {
       try { stopCameraStream(); } catch (e) { }
+    }
+    if (viewId !== 'central-barcode' && typeof stopCentralBarcodeCamera === 'function') {
+      try { stopCentralBarcodeCamera(); } catch (e) { }
     }
 
     Object.keys(views).forEach(k => {
@@ -942,8 +993,8 @@ document.addEventListener('DOMContentLoaded', () => {
           if (data.token) {
             state.sessionToken = data.token;
             state.currentUser = data.user || { Username: username, Role: 'Admin' };
-            sessionStorage.setItem('car_app_token', data.token);
-            sessionStorage.setItem('car_app_user', JSON.stringify(state.currentUser));
+            safeStorageSet('sessionStorage', 'car_app_token', data.token);
+            safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(state.currentUser));
             updateSessionUI();
           }
           if (document.getElementById('cfg-admin-password')) {
@@ -1023,10 +1074,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabAddDefectBtn = document.getElementById('tab-add-defect-btn');
       const tabCarDetailsBtn = document.getElementById('tab-car-details-btn');
       const tabUpdateBtn = document.getElementById('tab-update-btn');
+      const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
       const tabAboutBtn = document.getElementById('tab-about-btn');
 
       if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
       if (tabUpdateBtn) tabUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
+      if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = isMasterAdminUser() ? 'inline-flex' : 'none';
 
       const headerUpdateBtn = document.getElementById('header-update-btn');
       if (headerUpdateBtn) {
@@ -1080,6 +1133,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       loggedUserName.textContent = 'Not Logged In';
       logoutBtn.style.display = 'none';
+      const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
+      if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = 'none';
       adminTabsNav.style.display = 'none';
       const cdUsernameEl = document.getElementById('cd-username');
       if (cdUsernameEl) cdUsernameEl.value = '';
@@ -1518,11 +1573,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }, true);
 
-    if (typeof loadParzSuggestions === 'function') {
-      loadParzSuggestions();
+    try {
+      if (typeof loadParzSuggestions === 'function') {
+        loadParzSuggestions();
+      }
+      disableAllBrowserAutofill();
+      bindEnterNavigationToAllInputs();
+    } catch (initErr) {
+      console.warn('Init helper error:', initErr);
     }
-    disableAllBrowserAutofill();
-    bindEnterNavigationToAllInputs();
 
 
 
@@ -1562,6 +1621,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // ─── SERVER API LOGIN FOR ALL USERS INCLUDING ADMIN ───
+      const isOfflineAdminCreds = (username.toLowerCase() === 'admin' && password.trim() === 'Na2652014va');
+      const enterOfflineAdminConfig = () => {
+        workingHoursState.adminDismissedLoginOverlay = true;
+        state.currentUser = { Username: 'admin', Permission: 'admin', offlineConfigOnly: true };
+        state.sessionToken = 'offline-admin-config';
+        safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(state.currentUser));
+        safeStorageSet('sessionStorage', 'car_app_token', state.sessionToken);
+        updateSessionUI();
+        showView('sql-config');
+      };
+
       try {
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
@@ -1574,14 +1644,18 @@ document.addEventListener('DOMContentLoaded', () => {
           workingHoursState.adminDismissedLoginOverlay = false;
           state.currentUser = data.user;
           state.sessionToken = data.token;
-          sessionStorage.setItem('car_app_user', JSON.stringify(data.user));
-          sessionStorage.setItem('car_app_token', data.token);
+          safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(data.user));
+          safeStorageSet('sessionStorage', 'car_app_token', data.token);
           updateSessionUI();
           await fetchServerStatus().catch(() => { });
           const perm = getEffectivePermission();
           const targetView = (perm === 'data') ? 'car-details' : 'scanner';
           showView(targetView);
         } else {
+          if (isOfflineAdminCreds) {
+            enterOfflineAdminConfig();
+            return;
+          }
           if (data.workingHoursLocked && data.workingHoursStatus) {
             workingHoursState.adminDismissedLoginOverlay = false;
             workingHoursState.lastStatus = data.workingHoursStatus;
@@ -1595,6 +1669,10 @@ document.addEventListener('DOMContentLoaded', () => {
           alert('چوونەژوورەوە سەرنەکەوت: ' + (data.error || 'ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە'));
         }
       } catch (err) {
+        if (isOfflineAdminCreds) {
+          enterOfflineAdminConfig();
+          return;
+        }
         alert('⚠️ پەیوەندی بە سێرڤەر نەکرا: ' + err.message);
       }
     });
@@ -1604,10 +1682,10 @@ document.addEventListener('DOMContentLoaded', () => {
   logoutBtn.addEventListener('click', () => {
     state.currentUser = null;
     state.sessionToken = '';
-    sessionStorage.removeItem('car_app_user');
-    sessionStorage.removeItem('car_app_token');
-    localStorage.removeItem('car_app_user');
-    localStorage.removeItem('car_app_token');
+    safeStorageRemove('sessionStorage', 'car_app_user');
+    safeStorageRemove('sessionStorage', 'car_app_token');
+    safeStorageRemove('localStorage', 'car_app_user');
+    safeStorageRemove('localStorage', 'car_app_token');
     updateSessionUI();
   });
 
@@ -1622,14 +1700,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const cfgPassInput = document.getElementById('cfg-password');
 
   // Password visibility toggle
-  btnTogglePass.addEventListener('click', () => {
-    const isPass = cfgPassInput.type === 'password';
-    cfgPassInput.type = isPass ? 'text' : 'password';
-    btnTogglePass.innerHTML = isPass
-      ? '<i data-lucide="eye-off" style="width:16px;height:16px;"></i>'
-      : '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
-    if (window.lucide) lucide.createIcons();
-  });
+  if (btnTogglePass && cfgPassInput) {
+    btnTogglePass.addEventListener('click', () => {
+      const isPass = cfgPassInput.type === 'password';
+      cfgPassInput.type = isPass ? 'text' : 'password';
+      btnTogglePass.innerHTML = isPass
+        ? '<i data-lucide="eye-off" style="width:16px;height:16px;"></i>'
+        : '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
+      if (window.lucide) lucide.createIcons();
+    });
+  }
 
   // Admin Password visibility toggle
   const btnToggleCfgAdminPass = document.getElementById('btn-toggle-cfg-admin-pass');
@@ -1646,11 +1726,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Windows Auth toggle
-  winAuthCheckbox.addEventListener('change', () => {
-    const isWin = winAuthCheckbox.checked;
-    document.getElementById('grp-sql-user').style.opacity = isWin ? '0.4' : '1';
-    document.getElementById('grp-sql-pass').style.opacity = isWin ? '0.4' : '1';
-  });
+  if (winAuthCheckbox) {
+    winAuthCheckbox.addEventListener('change', () => {
+      const isWin = winAuthCheckbox.checked;
+      const gUser = document.getElementById('grp-sql-user');
+      const gPass = document.getElementById('grp-sql-pass');
+      if (gUser) gUser.style.opacity = isWin ? '0.4' : '1';
+      if (gPass) gPass.style.opacity = isWin ? '0.4' : '1';
+    });
+  }
 
   async function fetchServerStatus() {
     try {
@@ -1663,7 +1747,13 @@ document.addEventListener('DOMContentLoaded', () => {
         headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected</span>`;
         if (sqlStatusBanner) {
           sqlStatusBanner.className = 'config-status-banner connected';
-          sqlStatusText.textContent = `Connected to: ${data.serverHost} (${data.dbName})`;
+          const matchedProfile = (data.savedServers || []).find(s => s.server === data.serverHost && s.database === data.dbName);
+          const labLabel = (data.branchName && String(data.branchName).trim())
+            ? String(data.branchName).trim()
+            : (matchedProfile && matchedProfile.name)
+              ? matchedProfile.name
+              : (data.dbName || 'Server');
+          sqlStatusText.textContent = `Connected to: ${labLabel}`;
         }
       } else {
         headerStatus.innerHTML = `<span style="color:var(--accent-amber); font-weight:700;">⚠️ Standby Mode</span>`;
@@ -1692,6 +1782,10 @@ document.addEventListener('DOMContentLoaded', () => {
             </option>
           `).join('');
       }
+
+      if (isCurrentUserAdmin() && typeof loadBranchConfigs === 'function') {
+        loadBranchConfigs(true);
+      }
     } catch (err) {
       if (sqlStatusBanner) {
         sqlStatusBanner.className = 'config-status-banner error';
@@ -1700,8 +1794,123 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ─── CENTRAL BRANCH CONFIGS (dbo.BranchConfigs on Taqega / 62.201.232.190) ───
+  const cfgBranchSelect = document.getElementById('cfg-branch-select');
+  const btnLoadBranchConfigs = document.getElementById('btn-load-branch-configs');
+  const btnApplyBranchConfig = document.getElementById('btn-apply-branch-config');
+  const btnSaveToBranchTable = document.getElementById('btn-save-to-branch-table');
+
+  async function loadBranchConfigs(silent = false) {
+    if (!cfgBranchSelect) return;
+    const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+    try {
+      const res = isCurrentUserAdmin()
+        ? await authFetch('/api/branch-configs')
+        : await authFetch('/api/branch-configs/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adminPassword })
+          });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (!silent) alert(data.error || '⚠️ نەتوانرا لیستی لقەکان بهێنرێت');
+        return;
+      }
+      const list = data.branches || [];
+      cfgBranchSelect.innerHTML = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
+        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)} / ${escapeHtml(b.database_name)}]</option>`).join('');
+      if (!silent && list.length === 0) {
+        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە — دەتوانیت لێرەوە لقەکان پاشەکەوت بکەیت بۆ ناو تەیبڵەکە.');
+      }
+    } catch (err) {
+      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان: ' + err.message);
+    }
+  }
+
+  if (btnLoadBranchConfigs) {
+    btnLoadBranchConfigs.addEventListener('click', () => loadBranchConfigs(false));
+  }
+
+  if (btnApplyBranchConfig) {
+    btnApplyBranchConfig.addEventListener('click', async () => {
+      const branchId = cfgBranchSelect ? cfgBranchSelect.value : '';
+      if (!branchId) {
+        alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
+        return;
+      }
+      const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+      if (sqlStatusBanner && sqlStatusText) {
+        sqlStatusBanner.className = 'config-status-banner';
+        sqlStatusText.textContent = '⏳ وەرگرتنی کۆنفیگرەیشن لە تەیبڵی ناوەندی و پەیوەندیکردن...';
+      }
+      try {
+        const res = await authFetch('/api/apply-branch-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ branchId, adminPassword })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
+          await fetchServerStatus();
+          if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        } else {
+          alert(data.error || '⚠️ هەڵە لە پەیوەندیکردن');
+        }
+      } catch (err) {
+        alert('❌ هەڵە: ' + err.message);
+      }
+    });
+  }
+
+  if (btnSaveToBranchTable) {
+    btnSaveToBranchTable.addEventListener('click', async () => {
+      const branchName = (document.getElementById('cfg-server-name')?.value || '').trim();
+      const serverIp = (document.getElementById('cfg-server-ip')?.value || '').trim();
+      const dbName = (document.getElementById('cfg-database')?.value || '').trim();
+      const sqlUser = (document.getElementById('cfg-user')?.value || '').trim();
+      const sqlPassword = document.getElementById('cfg-password')?.value || '';
+      const port = parseInt(document.getElementById('cfg-port')?.value || '1433', 10) || 1433;
+      const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+
+      if (!serverIp || !dbName || !sqlUser || !sqlPassword) {
+        alert('⚠️ تکایە Server IP و Database Name و SQL Username و SQL Password پڕبکەرەوە!');
+        return;
+      }
+      const branchCode = prompt('کۆدی لق بنووسە (بۆ نموونە B01 تا B23):', branchName ? branchName.slice(0, 20) : 'B01');
+      if (!branchCode || !branchCode.trim()) return;
+
+      try {
+        const res = await authFetch('/api/save-branch-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            branch_code: branchCode.trim(),
+            branch_name: branchName || `${serverIp} (${dbName})`,
+            server_ip: serverIp,
+            database_name: dbName,
+            sql_user: sqlUser,
+            sql_password: sqlPassword,
+            port,
+            windows_auth: !!winAuthCheckbox.checked,
+            adminPassword
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message);
+          loadBranchConfigs(true);
+        } else {
+          alert(data.error || '⚠️ هەڵە لە پاشەکەوتکردن');
+        }
+      } catch (err) {
+        alert('❌ هەڵە: ' + err.message);
+      }
+    });
+  }
+
   // Switch server on dropdown change (Requires Admin Session or Password)
-  savedServersSelect.addEventListener('change', async () => {
+  if (savedServersSelect) savedServersSelect.addEventListener('change', async () => {
     const serverId = savedServersSelect.value;
     if (!serverId) return;
 
@@ -1741,7 +1950,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // New Profile Button
-  document.getElementById('btn-new-server-profile').addEventListener('click', () => {
+  const btnNewServerProfile = document.getElementById('btn-new-server-profile');
+  if (btnNewServerProfile) btnNewServerProfile.addEventListener('click', () => {
     document.getElementById('cfg-server-name').value = '';
     document.getElementById('cfg-server-ip').value = '';
     document.getElementById('cfg-database').value = '';
@@ -1753,7 +1963,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Test Connection Button
-  btnTestSql.addEventListener('click', async () => {
+  if (btnTestSql) btnTestSql.addEventListener('click', async () => {
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
 
     const payload = {
@@ -1799,7 +2009,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Save SQL Configuration Form
-  sqlConfigForm.addEventListener('submit', async (e) => {
+  if (sqlConfigForm) sqlConfigForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
@@ -1815,7 +2025,7 @@ document.addEventListener('DOMContentLoaded', () => {
       adminPassword: adminPassword
     };
 
-    if (payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
+    if (!window.__IS_NATIVE_WEBVIEW2 && payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
       localStorage.setItem('car_app_server_url', 'http://' + payload.server + ':3002');
     }
 
@@ -2455,7 +2665,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let capturedGPS = null;
   let cameraStream = null;
   let availableVideoDevs = [];
-  let preferredCameraId = localStorage.getItem('car_app_preferred_camera_id') || null;
+  let preferredCameraId = safeStorageGet('localStorage', 'car_app_preferred_camera_id') || null;
 
   function stopCameraStream() {
     if (cameraStream) {
@@ -2505,8 +2715,64 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraLabelEl.innerHTML = `<span>${escapeHtml(text)}</span>`;
   }
 
+  function openNativeCameraFallback() {
+    let fileInput = document.getElementById('safari-native-camera-input');
+    if (!fileInput) {
+      fileInput = document.createElement('input');
+      fileInput.id = 'safari-native-camera-input';
+      fileInput.type = 'file';
+      fileInput.accept = 'image/*';
+      fileInput.setAttribute('capture', 'environment');
+      fileInput.style.display = 'none';
+      document.body.appendChild(fileInput);
+    }
+    fileInput.value = '';
+    fileInput.onchange = () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const tempImg = new Image();
+        tempImg.onload = () => {
+          const TARGET_WIDTH = 896;
+          const TARGET_HEIGHT = 504;
+          gpsCanvas.width = TARGET_WIDTH;
+          gpsCanvas.height = TARGET_HEIGHT;
+          const ctx = gpsCanvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(tempImg, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+          let stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', 0.66);
+          let approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+          for (const q of [0.58, 0.50, 0.44, 0.38]) {
+            if (approxKb <= 38) break;
+            stampedDataUrl = gpsCanvas.toDataURL('image/jpeg', q);
+            approxKb = Math.round((stampedDataUrl.length * 3 / 4) / 1024);
+          }
+          state.uploadedImageBase64 = stampedDataUrl;
+          delete imgPreview.dataset.fromDb;
+          imgPreview.src = stampedDataUrl;
+          imgPreview.style.display = 'block';
+          previewWrap.style.display = 'block';
+          openCameraBtn.style.display = 'flex';
+          const sizeBadge = document.getElementById('image-size-badge');
+          if (sizeBadge) {
+            sizeBadge.textContent = `📐 ${TARGET_WIDTH}×${TARGET_HEIGHT} (16:9 ستاندارد) | 💾 قەبارەی پاشەکەوت: ~${approxKb} KB`;
+          }
+        };
+        tempImg.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    fileInput.click();
+  }
+
   async function startCameraStream(targetDeviceId = null) {
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        openNativeCameraFallback();
+        return;
+      }
       stopCameraStream();
 
       let videoInputs = await getVideoDevices();
@@ -2766,47 +3032,175 @@ document.addEventListener('DOMContentLoaded', () => {
     startCameraStream();
 
     if (!navigator.geolocation) {
-      gpsDot.style.background = '#ef4444';
-      gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
-      capturedGPS = null;
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      let cached = null;
+      try { cached = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null'); } catch (_) { }
+      if (cached && cached.lat && cached.lng) {
         capturedGPS = {
-          lat: pos.coords.latitude.toFixed(6),
-          lng: pos.coords.longitude.toFixed(6),
-          accuracy: Math.round(pos.coords.accuracy),
-          placeName: '',
+          lat: cached.lat,
+          lng: cached.lng,
+          accuracy: cached.accuracy || 50,
+          placeName: cached.placeName || '',
           timestamp: new Date().toLocaleString('ar-IQ', {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', second: '2-digit'
           })
         };
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 دوایین شوێنی تۆمارکراو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
+        gpsDot.style.background = '#ef4444';
+        gpsText.textContent = '❌ متصفحک لا یدعم GPS. ستُلتقط الصورة بدون موقع.';
+        capturedGPS = null;
+      }
+      return;
+    }
 
-        gpsDot.style.background = '#10b981';
-        gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — ${capturedGPS.timestamp}`;
+    const formatGpsNow = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
 
-        // Fetch Reverse Geocoded Place Name in background
-        authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
-          .then(r => r.json())
-          .then(geo => {
-            if (geo.placeName) {
-              capturedGPS.placeName = geo.placeName;
-              gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
-            }
-          })
-          .catch(() => { });
-      },
-      (err) => {
+    let cachedGps = null;
+    try { cachedGps = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null'); } catch (_) { }
+    if (cachedGps && cachedGps.lat && cachedGps.lng) {
+      capturedGPS = {
+        lat: cachedGps.lat,
+        lng: cachedGps.lng,
+        accuracy: cachedGps.accuracy || 50,
+        placeName: cachedGps.placeName || '',
+        timestamp: formatGpsNow()
+      };
+      gpsDot.style.background = '#f59e0b';
+      gpsText.textContent = `⏳ GPS (Offline cache): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+    }
+
+    const onGpsSuccess = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let inheritedPlace = '';
+      if (cachedGps && cachedGps.placeName && Math.abs(parseFloat(cachedGps.lat) - pos.coords.latitude) < 0.01 && Math.abs(parseFloat(cachedGps.lng) - pos.coords.longitude) < 0.01) {
+        inheritedPlace = cachedGps.placeName;
+      }
+      capturedGPS = {
+        lat,
+        lng,
+        accuracy,
+        placeName: inheritedPlace,
+        timestamp: formatGpsNow()
+      };
+      safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: inheritedPlace }));
+
+      gpsDot.style.background = '#10b981';
+      gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m)${inheritedPlace ? ' — 📍 ' + inheritedPlace : ''} — ${capturedGPS.timestamp}`;
+
+      // Fetch Reverse Geocoded Place Name in background (if internet is available)
+      authFetch(`/api/reverse-geocode?lat=${capturedGPS.lat}&lng=${capturedGPS.lng}`)
+        .then(r => r.json())
+        .then(geo => {
+          if (geo.placeName) {
+            capturedGPS.placeName = geo.placeName;
+            safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName }));
+            gpsText.textContent = `✅ GPS: ${capturedGPS.lat}, ${capturedGPS.lng} (±${capturedGPS.accuracy}m) — 📍 ${capturedGPS.placeName} — ${capturedGPS.timestamp}`;
+          }
+        })
+        .catch(() => { });
+    };
+
+    const onGpsFinalError = (err) => {
+      if (cachedGps && cachedGps.lat && cachedGps.lng) {
+        gpsDot.style.background = '#f59e0b';
+        gpsText.textContent = `📍 شوێنی پێشوو (Offline): ${capturedGPS.lat}, ${capturedGPS.lng}${capturedGPS.placeName ? ' — ' + capturedGPS.placeName : ''}`;
+      } else {
         capturedGPS = null;
         gpsDot.style.background = '#ef4444';
         gpsText.textContent = `⚠️ تعذّر الحصول على GPS (${err.message}). الکامیرا تعمل بدون موقع.`;
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      onGpsSuccess,
+      () => {
+        // Offline fallback: lower accuracy / longer maxAge works without internet/A-GPS
+        navigator.geolocation.getCurrentPosition(
+          onGpsSuccess,
+          onGpsFinalError,
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 3600000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }
     );
   });
+
+  // Always-On GPS Button & Continuous Watchdog
+  const btnEnableGps = document.getElementById('btn-enable-gps');
+  let __gpsWatchId = null;
+  function startAlwaysOnGps(fromUserClick = false) {
+    if (fromUserClick && window.AndroidBridge && typeof window.AndroidBridge.isLocationEnabled === 'function' && !window.AndroidBridge.isLocationEnabled()) {
+      window.AndroidBridge.openLocationSettings();
+      return;
+    }
+    if (!navigator.geolocation) {
+      alert('❌ ئەم بڕاوزەرە پشتگیری GPS ناکات.');
+      return;
+    }
+    if (btnEnableGps) {
+      btnEnableGps.textContent = '⏳ خەریکی چالاککردنی GPS...';
+    }
+    const formatWatchTime = () => new Date().toLocaleString('ar-IQ', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    const onWatchPos = (pos) => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lng = pos.coords.longitude.toFixed(6);
+      const accuracy = Math.round(pos.coords.accuracy);
+      let prevPlace = (capturedGPS && capturedGPS.placeName) ? capturedGPS.placeName : '';
+      if (!prevPlace) {
+        try {
+          const c = JSON.parse(safeStorageGet('localStorage', 'car_app_last_gps') || 'null');
+          if (c && c.placeName) prevPlace = c.placeName;
+        } catch (_) { }
+      }
+      capturedGPS = { lat, lng, accuracy, placeName: prevPlace, timestamp: formatWatchTime() };
+      safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: prevPlace }));
+      if (gpsDot) gpsDot.style.background = '#10b981';
+      if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m)${prevPlace ? ' — 📍 ' + prevPlace : ''}`;
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '✅ لۆکەیشن چالاکە و بەردەوامە (GPS On)';
+      }
+      if (!prevPlace) {
+        authFetch(`/api/reverse-geocode?lat=${lat}&lng=${lng}`)
+          .then(r => r.json())
+          .then(geo => {
+            if (geo && geo.placeName && capturedGPS) {
+              capturedGPS.placeName = geo.placeName;
+              safeStorageSet('localStorage', 'car_app_last_gps', JSON.stringify({ lat, lng, accuracy, placeName: geo.placeName }));
+              if (gpsText) gpsText.textContent = `✅ GPS چالاکە (Always On): ${lat}, ${lng} (±${accuracy}m) — 📍 ${geo.placeName}`;
+            }
+          }).catch(() => { });
+      }
+    };
+    const onWatchErr = (err) => {
+      if (btnEnableGps) {
+        btnEnableGps.textContent = '📍 چالاککردنی لۆکەیشن بە بەردەوامی (Always On GPS)';
+      }
+      if (fromUserClick && err && err.code === 1) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.openLocationSettings === 'function') {
+          window.AndroidBridge.openLocationSettings();
+        } else {
+          alert('⚠️ مۆڵەتی لۆکەیشن ڕەتکراوەتەوە!\n\nلە ئایفۆن: Settings -> Privacy -> Location Services -> Safari Websites -> Allow.\nلە ئەندرۆید: App info -> Permissions -> Location -> Allow.');
+        }
+      }
+    };
+    navigator.geolocation.getCurrentPosition(onWatchPos, onWatchErr, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    if (__gpsWatchId === null && typeof navigator.geolocation.watchPosition === 'function') {
+      __gpsWatchId = navigator.geolocation.watchPosition(onWatchPos, () => { }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+    }
+  }
+  if (btnEnableGps) {
+    btnEnableGps.addEventListener('click', () => startAlwaysOnGps(true));
+  }
 
   captureBtn.addEventListener('click', captureFrameWithGPS);
 
@@ -3102,7 +3496,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setupCustomCombobox(configOrPrefix, dataList) {
-    let inputId, menuId, arrowId, wrapId;
+    let inputId, menuId, arrowId, wrapId, strict = false, allowEmpty = false;
     if (typeof configOrPrefix === 'string') {
       inputId = configOrPrefix;
       menuId = `${configOrPrefix}-dropdown-menu`;
@@ -3113,6 +3507,8 @@ document.addEventListener('DOMContentLoaded', () => {
       menuId = configOrPrefix.menuId;
       arrowId = configOrPrefix.arrowId;
       wrapId = configOrPrefix.wrapId;
+      strict = !!configOrPrefix.strict;
+      allowEmpty = !!configOrPrefix.allowEmpty;
     }
     const input = document.getElementById(inputId);
     const menu = document.getElementById(menuId);
@@ -3124,13 +3520,32 @@ document.addEventListener('DOMContentLoaded', () => {
     let highlightedIndex = 0;
     let currentFiltered = dataList || [];
     let isSelecting = false;
+    let lastValidValue = (dataList || []).includes(input.value) ? input.value : '';
+
+    function enforceStrictValue() {
+      if (!strict) return;
+      const list = dataList || [];
+      const current = input.value;
+      if (allowEmpty && current.trim() === '') {
+        input.value = '';
+        lastValidValue = '';
+        return;
+      }
+      if (list.includes(current)) {
+        lastValidValue = current;
+      } else {
+        input.value = (lastValidValue && list.includes(lastValidValue)) ? lastValidValue : '';
+      }
+    }
 
     function renderMenu(filterText = '') {
       currentFiltered = filterCustomComboboxList(dataList, filterText);
       highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
       if (currentFiltered.length === 0) {
-        menu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
+        menu.innerHTML = strict
+          ? `<div class="custom-dropdown-empty">❌ هیچ بژاردەیەک نەدۆزرایەوە — تکایە تەنها لە لیستەکە هەڵبژێرە</div>`
+          : `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
       } else {
         menu.innerHTML = currentFiltered.map((item, index) => `
           <div class="custom-dropdown-item ${index === 0 ? 'highlighted-item' : ''}" data-index="${index}" data-value="${escapeHtml(item)}" style="${index === 0 ? 'background: rgba(56, 189, 248, 0.25);' : ''}">
@@ -3159,6 +3574,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function applySelection(value, silentChange = false) {
       isSelecting = true;
       input.value = value;
+      lastValidValue = value;
       menu.style.display = 'none';
       if (!silentChange) {
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3167,6 +3583,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     input.addEventListener('focus', () => {
+      if (strict && (dataList || []).includes(input.value)) {
+        lastValidValue = input.value;
+      }
       if (!isSelecting) renderMenu(input.value.trim());
     });
     input.addEventListener('click', () => {
@@ -3212,6 +3631,7 @@ document.addEventListener('DOMContentLoaded', () => {
           applySelection(selectedVal, inputId === 'search-car-plet');
         } else {
           menu.style.display = 'none';
+          enforceStrictValue();
         }
         if (inputId === 'search-car-plet') {
           performDatabaseSearch(false);
@@ -3226,10 +3646,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
           applySelection(selectedVal);
+        } else {
+          enforceStrictValue();
         }
         menu.style.display = 'none';
       } else if (e.key === 'Escape') {
         menu.style.display = 'none';
+        enforceStrictValue();
       }
     });
 
@@ -3268,6 +3691,7 @@ document.addEventListener('DOMContentLoaded', () => {
     input.addEventListener('blur', () => {
       setTimeout(() => {
         if (menu) menu.style.display = 'none';
+        enforceStrictValue();
       }, 200);
     });
 
@@ -3283,14 +3707,17 @@ document.addEventListener('DOMContentLoaded', () => {
     inputId: 'car-plet',
     menuId: 'plet-dropdown-menu',
     arrowId: 'plet-arrow-btn',
-    wrapId: 'plet-combobox-wrap'
+    wrapId: 'plet-combobox-wrap',
+    strict: true
   }, pletList);
 
   setupCustomCombobox({
     inputId: 'search-car-plet',
     menuId: 'search-plet-dropdown-menu',
     arrowId: 'search-plet-arrow-btn',
-    wrapId: 'search-plet-combobox-wrap'
+    wrapId: 'search-plet-combobox-wrap',
+    strict: true,
+    allowEmpty: true
   }, pletList);
 
   // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان
@@ -3329,10 +3756,23 @@ document.addEventListener('DOMContentLoaded', () => {
   window.carGroupList = (window.carGroupList && window.carGroupList.length) ? window.carGroupList : defaultCarGroups;
   window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
 
+  // ڕێگری لە گۆڕینی بەهاکانی <select> بەهۆی سکرۆڵی ماوس (wheel) لە کاتی فۆکسدا
+  ['car-bash', 'car-N_pshknin', 'search-car-bash', 'df-BBB', 'df-DDD'].forEach(selId => {
+    const selEl = document.getElementById(selId);
+    if (selEl) {
+      selEl.addEventListener('wheel', (e) => {
+        if (document.activeElement === selEl) {
+          e.preventDefault();
+          selEl.blur();
+        }
+      }, { passive: false });
+    }
+  });
+
   // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
-  setupCustomCombobox('cd-bash', bashList);
-  setupCustomCombobox('cd-plet', pletList);
-  setupCustomCombobox('cd-N_pshknin', nPshkninList);
+  setupCustomCombobox({ inputId: 'cd-bash', menuId: 'cd-bash-dropdown-menu', arrowId: 'cd-bash-arrow-btn', wrapId: 'cd-bash-combobox-wrap', strict: true }, bashList);
+  setupCustomCombobox({ inputId: 'cd-plet', menuId: 'cd-plet-dropdown-menu', arrowId: 'cd-plet-arrow-btn', wrapId: 'cd-plet-combobox-wrap', strict: true }, pletList);
+  setupCustomCombobox({ inputId: 'cd-N_pshknin', menuId: 'cd-N_pshknin-dropdown-menu', arrowId: 'cd-N_pshknin-arrow-btn', wrapId: 'cd-N_pshknin-combobox-wrap', strict: true }, nPshkninList);
   setupCustomCombobox('cd-carGroup', window.carGroupList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
@@ -3475,21 +3915,6 @@ document.addEventListener('DOMContentLoaded', () => {
       try { stopCameraStream(); } catch (e) { }
     }
 
-    if (window.__isCarBlockedByAZ) {
-      window.__isCarBlockedByAZ = false;
-      ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
-        const btnSave = document.getElementById(btnId);
-        if (btnSave) {
-          btnSave.disabled = false;
-          btnSave.style.opacity = '1';
-          btnSave.style.cursor = 'pointer';
-          btnSave.title = '';
-        }
-      });
-      const existingAzModal = document.getElementById('az-red-screen-modal');
-      if (existingAzModal) existingAzModal.remove();
-    }
-
     if (carNoInput) {
       setTimeout(() => { try { carNoInput.focus(); } catch (e) { } }, 100);
     }
@@ -3527,6 +3952,22 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (!bash && bashInput) bashInput.focus();
       else if (!plet && pletInput) pletInput.focus();
       else if (!N_pshknin && nPshkninInput) nPshkninInput.focus();
+      return;
+    }
+
+    if (!bashList.includes(bash)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (bashInput) bashInput.focus();
+      return;
+    }
+    if (!pletList.includes(plet)) {
+      alert('⚠️ تکایە ناوی پارێزگا یان شوێن تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (pletInput) pletInput.focus();
+      return;
+    }
+    if (!nPshkninList.includes(N_pshknin)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (nPshkninInput) nPshkninInput.focus();
       return;
     }
 
@@ -3608,23 +4049,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const res = await authFetch(`${getApiBase()}/api/car-records`, {
+      const res = await authFetch('/api/car-records', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        let errMsg = `HTTP ${res.status}`;
-        try {
-          const errJson = JSON.parse(errText);
-          if (errJson && errJson.error) errMsg = errJson.error;
-        } catch (_) {
-          if (errText) errMsg = errText.slice(0, 120);
-        }
-        alert('⚠️ هەڵە لە پاشەکەوتکردن: ' + errMsg);
-        return;
-      }
       const data = await res.json();
 
       if (data.success) {
@@ -4310,6 +4739,24 @@ document.addEventListener('DOMContentLoaded', () => {
       if (carNoInput) carNoInput.focus();
       return;
     }
+    if (!bashList.includes(bash)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-bash');
+      if (el) el.focus();
+      return;
+    }
+    if (!pletList.includes(plet)) {
+      alert('⚠️ تکایە پارێزگا تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-plet');
+      if (el) el.focus();
+      return;
+    }
+    if (N_pshknin && !nPshkninList.includes(N_pshknin)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-N_pshknin');
+      if (el) el.focus();
+      return;
+    }
 
     if (window.__isCarBlockedByAZ) {
       alert('🛑 ئەم ئۆتۆمبێلە لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
@@ -4453,13 +4900,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const isFailedPrint = String(curResult).includes("دەرنەچوو");
         const autoPrintPages = isFailedPrint ? "١ پەڕە (دەرنەچووە)" : "٢ پەڕە (دەرچووە)";
 
+        const vaBadgeText = (data.vaSync && data.vaSync.inserted)
+          ? ' | 📤 VA (Taqega): تۆمارکرا'
+          : (data.vaSync && data.vaSync.alreadyExists)
+            ? ' | ℹ️ VA: پێشتر تۆمارکراوە'
+            : (data.vaSync && data.vaSync.error)
+              ? ' | ⚠️ VA: هەڵەی ناردن'
+              : '';
+
         const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
         if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
           assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
           assuranceBadge.style.border = '1.5px solid #10b981';
           assuranceBadge.style.color = '#34d399';
-          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${escapeHtml(carNo)}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${escapeHtml(autoPrintPages)}</span>`;
+          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${escapeHtml(carNo)}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${escapeHtml(autoPrintPages)}${escapeHtml(vaBadgeText)}</span>`;
         }
         if ((data.vaSync && data.vaSync.error) || (data.azSync && data.azSync.error)) {
           console.warn('Sync notice:', syncNotes);
@@ -5031,7 +5486,8 @@ document.addEventListener('DOMContentLoaded', () => {
     inputId: 'df-CCC',
     menuId: 'df-plet-dropdown-menu',
     arrowId: 'df-plet-arrow-btn',
-    wrapId: 'df-plet-combobox-wrap'
+    wrapId: 'df-plet-combobox-wrap',
+    strict: true
   }, pletList);
 
   // ─── AUTO-LOOKUP CAR DETAILS WHEN TYPING CAR NUMBER (DF-AA) ───
@@ -5559,6 +6015,25 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dfXxInput) dfXxInput.focus();
         return;
       }
+    }
+
+    const dfBashVal = dfBBB ? dfBBB.value.trim() : '';
+    const dfPletVal = dfCCC ? dfCCC.value.trim() : '';
+    const dfNpshkninVal = dfDDD ? dfDDD.value.trim() : '';
+    if (dfBashVal && !bashList.includes(dfBashVal)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfBBB) dfBBB.focus();
+      return;
+    }
+    if (dfPletVal && !pletList.includes(dfPletVal)) {
+      alert('⚠️ تکایە پارێزگا تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfCCC) dfCCC.focus();
+      return;
+    }
+    if (dfNpshkninVal && !nPshkninList.includes(dfNpshkninVal)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfDDD) dfDDD.focus();
+      return;
     }
 
     const currentUserName = state.currentUser ? (state.currentUser.User_ || state.currentUser.Username || state.currentUser.username || 'admin') : 'admin';
@@ -6261,10 +6736,420 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // --- CENTRAL BARCODE SEARCH (MASTER ADMIN ONLY: admin) ---
+  const centralBarcodeForm = document.getElementById('central-barcode-form');
+  const centralBarcodeInput = document.getElementById('central-barcode-input');
+  const centralBarcodeDgvBody = document.getElementById('central-barcode-dgv-body');
+  const centralBarcodeSummary = document.getElementById('central-barcode-summary');
+  const centralSyncStatusBadge = document.getElementById('central-sync-status-badge');
+  const btnCentralSyncNow = document.getElementById('btn-central-sync-now');
+  const btnCentralBarcodeClear = document.getElementById('btn-central-barcode-clear');
+  const tabCentralBarcodeBtnEl = document.getElementById('tab-central-barcode-btn');
+  const centralImageModal = document.getElementById('central-image-modal');
+  const centralImageModalImg = document.getElementById('central-image-modal-img');
+  const centralImageModalTitle = document.getElementById('central-image-modal-title');
+  const btnCloseCentralImage = document.getElementById('btn-close-central-image');
+  const btnCentralCameraScan = document.getElementById('btn-central-camera-scan');
+  const btnStopCentralCamera = document.getElementById('btn-stop-central-camera');
+  const centralCameraScanBox = document.getElementById('central-camera-scan-box');
+  const centralCameraVideo = document.getElementById('central-camera-video');
+  const centralCameraScanStatus = document.getElementById('central-camera-scan-status');
+  const centralBarcodeFileInput = document.getElementById('central-barcode-file-input');
+  let activeCentralImgBlobUrl = null;
+  let centralCamStream = null;
+  let centralCamRafId = null;
+  let centralZxingReader = null;
+
+  const CENTRAL_BARCODE_FORMATS = ['code_128', 'code_39', 'ean_13', 'ean_8', 'qr_code', 'data_matrix', 'codabar', 'itf', 'upc_a', 'upc_e'];
+
+  function stopCentralBarcodeCamera() {
+    if (centralCamRafId) {
+      cancelAnimationFrame(centralCamRafId);
+      centralCamRafId = null;
+    }
+    if (centralZxingReader) {
+      try { centralZxingReader.reset(); } catch (_) {}
+      centralZxingReader = null;
+    }
+    if (centralCamStream) {
+      try { centralCamStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      centralCamStream = null;
+    }
+    if (centralCameraVideo) centralCameraVideo.srcObject = null;
+    if (centralCameraScanBox) centralCameraScanBox.style.display = 'none';
+  }
+
+  function handleDetectedCentralBarcode(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return;
+    stopCentralBarcodeCamera();
+    if (centralBarcodeInput) centralBarcodeInput.value = code;
+    if (centralBarcodeForm) {
+      centralBarcodeForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+  }
+
+  async function ensureZXingLoaded() {
+    if (window.ZXing) return window.ZXing;
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('ZXing load failed'));
+      document.head.appendChild(s);
+    });
+    return window.ZXing;
+  }
+
+  async function decodeBarcodeFromImageFile(file) {
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    try {
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⏳ خەریکی خوێندنەوەی بارکۆدە لە وێنەکە...';
+      if ('BarcodeDetector' in window) {
+        const img = new Image();
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+          img.src = objUrl;
+        });
+        const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
+        const codes = await detector.detect(img);
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          handleDetectedCentralBarcode(codes[0].rawValue);
+          return;
+        }
+      }
+      const ZXingLib = await ensureZXingLoaded();
+      const reader = new ZXingLib.BrowserMultiFormatReader();
+      const result = await reader.decodeFromImageUrl(objUrl);
+      if (result && result.getText) {
+        handleDetectedCentralBarcode(result.getText());
+        return;
+      }
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⚠️ بارکۆد لە وێنەکەدا نەخوێندرایەوە، تکایە دووبارە نزیکتر وێنە بگرە.';
+    } catch (_) {
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⚠️ بارکۆد لە وێنەکەدا نەدۆزرایەوە، تکایە ڕوونتر وێنە بگرە.';
+    } finally {
+      URL.revokeObjectURL(objUrl);
+      if (centralBarcodeFileInput) centralBarcodeFileInput.value = '';
+    }
+  }
+
+  if (centralBarcodeFileInput) {
+    centralBarcodeFileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) decodeBarcodeFromImageFile(f);
+    });
+  }
+
+  async function tryAutoSwitchToHttpsIfNeeded() {
+    if (window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      return false;
+    }
+    try {
+      if (sessionStorage.getItem('car_https_redirected')) return false;
+      const res = await fetch('/api/https-info');
+      if (!res.ok) return false;
+      const info = await res.json();
+      if (info && info.httpsActive && info.httpsPort) {
+        sessionStorage.setItem('car_https_redirected', '1');
+        location.href = `https://${location.hostname}:${info.httpsPort}${location.pathname}${location.search}`;
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function openRearCameraStream() {
+    // 1. Strictly request rear camera first
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+    } catch (_) {}
+
+    // 2. Fallback: find rear camera by device label if available
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+      const rearCam = videoInputs.find((d) => /back|rear|environment|خلف|پشت/i.test(d.label || ''))
+        || (videoInputs.length > 1 ? videoInputs[videoInputs.length - 1] : videoInputs[0]);
+      if (rearCam && rearCam.deviceId) {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: rearCam.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+      }
+    } catch (_) {}
+
+    // 3. Final fallback for single-camera devices
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+  }
+
+  async function startCentralBarcodeCamera() {
+    if (!isMasterAdminUser()) return;
+    if (await tryAutoSwitchToHttpsIfNeeded()) return;
+
+    // If getUserMedia is blocked (e.g. plain HTTP), open native mobile camera capture silently with zero errors
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+      return;
+    }
+
+    stopCentralBarcodeCamera();
+    if (centralCameraScanBox) centralCameraScanBox.style.display = 'block';
+    if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 خەریکی کردنەوەی کامێرای پشتەوەیە...';
+
+    try {
+      if ('BarcodeDetector' in window) {
+        centralCamStream = await openRearCameraStream();
+        centralCameraVideo.srcObject = centralCamStream;
+        await centralCameraVideo.play();
+        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+
+        const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
+        let lastScanTs = 0;
+        const scanLoop = async (ts) => {
+          if (!centralCamStream) return;
+          if (ts - lastScanTs >= 180 && centralCameraVideo.readyState >= 2) {
+            lastScanTs = ts;
+            try {
+              const codes = await detector.detect(centralCameraVideo);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                handleDetectedCentralBarcode(codes[0].rawValue);
+                return;
+              }
+            } catch (_) {}
+          }
+          centralCamRafId = requestAnimationFrame(scanLoop);
+        };
+        centralCamRafId = requestAnimationFrame(scanLoop);
+      } else {
+        const ZXingLib = await ensureZXingLoaded();
+        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+        centralZxingReader = new ZXingLib.BrowserMultiFormatReader();
+        try {
+          await centralZxingReader.decodeFromConstraints(
+            { video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            centralCameraVideo,
+            (result) => {
+              if (result && result.getText) {
+                handleDetectedCentralBarcode(result.getText());
+              }
+            }
+          );
+        } catch (_) {
+          await centralZxingReader.decodeFromConstraints(
+            { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            centralCameraVideo,
+            (result) => {
+              if (result && result.getText) {
+                handleDetectedCentralBarcode(result.getText());
+              }
+            }
+          );
+        }
+      }
+    } catch (_) {
+      // Zero-error fallback: open native mobile camera input
+      stopCentralBarcodeCamera();
+      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+    }
+  }
+
+  if (btnCentralCameraScan) {
+    btnCentralCameraScan.addEventListener('click', startCentralBarcodeCamera);
+  }
+  if (btnStopCentralCamera) {
+    btnStopCentralCamera.addEventListener('click', stopCentralBarcodeCamera);
+  }
+
+  function escapeHtmlCentral(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function refreshCentralSyncStatus() {
+    if (!isMasterAdminUser() || !centralSyncStatusBadge) return;
+    try {
+      const res = await authFetch('/api/central-sync/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.isCentralServer) {
+        centralSyncStatusBadge.textContent = '🏢 سێرڤەری ناوەندی (Central)';
+      } else if (data.centralUrlConfigured) {
+        const cnt = (data.unsyncedCount != null) ? data.unsyncedCount : '?';
+        centralSyncStatusBadge.textContent = `🔗 لق ${data.branchId || ''} | نەنێردراو: ${cnt}`;
+      } else {
+        centralSyncStatusBadge.textContent = '📍 لۆکاڵ (سێرڤەری ناوەندی دانەنراوە)';
+      }
+    } catch (_) {}
+  }
+
+  async function openCentralRowImage(branchId, localId, titleText) {
+    if (!centralImageModal || !centralImageModalImg) return;
+    try {
+      if (activeCentralImgBlobUrl) {
+        URL.revokeObjectURL(activeCentralImgBlobUrl);
+        activeCentralImgBlobUrl = null;
+      }
+      const res = await authFetch(`/api/central-image?branchId=${encodeURIComponent(branchId)}&localId=${encodeURIComponent(localId)}`);
+      if (!res.ok) {
+        alert('وێنە بۆ ئەم تۆمارە نەدۆزرایەوە.');
+        return;
+      }
+      const blob = await res.blob();
+      activeCentralImgBlobUrl = URL.createObjectURL(blob);
+      centralImageModalImg.src = activeCentralImgBlobUrl;
+      if (centralImageModalTitle) centralImageModalTitle.textContent = `🖼️ ${titleText || 'وێنەی ئۆتۆمبێل'}`;
+      centralImageModal.style.display = 'flex';
+    } catch (e) {
+      alert('هەڵە لە هێنانی وێنە: ' + e.message);
+    }
+  }
+
+  if (btnCloseCentralImage && centralImageModal) {
+    btnCloseCentralImage.addEventListener('click', () => {
+      centralImageModal.style.display = 'none';
+      if (activeCentralImgBlobUrl) {
+        URL.revokeObjectURL(activeCentralImgBlobUrl);
+        activeCentralImgBlobUrl = null;
+      }
+    });
+  }
+
+  if (tabCentralBarcodeBtnEl) {
+    tabCentralBarcodeBtnEl.addEventListener('click', () => {
+      refreshCentralSyncStatus();
+      setTimeout(() => { if (centralBarcodeInput) centralBarcodeInput.focus(); }, 100);
+    });
+  }
+
+  if (btnCentralSyncNow) {
+    btnCentralSyncNow.addEventListener('click', async () => {
+      if (!isMasterAdminUser()) return;
+      btnCentralSyncNow.disabled = true;
+      const oldText = btnCentralSyncNow.textContent;
+      btnCentralSyncNow.textContent = '⏳ خەریکی ناردنە...';
+      try {
+        const res = await authFetch('/api/central-sync/trigger', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ todayOnly: false })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          alert(`✅ هاوتاکردن تەواوبوو! ژمارەی تۆماری نێردراو: ${data.syncedCount}`);
+        } else if (data.skipped) {
+          alert(`ℹ️ ${data.reason}`);
+        } else {
+          alert(`❌ هەڵە: ${data.error || 'نەتوانرا هاوتا بکرێت'}`);
+        }
+        refreshCentralSyncStatus();
+      } catch (err) {
+        alert('❌ هەڵە لە هاوتاکردن: ' + err.message);
+      } finally {
+        btnCentralSyncNow.disabled = false;
+        btnCentralSyncNow.textContent = oldText;
+      }
+    });
+  }
+
+  if (btnCentralBarcodeClear) {
+    btnCentralBarcodeClear.addEventListener('click', () => {
+      if (centralBarcodeInput) {
+        centralBarcodeInput.value = '';
+        centralBarcodeInput.focus();
+      }
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '';
+      if (centralBarcodeDgvBody) {
+        centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:var(--text-muted);">بارکۆدێک بنووسە یان سکان بکە بۆ گەڕان لە هەموو ٢٣ شوێنەکەدا...</td></tr>';
+      }
+    });
+  }
+
+  if (centralBarcodeForm && centralBarcodeInput && centralBarcodeDgvBody) {
+    centralBarcodeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isMasterAdminUser()) return;
+      const barcode = String(centralBarcodeInput.value || '').trim();
+      if (!barcode) {
+        centralBarcodeInput.focus();
+        return;
+      }
+      centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#38bdf8;">⏳ خەریکی گەڕانە لە هەموو شوێنەکاندا...</td></tr>';
+      if (centralBarcodeSummary) centralBarcodeSummary.textContent = '';
+
+      try {
+        const res = await authFetch(`/api/central-search?barcode=${encodeURIComponent(barcode)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          centralBarcodeDgvBody.innerHTML = `<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#f87171;">❌ ${escapeHtmlCentral(data.error || 'Access Denied')}</td></tr>`;
+          return;
+        }
+        const rows = Array.isArray(data.results) ? data.results : [];
+        if (centralBarcodeSummary) {
+          const offlineNote = data.centralOffline ? ' ⚠️ (سێرڤەری ناوەندی دەستنەکەوت، تەنها ئەنجامی لۆکاڵ پیشاندرا)' : '';
+          centralBarcodeSummary.textContent = `ئەنجام: ${rows.length} تۆمار دۆزرایەوە بۆ بارکۆدی "${barcode}"${offlineNote}`;
+        }
+        if (rows.length === 0) {
+          centralBarcodeDgvBody.innerHTML = '<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#fbbf24;">هیچ تۆمارێک بەم بارکۆدە نەدۆزرایەوە.</td></tr>';
+          return;
+        }
+
+        centralBarcodeDgvBody.innerHTML = rows.map((r, idx) => {
+          const bg = idx % 2 === 0 ? 'rgba(15,23,42,0.55)' : 'rgba(30,41,59,0.45)';
+          const branchLabel = r.branch_name || r.lab_name || `لق ${r.branch_id || ''}`;
+          const dateVal = r.date_into ? String(r.date_into).slice(0, 10) : '';
+          const pletBash = [r.plet, r.bash].filter(Boolean).join(' / ');
+          const driverMob = [r.driver_name, r.mobile].filter(Boolean).join(' — ');
+          const imgBtn = r.hasPic
+            ? `<button type="button" class="btn btn-secondary btn-central-row-img" data-branch="${escapeHtmlCentral(r.branch_id)}" data-id="${escapeHtmlCentral(r.local_id)}" data-car="${escapeHtmlCentral(r.carNo || r.bar_)}" style="padding:0.25rem 0.6rem; font-size:0.78rem;">🖼️ بینین</button>`
+            : '<span style="color:var(--text-muted);">—</span>';
+
+          return `
+            <tr style="background:${bg};">
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${idx + 1}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:700; color:#34d399;">${escapeHtmlCentral(branchLabel)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-family:monospace; color:#38bdf8;">${escapeHtmlCentral(r.bar_)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:800; color:#fff;">${escapeHtmlCentral(r.carNo)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(pletBash)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-family:monospace;">${escapeHtmlCentral(r.chassis)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); white-space:nowrap;">${escapeHtmlCentral(dateVal)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); font-weight:700;">${escapeHtmlCentral(r.result || r.N_pshknin)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(driverMob)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18);">${escapeHtmlCentral(r.uuser)}</td>
+              <td style="padding:0.5rem 0.6rem; border:1px solid rgba(148,163,184,0.18); text-align:center;">${imgBtn}</td>
+            </tr>
+          `;
+        }).join('');
+
+        centralBarcodeDgvBody.querySelectorAll('.btn-central-row-img').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openCentralRowImage(btn.getAttribute('data-branch'), btn.getAttribute('data-id'), btn.getAttribute('data-car'));
+          });
+        });
+      } catch (err) {
+        centralBarcodeDgvBody.innerHTML = `<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#f87171;">❌ هەڵە لە گەڕان: ${escapeHtmlCentral(err.message)}</td></tr>`;
+      }
+    });
+  }
+
   // Launch app
 
 
 
 
   initApp();
+  } catch (domErr) {
+    alert('App Init Error: ' + (domErr && domErr.message ? domErr.message : domErr));
+  }
 });

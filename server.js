@@ -798,211 +798,241 @@ async function initSqlServer(config) {
     isSqlServerConnected = true;
     lastSqlError = null;
 
-    // Verify / create CAR_ and image_user tables with secure schema
-    await sql.query`
-      IF OBJECT_ID(N'dbo.CAR_', N'U') IS NULL
-      BEGIN
-          CREATE TABLE dbo.CAR_ (
-              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-              [carNo] [nvarchar](8) NULL,
-              [bash] [nvarchar](30) NULL,
-              [plet] [nvarchar](30) NULL,
-              [pic] [image] NULL,
-              [date_into] [date] NULL,
-              [Nnote] [nchar](100) NULL,
-              [uuser] [nvarchar](50) NULL,
-              [bar_] [nvarchar](50) NULL,
-              [N_pshknin] [nvarchar](50) NULL,
-              [driver_name] [nvarchar](100) NULL,
-              [mobile] [nvarchar](20) NULL,
-              [address] [nvarchar](200) NULL,
-              [chassis] [nvarchar](50) NULL,
-              [color] [nvarchar](50) NULL,
-              [gear] [nvarchar](50) NULL,
-              [fuel] [nvarchar](50) NULL,
-              [pistons] [nvarchar](50) NULL,
-              [inspector_name] [nvarchar](100) NULL,
-              [price] [nvarchar](50) NULL,
-              [result] [nvarchar](50) NULL,
-              [expire_date] [date] NULL,
-              [lab_name] [nvarchar](100) NULL
-          );
-      END
-      ELSE
-      BEGIN
-          -- Add new columns to existing table safely if they don't exist
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'DD')
-              ALTER TABLE dbo.CAR_ ADD [DD] [datetime] NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'N_pshknin')
-              ALTER TABLE dbo.CAR_ ADD [N_pshknin] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'bar_')
-              ALTER TABLE dbo.CAR_ ADD [bar_] [nvarchar](255) NULL;
-          ELSE
-              ALTER TABLE dbo.CAR_ ALTER COLUMN [bar_] [nvarchar](255) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'driver_name')
-              ALTER TABLE dbo.CAR_ ADD [driver_name] [nvarchar](100) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'mobile')
-              ALTER TABLE dbo.CAR_ ADD [mobile] [nvarchar](20) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'address')
-              ALTER TABLE dbo.CAR_ ADD [address] [nvarchar](200) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'chassis')
-              ALTER TABLE dbo.CAR_ ADD [chassis] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'color')
-              ALTER TABLE dbo.CAR_ ADD [color] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'gear')
-              ALTER TABLE dbo.CAR_ ADD [gear] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'fuel')
-              ALTER TABLE dbo.CAR_ ADD [fuel] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'pistons')
-              ALTER TABLE dbo.CAR_ ADD [pistons] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'inspector_name')
-              ALTER TABLE dbo.CAR_ ADD [inspector_name] [nvarchar](100) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'price')
-              ALTER TABLE dbo.CAR_ ADD [price] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'result')
-              ALTER TABLE dbo.CAR_ ADD [result] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'expire_date')
-              ALTER TABLE dbo.CAR_ ADD [expire_date] [date] NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'lab_name')
-              ALTER TABLE dbo.CAR_ ADD [lab_name] [nvarchar](100) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'car_type')
-              ALTER TABLE dbo.CAR_ ADD [car_type] [nvarchar](100) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Car_group')
-              ALTER TABLE dbo.CAR_ ADD [Car_group] [nvarchar](40) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Model')
-              ALTER TABLE dbo.CAR_ ADD [Model] [nvarchar](4) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qamara')
-              ALTER TABLE dbo.CAR_ ADD [qamara] [nvarchar](17) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'user_reg')
-              ALTER TABLE dbo.CAR_ ADD [user_reg] [nvarchar](30) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'time_reg')
-              ALTER TABLE dbo.CAR_ ADD [time_reg] [nvarchar](20) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'time_into')
-              ALTER TABLE dbo.CAR_ ADD [time_into] [nvarchar](20) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'km')
-              ALTER TABLE dbo.CAR_ ADD [km] [nvarchar](7) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qurs')
-              ALTER TABLE dbo.CAR_ ADD [qurs] [nvarchar](10) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_inserted')
-              ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_id')
-              ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_inserted')
-              ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_id')
-              ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
-      END
+    // Verify / create CAR_ and image_user tables with secure schema (isolated per-table so legacy tables never block connection)
+    try {
+      await sql.query`
+        IF OBJECT_ID(N'dbo.CAR_', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.CAR_ (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [carNo] [nvarchar](8) NULL,
+                [bash] [nvarchar](30) NULL,
+                [plet] [nvarchar](30) NULL,
+                [pic] [image] NULL,
+                [date_into] [date] NULL,
+                [Nnote] [nchar](100) NULL,
+                [uuser] [nvarchar](50) NULL,
+                [bar_] [nvarchar](50) NULL,
+                [N_pshknin] [nvarchar](50) NULL,
+                [driver_name] [nvarchar](100) NULL,
+                [mobile] [nvarchar](20) NULL,
+                [address] [nvarchar](200) NULL,
+                [chassis] [nvarchar](50) NULL,
+                [color] [nvarchar](50) NULL,
+                [gear] [nvarchar](50) NULL,
+                [fuel] [nvarchar](50) NULL,
+                [pistons] [nvarchar](50) NULL,
+                [inspector_name] [nvarchar](100) NULL,
+                [price] [nvarchar](50) NULL,
+                [result] [nvarchar](50) NULL,
+                [expire_date] [date] NULL,
+                [lab_name] [nvarchar](100) NULL
+            );
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'DD')
+                ALTER TABLE dbo.CAR_ ADD [DD] [datetime] NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'N_pshknin')
+                ALTER TABLE dbo.CAR_ ADD [N_pshknin] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'bar_')
+                ALTER TABLE dbo.CAR_ ADD [bar_] [nvarchar](255) NULL;
+            ELSE
+                ALTER TABLE dbo.CAR_ ALTER COLUMN [bar_] [nvarchar](255) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'driver_name')
+                ALTER TABLE dbo.CAR_ ADD [driver_name] [nvarchar](100) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'mobile')
+                ALTER TABLE dbo.CAR_ ADD [mobile] [nvarchar](20) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'address')
+                ALTER TABLE dbo.CAR_ ADD [address] [nvarchar](200) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'chassis')
+                ALTER TABLE dbo.CAR_ ADD [chassis] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'color')
+                ALTER TABLE dbo.CAR_ ADD [color] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'gear')
+                ALTER TABLE dbo.CAR_ ADD [gear] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'fuel')
+                ALTER TABLE dbo.CAR_ ADD [fuel] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'pistons')
+                ALTER TABLE dbo.CAR_ ADD [pistons] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'inspector_name')
+                ALTER TABLE dbo.CAR_ ADD [inspector_name] [nvarchar](100) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'price')
+                ALTER TABLE dbo.CAR_ ADD [price] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'result')
+                ALTER TABLE dbo.CAR_ ADD [result] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'expire_date')
+                ALTER TABLE dbo.CAR_ ADD [expire_date] [date] NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'lab_name')
+                ALTER TABLE dbo.CAR_ ADD [lab_name] [nvarchar](100) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'car_type')
+                ALTER TABLE dbo.CAR_ ADD [car_type] [nvarchar](100) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Car_group')
+                ALTER TABLE dbo.CAR_ ADD [Car_group] [nvarchar](40) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'Model')
+                ALTER TABLE dbo.CAR_ ADD [Model] [nvarchar](4) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qamara')
+                ALTER TABLE dbo.CAR_ ADD [qamara] [nvarchar](17) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'user_reg')
+                ALTER TABLE dbo.CAR_ ADD [user_reg] [nvarchar](30) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'time_reg')
+                ALTER TABLE dbo.CAR_ ADD [time_reg] [nvarchar](20) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'time_into')
+                ALTER TABLE dbo.CAR_ ADD [time_into] [nvarchar](20) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'km')
+                ALTER TABLE dbo.CAR_ ADD [km] [nvarchar](7) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'qurs')
+                ALTER TABLE dbo.CAR_ ADD [qurs] [nvarchar](10) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_inserted')
+                ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'va_id')
+                ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_inserted')
+                ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = 'az_id')
+                ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
+        END
+      `;
+    } catch (carSchemaErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] CAR_ check skipped:`, carSchemaErr.message);
+    }
 
-      -- ئیندێکسە پێویستەکان بۆ خێراکردنی گەڕان و کەمکردنەوەی بارگرانی لەسەر سێرڤەر (١٠٨ گێگابایت / ٢٣ تاقیگە)
-      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_id')
-          CREATE NONCLUSTERED INDEX IX_CAR_id ON dbo.CAR_ (id DESC) INCLUDE (carNo, bash, plet, date_into, N_pshknin);
-      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_date_into_id')
-          CREATE NONCLUSTERED INDEX IX_CAR_date_into_id ON dbo.CAR_ (date_into DESC, id DESC)
-          INCLUDE (carNo, bash, plet, N_pshknin, uuser, user_reg, bar_, Nnote, time_reg, km, qurs, result);
-      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_carNo_id')
-          CREATE NONCLUSTERED INDEX IX_CAR_carNo_id ON dbo.CAR_ (carNo, id DESC)
-          INCLUDE (bash, plet, date_into, N_pshknin, result, uuser, user_reg, driver_name, chassis);
+    try {
+      await sql.query`
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_id')
+            CREATE NONCLUSTERED INDEX IX_CAR_id ON dbo.CAR_ (id DESC) INCLUDE (carNo, bash, plet, date_into, N_pshknin);
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_date_into_id')
+            CREATE NONCLUSTERED INDEX IX_CAR_date_into_id ON dbo.CAR_ (date_into DESC, id DESC)
+            INCLUDE (carNo, bash, plet, N_pshknin, uuser, user_reg, bar_, Nnote, time_reg, km, qurs, result);
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_carNo_id')
+            CREATE NONCLUSTERED INDEX IX_CAR_carNo_id ON dbo.CAR_ (carNo, id DESC)
+            INCLUDE (bash, plet, date_into, N_pshknin, result, uuser, user_reg, driver_name, chassis);
+      `;
+    } catch (idxErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] CAR_ index check skipped:`, idxErr.message);
+    }
 
-      IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
-      BEGIN
-          CREATE TABLE dbo.image_user (
-              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-              [User_] [nvarchar](50) NULL,
-              [permetion] [nvarchar](50) NULL,
-              [on_off] [nvarchar](50) NULL,
-              [password] [nvarchar](255) NULL
-          );
-      END
-      ELSE
-      BEGIN
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'User_')
-              ALTER TABLE dbo.image_user ADD [User_] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'permetion')
-              ALTER TABLE dbo.image_user ADD [permetion] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'on_off')
-              ALTER TABLE dbo.image_user ADD [on_off] [nvarchar](50) NULL;
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'password')
-              ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
-          ELSE
-              ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
-      END
+    try {
+      await sql.query`
+        IF OBJECT_ID(N'dbo.image_user', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.image_user (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [User_] [nvarchar](50) NULL,
+                [permetion] [nvarchar](50) NULL,
+                [on_off] [nvarchar](50) NULL,
+                [password] [nvarchar](255) NULL
+            );
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'User_')
+                ALTER TABLE dbo.image_user ADD [User_] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'permetion')
+                ALTER TABLE dbo.image_user ADD [permetion] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'on_off')
+                ALTER TABLE dbo.image_user ADD [on_off] [nvarchar](50) NULL;
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.image_user') AND name = 'password')
+                ALTER TABLE dbo.image_user ADD [password] [nvarchar](255) NULL;
+            ELSE
+                ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
+        END
+      `;
+    } catch (userSchemaErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] image_user check skipped:`, userSchemaErr.message);
+    }
 
-      IF OBJECT_ID(N'dbo.AZ', N'U') IS NULL
-      BEGIN
-          CREATE TABLE dbo.AZ (
-              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-              [Psulla] [int] NULL,
-              [auto_no] [nvarchar](50) NULL,
-              [bash] [nvarchar](50) NULL,
-              [plet] [nvarchar](50) NULL,
-              [Name_] [nvarchar](150) NULL,
-              [Date_] [date] NULL,
-              [car_type] [nvarchar](250) NULL,
-              [Gear] [nvarchar](50) NULL,
-              [color] [nvarchar](150) NULL,
-              [shassy] [nvarchar](50) NULL,
-              [resulat] [nvarchar](50) NULL,
-              [date_insert] [datetime] NULL,
-              [AA] [nvarchar](50) NULL,
-              [BB] [nvarchar](50) NULL,
-              [DD] [nvarchar](50) NULL,
-              [FF] [nvarchar](50) NULL,
-              [mobile] [nvarchar](14) NULL,
-              [Car_group] [nvarchar](150) NULL,
-              [Feull] [nvarchar](20) NULL,
-              [Model] [nvarchar](4) NULL,
-              [celender] [nvarchar](4) NULL,
-              [N_pshknin] [nvarchar](50) NULL,
-              [NNote_] [nvarchar](100) NULL,
-              [Barcod] [nvarchar](50) NULL,
-              [date_ex] [date] NULL,
-              [adress] [nvarchar](50) NULL
-          );
-      END
+    try {
+      await sql.query`
+        IF OBJECT_ID(N'dbo.AZ', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.AZ (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [Psulla] [int] NULL,
+                [auto_no] [nvarchar](50) NULL,
+                [bash] [nvarchar](50) NULL,
+                [plet] [nvarchar](50) NULL,
+                [Name_] [nvarchar](150) NULL,
+                [Date_] [date] NULL,
+                [car_type] [nvarchar](250) NULL,
+                [Gear] [nvarchar](50) NULL,
+                [color] [nvarchar](150) NULL,
+                [shassy] [nvarchar](50) NULL,
+                [resulat] [nvarchar](50) NULL,
+                [date_insert] [datetime] NULL,
+                [AA] [nvarchar](50) NULL,
+                [BB] [nvarchar](50) NULL,
+                [DD] [nvarchar](50) NULL,
+                [FF] [nvarchar](50) NULL,
+                [mobile] [nvarchar](14) NULL,
+                [Car_group] [nvarchar](150) NULL,
+                [Feull] [nvarchar](20) NULL,
+                [Model] [nvarchar](4) NULL,
+                [celender] [nvarchar](4) NULL,
+                [N_pshknin] [nvarchar](50) NULL,
+                [NNote_] [nvarchar](100) NULL,
+                [Barcod] [nvarchar](50) NULL,
+                [date_ex] [date] NULL,
+                [adress] [nvarchar](50) NULL
+            );
+        END
 
-      IF OBJECT_ID(N'dbo.BB', N'U') IS NULL
-      BEGIN
-          CREATE TABLE dbo.BB (
-              [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-              [Psulla] [int] NULL,
-              [Xx_] [nvarchar](250) NULL,
-              [date_] [date] NULL,
-              [user_] [nvarchar](50) NULL,
-              [AA] [nvarchar](50) NULL,
-              [BBB] [nvarchar](50) NULL,
-              [CCC] [nvarchar](50) NULL,
-              [DDD] [nvarchar](50) NULL,
-              [EEE] [nvarchar](50) NULL
-          );
-      END
+        IF OBJECT_ID(N'dbo.BB', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.BB (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [Psulla] [int] NULL,
+                [Xx_] [nvarchar](250) NULL,
+                [date_] [date] NULL,
+                [user_] [nvarchar](50) NULL,
+                [AA] [nvarchar](50) NULL,
+                [BBB] [nvarchar](50) NULL,
+                [CCC] [nvarchar](50) NULL,
+                [DDD] [nvarchar](50) NULL,
+                [EEE] [nvarchar](50) NULL
+            );
+        END
+      `;
+    } catch (azBbErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] AZ/BB check skipped:`, azBbErr.message);
+    }
 
-      IF OBJECT_ID(N'dbo.XXX', N'U') IS NULL
-      BEGIN
-          CREATE TABLE dbo.XXX (
-              [idd] [int] IDENTITY(1,1) NOT NULL,
-              [id] [int] NULL,
-              [Xx_] [nvarchar](250) NULL,
-              [Group_] [nvarchar](50) NULL
-          );
-          INSERT INTO dbo.XXX ([id], [Xx_]) VALUES
-          (1, N'لایتی پێشەوە کارناکات'),
-          (2, N'لایتی دواوە / ستۆپ شکاوە'),
-          (3, N'تایەکان سوابوون یان خراپن'),
-          (4, N'سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە'),
-          (5, N'جام شکاوە یان درزی تێدایە'),
-          (6, N'دەرچوونی دووکەڵی ڕەش / شین لە گزۆز'),
-          (7, N'دەنگی نائاسایی لە محەرەک'),
-          (8, N'کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)'),
-          (9, N'جامشۆر یان فڵچەی جام کارناکات'),
-          (10, N'شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە');
-      END
-      ELSE
-      BEGIN
-          IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.XXX') AND name = 'Group_')
-              ALTER TABLE dbo.XXX ADD [Group_] [nvarchar](50) NULL;
-      END
-    `;
-    await centralSync.ensureCentralSyncSchema(sql);
+    try {
+      await sql.query`
+        IF OBJECT_ID(N'dbo.XXX', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.XXX (
+                [idd] [int] IDENTITY(1,1) NOT NULL,
+                [id] [int] NULL,
+                [Xx_] [nvarchar](250) NULL,
+                [Group_] [nvarchar](50) NULL
+            );
+            EXEC(N'INSERT INTO dbo.XXX ([id], [Xx_]) VALUES
+              (1, N''لایتی پێشەوە کارناکات''),
+              (2, N''لایتی دواوە / ستۆپ شکاوە''),
+              (3, N''تایەکان سوابوون یان خراپن''),
+              (4, N''سیستەمی ئیستۆپ / فەرمۆن کێشەی هەیە''),
+              (5, N''جام شکاوە یان درزی تێدایە''),
+              (6, N''دەرچوونی دووکەڵی ڕەش / شین لە گزۆز''),
+              (7, N''دەنگی نائاسایی لە محەرەک''),
+              (8, N''کێشە لە سیستەمی ئاڕاستەکردن (هۆڕن / سووکان)''),
+              (9, N''جامشۆر یان فڵچەی جام کارناکات''),
+              (10, N''شاسی / پەیکەری ئۆتۆمبێل کێشەی هەیە'')');
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.XXX') AND name = 'Group_')
+                ALTER TABLE dbo.XXX ADD [Group_] [nvarchar](50) NULL;
+        END
+      `;
+    } catch (xxxErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] XXX check skipped:`, xxxErr.message);
+    }
+    try {
+      await centralSync.ensureCentralSyncSchema(sql);
+    } catch (syncSchemaErr) {
+      console.warn(`⚠️ [CENTRAL-SYNC WARNING] Schema init skipped:`, syncSchemaErr.message);
+    }
     console.log(`🔒 [SECURE SHIELD] Connected to SQL Server [${config.server}/${config.database}]`);
     startCentralSyncTimerIfConfigured();
     return true;
@@ -1314,6 +1344,94 @@ class AzTableService {
       console.error('AzTableService getLatestRecords error:', err.message);
       return [];
     }
+  }
+
+  async ensureBranchConfigsTable() {
+    const pool = await this.getPool();
+    if (!pool) throw new Error('Taqega central database is not connected');
+    await pool.request().query(`
+      IF OBJECT_ID(N'dbo.BranchConfigs', N'U') IS NULL
+      BEGIN
+        CREATE TABLE dbo.BranchConfigs (
+          [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+          [branch_code] [nvarchar](30) NOT NULL,
+          [branch_name] [nvarchar](120) NOT NULL,
+          [server_ip] [nvarchar](120) NOT NULL,
+          [database_name] [nvarchar](120) NOT NULL,
+          [sql_user] [nvarchar](120) NOT NULL,
+          [sql_password] [nvarchar](255) NOT NULL,
+          [port] [int] NOT NULL CONSTRAINT DF_BranchConfigs_port DEFAULT (1433),
+          [windows_auth] [bit] NOT NULL CONSTRAINT DF_BranchConfigs_win DEFAULT (0),
+          [is_active] [bit] NOT NULL CONSTRAINT DF_BranchConfigs_active DEFAULT (1),
+          [updated_at] [datetime] NOT NULL CONSTRAINT DF_BranchConfigs_updated DEFAULT (GETDATE())
+        );
+        CREATE UNIQUE NONCLUSTERED INDEX UX_BranchConfigs_code ON dbo.BranchConfigs (branch_code);
+      END
+    `);
+  }
+
+  async listBranchConfigs() {
+    await this.ensureBranchConfigsTable();
+    const pool = await this.getPool();
+    const res = await pool.request().query(`
+      SELECT id, branch_code, branch_name, server_ip, database_name, port, windows_auth, is_active, updated_at
+      FROM dbo.BranchConfigs
+      WHERE ISNULL(is_active, 1) = 1
+      ORDER BY branch_code ASC, id ASC;
+    `);
+    return res.recordset || [];
+  }
+
+  async getBranchConfigById(branchId) {
+    await this.ensureBranchConfigsTable();
+    const pool = await this.getPool();
+    const req = new sql.Request(pool);
+    req.input('id', sql.Int, parseInt(branchId, 10));
+    const res = await req.query(`
+      SELECT TOP 1 id, branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active
+      FROM dbo.BranchConfigs
+      WHERE id = @id AND ISNULL(is_active, 1) = 1;
+    `);
+    return (res.recordset && res.recordset[0]) || null;
+  }
+
+  async upsertBranchConfig(data) {
+    await this.ensureBranchConfigsTable();
+    const pool = await this.getPool();
+    const req = new sql.Request(pool);
+    req.input('branch_code', sql.NVarChar(30), String(data.branch_code || '').trim());
+    req.input('branch_name', sql.NVarChar(120), String(data.branch_name || '').trim());
+    req.input('server_ip', sql.NVarChar(120), String(data.server_ip || '').trim());
+    req.input('database_name', sql.NVarChar(120), String(data.database_name || '').trim());
+    req.input('sql_user', sql.NVarChar(120), String(data.sql_user || '').trim());
+    req.input('sql_password', sql.NVarChar(255), String(data.sql_password || ''));
+    req.input('port', sql.Int, parseInt(data.port, 10) || 1433);
+    req.input('windows_auth', sql.Bit, data.windows_auth ? 1 : 0);
+
+    const res = await req.query(`
+      IF EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE branch_code = @branch_code)
+      BEGIN
+        UPDATE dbo.BranchConfigs
+        SET branch_name = @branch_name,
+            server_ip = @server_ip,
+            database_name = @database_name,
+            sql_user = @sql_user,
+            sql_password = CASE WHEN LEN(@sql_password) > 0 THEN @sql_password ELSE sql_password END,
+            port = @port,
+            windows_auth = @windows_auth,
+            is_active = 1,
+            updated_at = GETDATE()
+        WHERE branch_code = @branch_code;
+        SELECT TOP 1 id FROM dbo.BranchConfigs WHERE branch_code = @branch_code;
+      END
+      ELSE
+      BEGIN
+        INSERT INTO dbo.BranchConfigs (branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active, updated_at)
+        VALUES (@branch_code, @branch_name, @server_ip, @database_name, @sql_user, @sql_password, @port, @windows_auth, 1, GETDATE());
+        SELECT CAST(SCOPE_IDENTITY() AS INT) AS id;
+      END
+    `);
+    return (res.recordset && res.recordset[0] && res.recordset[0].id) || null;
   }
 }
 
@@ -1630,6 +1748,8 @@ const server = http.createServer((req, res) => {
       lastSqlError: isSqlServerConnected ? null : (lastSqlError ? 'Connection failed' : null),
       serverHost: dbConfig.server,
       dbName: dbConfig.database,
+      branchName: dbConfig.branchName || null,
+      branchCode: dbConfig.branchCode || null,
       port: dbConfig.port || 1433,
       user: dbConfig.user,
       windowsAuth: !!dbConfig.windowsAuth,
@@ -1968,6 +2088,151 @@ const server = http.createServer((req, res) => {
       saveLocalConfig();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ success: true }));
+    });
+    return;
+  }
+
+  // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
+  if (pathname === '/api/branch-configs' && req.method === 'GET') {
+    const session = verifySession(req);
+    const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+    if (!isSessionAdmin) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Admin authentication required' }));
+    }
+    azService.listBranchConfigs()
+      .then((branches) => {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, branches }));
+      })
+      .catch((err) => {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      });
+    return;
+  }
+
+  if (pathname === '/api/branch-configs/list' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+    sanitizeBody(req, async (err, data) => {
+      if (err || !data) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid payload' }));
+      }
+      const session = verifySession(req);
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && data.adminPassword) ? await verifyAdminPassword(data.adminPassword) : false;
+      if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: '❌ تێپەڕەوشەی ئەدمین پێویستە بۆ هێنانی لیستی لقەکان' }));
+      }
+      clearFailedLogin(clientIp);
+      try {
+        const branches = await azService.listBranchConfigs();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: e.message }));
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/apply-branch-config' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+    sanitizeBody(req, async (err, data) => {
+      if (err || !data || !data.branchId) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'branchId required' }));
+      }
+      const session = verifySession(req);
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && data.adminPassword) ? await verifyAdminPassword(data.adminPassword) : false;
+      if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: '❌ تێپەڕەوشەی ئەدمین پێویستە بۆ گۆڕینی سێرڤەر' }));
+      }
+      clearFailedLogin(clientIp);
+      try {
+        const branch = await azService.getBranchConfigById(data.branchId);
+        if (!branch) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Branch configuration not found' }));
+        }
+        dbConfig.server = String(branch.server_ip || '').trim();
+        dbConfig.database = String(branch.database_name || '').trim();
+        dbConfig.user = String(branch.sql_user || '').trim();
+        dbConfig.password = String(branch.sql_password || '');
+        dbConfig.port = parseInt(branch.port, 10) || 1433;
+        dbConfig.windowsAuth = !!branch.windows_auth;
+        dbConfig.branchCode = branch.branch_code;
+        dbConfig.branchName = branch.branch_name;
+        dbConfig.setupCompleted = true;
+
+        saveLocalConfig();
+        const connected = await initSqlServer(dbConfig);
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          connected,
+          isSqlServerConnected,
+          branchCode: branch.branch_code,
+          branchName: branch.branch_name,
+          serverHost: dbConfig.server,
+          dbName: dbConfig.database,
+          message: connected
+            ? `✅ پەیوەندی بە سەرکەوتوویی بەسترا بە لق: ${branch.branch_name} (${dbConfig.server})`
+            : `⚠️ کۆنفیگرەیشن لە تەیبڵی ناوەندی وەرگیرا، بەڵام پەیوەندی بە ${dbConfig.server} نەکرا.`
+        }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: e.message }));
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/save-branch-config' && req.method === 'POST') {
+    if (isIpThrottled(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Too many failed attempts. Please wait 3 minutes.' }));
+    }
+    sanitizeBody(req, async (err, data) => {
+      if (err || !data || !data.branch_code || !data.branch_name || !data.server_ip || !data.database_name || !data.sql_user) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'branch_code, branch_name, server_ip, database_name, sql_user required' }));
+      }
+      const session = verifySession(req);
+      const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+      const validAdminPass = (!isSessionAdmin && data.adminPassword) ? await verifyAdminPassword(data.adminPassword) : false;
+      if (!isSessionAdmin && !validAdminPass) {
+        recordFailedLogin(clientIp);
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: '❌ تێپەڕەوشەی ئەدمین پێویستە' }));
+      }
+      clearFailedLogin(clientIp);
+      try {
+        const id = await azService.upsertBranchConfig(data);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          id,
+          message: `✅ کۆنفیگرەیشنی لق (${data.branch_name}) لە تەیبڵی dbo.BranchConfigs پاشەکەوتکرا.`
+        }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: e.message }));
+      }
     });
     return;
   }

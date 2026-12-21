@@ -28,6 +28,7 @@ if (fs.existsSync(systemNodeExe)) {
 }
 
 fs.copyFileSync(path.join(rootDir, 'server.js'), path.join(distDir, 'server.js'));
+if (fs.existsSync(path.join(rootDir, 'central-sync.js'))) fs.copyFileSync(path.join(rootDir, 'central-sync.js'), path.join(distDir, 'central-sync.js'));
 fs.copyFileSync(path.join(rootDir, 'auto-updater.js'), path.join(distDir, 'auto-updater.js'));
 fs.copyFileSync(path.join(rootDir, 'version.json'), path.join(distDir, 'version.json'));
 fs.copyFileSync(path.join(rootDir, 'github-sync.js'), path.join(distDir, 'github-sync.js'));
@@ -282,7 +283,12 @@ const readmeTxt = `تۆماری تاقیگەکان — سیستەمی تۆمار
 fs.writeFileSync(path.join(distDir, 'README-TABLET.txt'), readmeTxt, 'utf8');
 
 console.log('📦 Compressing into standalone ZIP package...');
-const zipFile = path.join(rootDir, 'Car-Management-Tablet-Setup.zip');
+let pkgVersion = '1.8.66';
+try {
+  const vJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'version.json'), 'utf8'));
+  if (vJson && vJson.version) pkgVersion = String(vJson.version).trim();
+} catch (_) {}
+const zipFile = path.join(rootDir, `Car-Management-Desktop-Setup-v${pkgVersion}.zip`);
 if (fs.existsSync(zipFile)) {
   try { fs.unlinkSync(zipFile); } catch(e) {}
 }
@@ -302,4 +308,12 @@ try {
 console.log('🎉 STANDALONE TABLET SETUP PACKAGE CREATED SUCCESSFULLY!');
 console.log('📁 Output Folder:', distDir);
 console.log('📦 Output ZIP File:', zipFile);
+
+// Compile single-file self-extracting installer EXE (no manual ZIP extraction needed)
+const singleExe = path.join(rootDir, `Car-Management-Desktop-Setup-v${pkgVersion}.exe`);
+if (fs.existsSync(cscPath) && fs.existsSync(path.join(rootDir, 'SingleInstaller.cs')) && fs.existsSync(zipFile)) {
+  console.log('🔨 Compiling single-file installer EXE:', path.basename(singleExe));
+  execSync(`"${cscPath}" /target:winexe ${iconFlag} /out:"${singleExe}" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:"${zipFile}",payload.zip "${path.join(rootDir, 'SingleInstaller.cs')}"`);
+  console.log('✅ Single-file EXE Installer created:', singleExe);
+}
 

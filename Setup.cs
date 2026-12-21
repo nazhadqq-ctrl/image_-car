@@ -57,32 +57,49 @@ namespace CarSetup
                     Directory.CreateDirectory(destDir);
                 }
 
-                // Stop any running CarManagementSystem node.exe before robocopy so files aren't locked
+                // Stop any running CarManagement, Start-App, msedgewebview2, or server.js node.exe processes before robocopy so files & Mutex aren't locked
                 try
                 {
                     ProcessStartInfo stopPsi = new ProcessStartInfo("powershell.exe",
-                        "-NoProfile -NonInteractive -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='node.exe'\\\" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"");
+                        "-NoProfile -NonInteractive -Command \"" +
+                        "Get-Process -Name CarManagement,Start-App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; " +
+                        "Get-CimInstance Win32_Process -Filter \\\"Name='msedgewebview2.exe'\\\" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; " +
+                        "Get-CimInstance Win32_Process -Filter \\\"Name='node.exe'\\\" | Where-Object { $_.CommandLine -like '*CarManagementSystem*' -or $_.CommandLine -like '*server.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" +
+                        "\"");
                     stopPsi.WindowStyle = ProcessWindowStyle.Hidden;
                     stopPsi.CreateNoWindow = true;
                     stopPsi.UseShellExecute = false;
                     using (Process sp = Process.Start(stopPsi))
                     {
-                        sp.WaitForExit(3000);
+                        sp.WaitForExit(5000);
                     }
+                    System.Threading.Thread.Sleep(800);
                 }
                 catch { }
 
-                // Copy all files using robocopy with bounded retries (/R:2 /W:1 prevents hanging on locked files)
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = "robocopy.exe";
-                psi.Arguments = string.Format("\"{0}\" \"{1}\" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /nc /ns /np", srcDir, destDir);
-                psi.WindowStyle = ProcessWindowStyle.Hidden;
-                psi.CreateNoWindow = true;
-                psi.UseShellExecute = false;
-
-                using (Process p = Process.Start(psi))
+                // Copy all files using robocopy, excluding runtime profile/log dirs so locked cache files never fail the copy
+                int roboExit = 0;
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    p.WaitForExit();
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = "robocopy.exe";
+                    psi.Arguments = string.Format("\"{0}\" \"{1}\" /E /IS /IT /R:2 /W:1 /XD WebView2Data AppProfile .git /XF *.log /NFL /NDL /NJH /NJS /nc /ns /np", srcDir, destDir);
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    psi.CreateNoWindow = true;
+                    psi.UseShellExecute = false;
+
+                    using (Process p = Process.Start(psi))
+                    {
+                        p.WaitForExit();
+                        roboExit = p.ExitCode;
+                    }
+                    if (roboExit < 8) break;
+                    System.Threading.Thread.Sleep(1000);
+                }
+                if (roboExit >= 8)
+                {
+                    MessageBox.Show("Error copying application files (robocopy code " + roboExit + "). Please close any open app windows and try again.", "Setup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
                 }
 
                 // Target paths
@@ -94,10 +111,10 @@ namespace CarSetup
                 }
                 string iconPath = Path.Combine(destDir, "app.ico");
 
-                // Determine Desktop directory (support OneDrive Desktop if present)
+                // Use the real active Windows Desktop directory, plus OneDrive Desktop if it exists and differs
+                string activeDesktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string onedriveDesktop = Path.Combine(userProfile, "OneDrive", "Desktop");
-                string desktopDir = Directory.Exists(onedriveDesktop) ? onedriveDesktop : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
                 string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
 
                 string shortcutDesc = AppTitleKurdish + " — دیزاین و پرۆگرامسازی: NAZHAD Q. MAHAMMED";
@@ -106,20 +123,22 @@ namespace CarSetup
                 string launchArgs = File.Exists(targetExe) ? "" : "\"" + targetVbs + "\"";
 
                 // Create Desktop Shortcut with IShellLinkW (Full Unicode Support)
-                CreateShortcut(Path.Combine(desktopDir, ShortcutFileName), launchTarget, launchArgs, destDir, iconPath, shortcutDesc);
+                CreateShortcut(Path.Combine(activeDesktopDir, ShortcutFileName), launchTarget, launchArgs, destDir, iconPath, shortcutDesc);
+                if (Directory.Exists(onedriveDesktop) && !string.Equals(onedriveDesktop.TrimEnd('\\'), activeDesktopDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                {
+                    CreateShortcut(Path.Combine(onedriveDesktop, ShortcutFileName), launchTarget, launchArgs, destDir, iconPath, shortcutDesc);
+                }
 
                 // Create Start Menu Shortcut
                 CreateShortcut(Path.Combine(programsDir, ShortcutFileName), launchTarget, launchArgs, destDir, iconPath, shortcutDesc);
 
-                // Launch App
-                if (File.Exists(targetExe))
-                {
-                    Process.Start(targetExe);
-                }
-                else
-                {
-                    Process.Start("wscript.exe", "\"" + targetVbs + "\"");
-                }
+                // Launch App with explicit WorkingDirectory
+                ProcessStartInfo launchPsi = new ProcessStartInfo();
+                launchPsi.FileName = launchTarget;
+                launchPsi.Arguments = launchArgs;
+                launchPsi.WorkingDirectory = destDir;
+                launchPsi.UseShellExecute = true;
+                Process.Start(launchPsi);
 
                 MessageBox.Show(
                     "\u2705 \u0628\u06D5 \u0633\u06D5\u0631\u06A9\u06D5\u0648\u062A\u0648\u0648\u06CC \u0644\u06D5\u0633\u06D5\u0631 \u0626\u06D5\u0645 \u0626\u0627\u0645\u064E\u06CC\u0631\u06D5 \u062F\u0627\u0645\u06D5\u0632\u0631\u0627!\n\n" +

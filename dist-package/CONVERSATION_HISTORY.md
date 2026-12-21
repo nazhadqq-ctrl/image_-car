@@ -1,8 +1,43 @@
 # تۆماری فەرمی وتووێژ و مێژووی گۆڕانکارییەکان (Official Conversation & Session History)
 ## پڕۆژەی سیستەمی پشکنین و بەڕێوەبردنی ئۆتۆمبێل (Car Management & Inspection System)
 - **سەرپەرشتیار و گەشەپێدەر:** نەژاد قادر محەمەد (NAZHAD Q. MAHAMMED)
-- **بەرواری کۆتایی هاتن:** 2026-12-05
-- **دوایین وەشان:** v1.8.56 (Build 1375)
+- **بەرواری کۆتایی هاتن:** 2026-12-19
+- **دوایین وەشان:** v1.8.64 (Build 1399)
+
+---
+
+## پوختەی وەشانی v1.8.64 (Build 1399):
+- **سێتەپی سەربەخۆی سێرڤەر ([ServerSetup.cs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/ServerSetup.cs)، [build-server-setup.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/build-server-setup.js)):**
+  1. دروستکردنی `Server-Setup.exe` و پاکێجی `Car-Management-Server-Setup.zip` کە بە یەک کلیک هەموو فایلەکان (لەگەڵ `bin/node.exe`) دەباتە ناو `C:\CarManagementServer`.
+  2. کردنەوەی پۆرتەکانی `1433` (SQL Server)، `3002` (App HTTP) و `3443` (App HTTPS) لە Windows Firewall بە شێوەی خۆکار.
+  3. تۆمارکردنی [start-server-watchdog.vbs](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/start-server-watchdog.vbs) لە Task Scheduler (`CarManagementServerWatchdog`) بۆ کارکردنی ٢٤/٧ لەگەڵ هەڵبوونی ویندۆز.
+- **هاوتاکردنی ٢٣ شوێن بێ دووبارەبوونەوە و خشتەی گەڕانی ناوەندی ([central-sync.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/central-sync.js)، [server.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/server.js)):**
+  1. زیادکردنی `sync_uuid` و `synced_at` لە `dbo.CAR_` و دروستکردنی خشتەی `dbo.CAR_CENTRAL` بە کلیلێکی بێهاوتا `(branch_id, local_id)` و `MERGE` تا هیچ تۆمارێک دووبارە نەبێتەوە.
+  2. زیادکردنی ئیندێکسی `IX_CAR_CENTRAL_BAR` و ئێندپۆینتەکانی `/api/central-sync/upload`، `/api/central-sync/trigger`، `/api/central-sync/status`، `/api/central-search`، `/api/central-image`، و `/api/https-info`.
+- **فۆرمی گەڕانی ناوەندی بە بارکۆد و کامێرای پشتەوەی مۆبایل تەنها بۆ `admin` ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):**
+  1. قفڵکردنی گەڕانی ناوەندی بە `requireMasterAdmin` لە سێرڤەر و `isMasterAdminUser()` لە ڕووکاردا تەنها بۆ یوزەری `admin`.
+  2. دروستکردنی تابی `#tab-central-barcode-btn`، فۆرمی گەڕان و DataGridView (`#central-barcode-dgv-table`)، لەگەڵ گواستنەوەی خۆکار بۆ HTTPS (`3443`)، کردنەوەی هەمیشەیی کامێرای پشتەوە (`openRearCameraStream` + `ZXing` fallback)، و بەدیلە ئۆتۆماتیکییەکەی `#central-barcode-file-input` بەبێ هیچ هەڵەیەک.
+
+---
+
+## پوختەی وەشانی v1.8.59 (Build 1390):
+- **چاککردنی ئاراستەی RTL لە ڕیزی یەکەمی فۆرمی «تۆمارکردنی کەموکوڕی ئۆتۆمبێل» ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)):**
+  1. زیادکردنی `dir="rtl"` بۆ ڕیزی یەکەم تا خانەی «گرووپی کەموکوڕی» (`#df-group-input`) لە لای ڕاست (یەکەم خانە) دەرکەوێت.
+
+---
+
+## پوختەی وەشانی v1.8.58 (Build 1385):
+- **خستنەپێشەوەی خانەی «گرووپی کەموکوڕی» لە فۆرمی «تۆمارکردنی کەموکوڕی ئۆتۆمبێل» ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)):**
+  1. دانانی `#df-group-input` لە سەرەتای ڕیزی یەکەم (پێش `#df-code-input` و `#df-Xx_-select`) بۆ هەڵبژاردنی گرووپ پێش هەموو شتێک.
+
+---
+
+## پوختەی وەشانی v1.8.57 (Build 1380):
+- **جێگیرکردنی بەهای بنەڕەتی و گەڕاندنەوەی خۆکار لە فۆرمی «زانیاری ئوتومبێل» ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)، [app.js](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/app.js)):**
+  1. **بەهای بنەڕەتی «تایبەت» و «سلێمانى»:** خانەی بەش (`#car-bash`) بە شێوەی بنەڕەتی لەسەر `تایبەت` و خانەی پارێزگا (`#car-plet`) لەسەر `سلێمانى` جێگیر کران لەگەڵ مانەوەی ئازادی هەڵبژاردن.
+  2. **گەڕاندنەوەی خۆکار دوای پاشەکەوت (`resetScannerForm`):** دوای داگرتنی دوگمەی «داگرتن بۆ پاشەکەوت»، هەر دەق یان هەڵبژاردنێک هەبێت، خانەکان دەخرێنەوە سەر `تایبەت` و `سلێمانى`.
+- **ڕێکخستنی شوێنی «گرووپی کەموکوڕی» لە فۆرمی «تۆمارکردنی کەموکوڕی ئۆتۆمبێل» ([index.html](file:///C:/Users/Nazha/.gemini/antigravity/scratch/image_-car/public/index.html)):**
+  1. هێنانی کۆمبۆبۆکسی `#df-group-input` ڕێک پێش خانەی «هەڵبژاردنی خێرا لە لیست (بۆ مۆبایل)» (`#df-Xx_-select`).
 
 ---
 

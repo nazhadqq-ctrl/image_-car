@@ -1700,14 +1700,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const cfgPassInput = document.getElementById('cfg-password');
 
   // Password visibility toggle
-  btnTogglePass.addEventListener('click', () => {
-    const isPass = cfgPassInput.type === 'password';
-    cfgPassInput.type = isPass ? 'text' : 'password';
-    btnTogglePass.innerHTML = isPass
-      ? '<i data-lucide="eye-off" style="width:16px;height:16px;"></i>'
-      : '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
-    if (window.lucide) lucide.createIcons();
-  });
+  if (btnTogglePass && cfgPassInput) {
+    btnTogglePass.addEventListener('click', () => {
+      const isPass = cfgPassInput.type === 'password';
+      cfgPassInput.type = isPass ? 'text' : 'password';
+      btnTogglePass.innerHTML = isPass
+        ? '<i data-lucide="eye-off" style="width:16px;height:16px;"></i>'
+        : '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
+      if (window.lucide) lucide.createIcons();
+    });
+  }
 
   // Admin Password visibility toggle
   const btnToggleCfgAdminPass = document.getElementById('btn-toggle-cfg-admin-pass');
@@ -1724,11 +1726,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Windows Auth toggle
-  winAuthCheckbox.addEventListener('change', () => {
-    const isWin = winAuthCheckbox.checked;
-    document.getElementById('grp-sql-user').style.opacity = isWin ? '0.4' : '1';
-    document.getElementById('grp-sql-pass').style.opacity = isWin ? '0.4' : '1';
-  });
+  if (winAuthCheckbox) {
+    winAuthCheckbox.addEventListener('change', () => {
+      const isWin = winAuthCheckbox.checked;
+      const gUser = document.getElementById('grp-sql-user');
+      const gPass = document.getElementById('grp-sql-pass');
+      if (gUser) gUser.style.opacity = isWin ? '0.4' : '1';
+      if (gPass) gPass.style.opacity = isWin ? '0.4' : '1';
+    });
+  }
 
   async function fetchServerStatus() {
     try {
@@ -1741,7 +1747,13 @@ document.addEventListener('DOMContentLoaded', () => {
         headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected</span>`;
         if (sqlStatusBanner) {
           sqlStatusBanner.className = 'config-status-banner connected';
-          sqlStatusText.textContent = `Connected to: ${data.serverHost} (${data.dbName})`;
+          const matchedProfile = (data.savedServers || []).find(s => s.server === data.serverHost && s.database === data.dbName);
+          const labLabel = (data.branchName && String(data.branchName).trim())
+            ? String(data.branchName).trim()
+            : (matchedProfile && matchedProfile.name)
+              ? matchedProfile.name
+              : (data.dbName || 'Server');
+          sqlStatusText.textContent = `Connected to: ${labLabel}`;
         }
       } else {
         headerStatus.innerHTML = `<span style="color:var(--accent-amber); font-weight:700;">⚠️ Standby Mode</span>`;
@@ -1770,6 +1782,10 @@ document.addEventListener('DOMContentLoaded', () => {
             </option>
           `).join('');
       }
+
+      if (isCurrentUserAdmin() && typeof loadBranchConfigs === 'function') {
+        loadBranchConfigs(true);
+      }
     } catch (err) {
       if (sqlStatusBanner) {
         sqlStatusBanner.className = 'config-status-banner error';
@@ -1778,8 +1794,123 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ─── CENTRAL BRANCH CONFIGS (dbo.BranchConfigs on Taqega / 62.201.232.190) ───
+  const cfgBranchSelect = document.getElementById('cfg-branch-select');
+  const btnLoadBranchConfigs = document.getElementById('btn-load-branch-configs');
+  const btnApplyBranchConfig = document.getElementById('btn-apply-branch-config');
+  const btnSaveToBranchTable = document.getElementById('btn-save-to-branch-table');
+
+  async function loadBranchConfigs(silent = false) {
+    if (!cfgBranchSelect) return;
+    const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+    try {
+      const res = isCurrentUserAdmin()
+        ? await authFetch('/api/branch-configs')
+        : await authFetch('/api/branch-configs/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adminPassword })
+          });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (!silent) alert(data.error || '⚠️ نەتوانرا لیستی لقەکان بهێنرێت');
+        return;
+      }
+      const list = data.branches || [];
+      cfgBranchSelect.innerHTML = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
+        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)} / ${escapeHtml(b.database_name)}]</option>`).join('');
+      if (!silent && list.length === 0) {
+        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە — دەتوانیت لێرەوە لقەکان پاشەکەوت بکەیت بۆ ناو تەیبڵەکە.');
+      }
+    } catch (err) {
+      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان: ' + err.message);
+    }
+  }
+
+  if (btnLoadBranchConfigs) {
+    btnLoadBranchConfigs.addEventListener('click', () => loadBranchConfigs(false));
+  }
+
+  if (btnApplyBranchConfig) {
+    btnApplyBranchConfig.addEventListener('click', async () => {
+      const branchId = cfgBranchSelect ? cfgBranchSelect.value : '';
+      if (!branchId) {
+        alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
+        return;
+      }
+      const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+      if (sqlStatusBanner && sqlStatusText) {
+        sqlStatusBanner.className = 'config-status-banner';
+        sqlStatusText.textContent = '⏳ وەرگرتنی کۆنفیگرەیشن لە تەیبڵی ناوەندی و پەیوەندیکردن...';
+      }
+      try {
+        const res = await authFetch('/api/apply-branch-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ branchId, adminPassword })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
+          await fetchServerStatus();
+          if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        } else {
+          alert(data.error || '⚠️ هەڵە لە پەیوەندیکردن');
+        }
+      } catch (err) {
+        alert('❌ هەڵە: ' + err.message);
+      }
+    });
+  }
+
+  if (btnSaveToBranchTable) {
+    btnSaveToBranchTable.addEventListener('click', async () => {
+      const branchName = (document.getElementById('cfg-server-name')?.value || '').trim();
+      const serverIp = (document.getElementById('cfg-server-ip')?.value || '').trim();
+      const dbName = (document.getElementById('cfg-database')?.value || '').trim();
+      const sqlUser = (document.getElementById('cfg-user')?.value || '').trim();
+      const sqlPassword = document.getElementById('cfg-password')?.value || '';
+      const port = parseInt(document.getElementById('cfg-port')?.value || '1433', 10) || 1433;
+      const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+
+      if (!serverIp || !dbName || !sqlUser || !sqlPassword) {
+        alert('⚠️ تکایە Server IP و Database Name و SQL Username و SQL Password پڕبکەرەوە!');
+        return;
+      }
+      const branchCode = prompt('کۆدی لق بنووسە (بۆ نموونە B01 تا B23):', branchName ? branchName.slice(0, 20) : 'B01');
+      if (!branchCode || !branchCode.trim()) return;
+
+      try {
+        const res = await authFetch('/api/save-branch-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            branch_code: branchCode.trim(),
+            branch_name: branchName || `${serverIp} (${dbName})`,
+            server_ip: serverIp,
+            database_name: dbName,
+            sql_user: sqlUser,
+            sql_password: sqlPassword,
+            port,
+            windows_auth: !!winAuthCheckbox.checked,
+            adminPassword
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(data.message);
+          loadBranchConfigs(true);
+        } else {
+          alert(data.error || '⚠️ هەڵە لە پاشەکەوتکردن');
+        }
+      } catch (err) {
+        alert('❌ هەڵە: ' + err.message);
+      }
+    });
+  }
+
   // Switch server on dropdown change (Requires Admin Session or Password)
-  savedServersSelect.addEventListener('change', async () => {
+  if (savedServersSelect) savedServersSelect.addEventListener('change', async () => {
     const serverId = savedServersSelect.value;
     if (!serverId) return;
 
@@ -1819,7 +1950,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // New Profile Button
-  document.getElementById('btn-new-server-profile').addEventListener('click', () => {
+  const btnNewServerProfile = document.getElementById('btn-new-server-profile');
+  if (btnNewServerProfile) btnNewServerProfile.addEventListener('click', () => {
     document.getElementById('cfg-server-name').value = '';
     document.getElementById('cfg-server-ip').value = '';
     document.getElementById('cfg-database').value = '';
@@ -1831,7 +1963,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Test Connection Button
-  btnTestSql.addEventListener('click', async () => {
+  if (btnTestSql) btnTestSql.addEventListener('click', async () => {
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
 
     const payload = {
@@ -1877,7 +2009,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Save SQL Configuration Form
-  sqlConfigForm.addEventListener('submit', async (e) => {
+  if (sqlConfigForm) sqlConfigForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
@@ -1893,7 +2025,7 @@ document.addEventListener('DOMContentLoaded', () => {
       adminPassword: adminPassword
     };
 
-    if (payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
+    if (!window.__IS_NATIVE_WEBVIEW2 && payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
       localStorage.setItem('car_app_server_url', 'http://' + payload.server + ':3002');
     }
 
@@ -3364,7 +3496,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setupCustomCombobox(configOrPrefix, dataList) {
-    let inputId, menuId, arrowId, wrapId;
+    let inputId, menuId, arrowId, wrapId, strict = false, allowEmpty = false;
     if (typeof configOrPrefix === 'string') {
       inputId = configOrPrefix;
       menuId = `${configOrPrefix}-dropdown-menu`;
@@ -3375,6 +3507,8 @@ document.addEventListener('DOMContentLoaded', () => {
       menuId = configOrPrefix.menuId;
       arrowId = configOrPrefix.arrowId;
       wrapId = configOrPrefix.wrapId;
+      strict = !!configOrPrefix.strict;
+      allowEmpty = !!configOrPrefix.allowEmpty;
     }
     const input = document.getElementById(inputId);
     const menu = document.getElementById(menuId);
@@ -3386,13 +3520,32 @@ document.addEventListener('DOMContentLoaded', () => {
     let highlightedIndex = 0;
     let currentFiltered = dataList || [];
     let isSelecting = false;
+    let lastValidValue = (dataList || []).includes(input.value) ? input.value : '';
+
+    function enforceStrictValue() {
+      if (!strict) return;
+      const list = dataList || [];
+      const current = input.value;
+      if (allowEmpty && current.trim() === '') {
+        input.value = '';
+        lastValidValue = '';
+        return;
+      }
+      if (list.includes(current)) {
+        lastValidValue = current;
+      } else {
+        input.value = (lastValidValue && list.includes(lastValidValue)) ? lastValidValue : '';
+      }
+    }
 
     function renderMenu(filterText = '') {
       currentFiltered = filterCustomComboboxList(dataList, filterText);
       highlightedIndex = currentFiltered.length > 0 ? 0 : -1;
 
       if (currentFiltered.length === 0) {
-        menu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
+        menu.innerHTML = strict
+          ? `<div class="custom-dropdown-empty">❌ هیچ بژاردەیەک نەدۆزرایەوە — تکایە تەنها لە لیستەکە هەڵبژێرە</div>`
+          : `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم دەقە بنووسیت: "<strong>${escapeHtml(filterText)}</strong>"</div>`;
       } else {
         menu.innerHTML = currentFiltered.map((item, index) => `
           <div class="custom-dropdown-item ${index === 0 ? 'highlighted-item' : ''}" data-index="${index}" data-value="${escapeHtml(item)}" style="${index === 0 ? 'background: rgba(56, 189, 248, 0.25);' : ''}">
@@ -3421,6 +3574,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function applySelection(value, silentChange = false) {
       isSelecting = true;
       input.value = value;
+      lastValidValue = value;
       menu.style.display = 'none';
       if (!silentChange) {
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3429,6 +3583,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     input.addEventListener('focus', () => {
+      if (strict && (dataList || []).includes(input.value)) {
+        lastValidValue = input.value;
+      }
       if (!isSelecting) renderMenu(input.value.trim());
     });
     input.addEventListener('click', () => {
@@ -3474,6 +3631,7 @@ document.addEventListener('DOMContentLoaded', () => {
           applySelection(selectedVal, inputId === 'search-car-plet');
         } else {
           menu.style.display = 'none';
+          enforceStrictValue();
         }
         if (inputId === 'search-car-plet') {
           performDatabaseSearch(false);
@@ -3488,10 +3646,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (menu.style.display === 'flex' && currentFiltered.length > 0) {
           const selectedVal = currentFiltered[highlightedIndex >= 0 ? highlightedIndex : 0];
           applySelection(selectedVal);
+        } else {
+          enforceStrictValue();
         }
         menu.style.display = 'none';
       } else if (e.key === 'Escape') {
         menu.style.display = 'none';
+        enforceStrictValue();
       }
     });
 
@@ -3530,6 +3691,7 @@ document.addEventListener('DOMContentLoaded', () => {
     input.addEventListener('blur', () => {
       setTimeout(() => {
         if (menu) menu.style.display = 'none';
+        enforceStrictValue();
       }, 200);
     });
 
@@ -3545,14 +3707,17 @@ document.addEventListener('DOMContentLoaded', () => {
     inputId: 'car-plet',
     menuId: 'plet-dropdown-menu',
     arrowId: 'plet-arrow-btn',
-    wrapId: 'plet-combobox-wrap'
+    wrapId: 'plet-combobox-wrap',
+    strict: true
   }, pletList);
 
   setupCustomCombobox({
     inputId: 'search-car-plet',
     menuId: 'search-plet-dropdown-menu',
     arrowId: 'search-plet-arrow-btn',
-    wrapId: 'search-plet-combobox-wrap'
+    wrapId: 'search-plet-combobox-wrap',
+    strict: true,
+    allowEmpty: true
   }, pletList);
 
   // لیستی بژاردە ستانداردەکان بۆ کۆمبۆبۆکسەکان
@@ -3591,10 +3756,23 @@ document.addEventListener('DOMContentLoaded', () => {
   window.carGroupList = (window.carGroupList && window.carGroupList.length) ? window.carGroupList : defaultCarGroups;
   window.inspectorList = window.inspectorList || ['پشکنەری سەرەکی'];
 
+  // ڕێگری لە گۆڕینی بەهاکانی <select> بەهۆی سکرۆڵی ماوس (wheel) لە کاتی فۆکسدا
+  ['car-bash', 'car-N_pshknin', 'search-car-bash', 'df-BBB', 'df-DDD'].forEach(selId => {
+    const selEl = document.getElementById(selId);
+    if (selEl) {
+      selEl.addEventListener('wheel', (e) => {
+        if (document.activeElement === selEl) {
+          e.preventDefault();
+          selEl.blur();
+        }
+      }, { passive: false });
+    }
+  });
+
   // چالاککردنی هەموو کۆمبۆبۆکسەکان لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل
-  setupCustomCombobox('cd-bash', bashList);
-  setupCustomCombobox('cd-plet', pletList);
-  setupCustomCombobox('cd-N_pshknin', nPshkninList);
+  setupCustomCombobox({ inputId: 'cd-bash', menuId: 'cd-bash-dropdown-menu', arrowId: 'cd-bash-arrow-btn', wrapId: 'cd-bash-combobox-wrap', strict: true }, bashList);
+  setupCustomCombobox({ inputId: 'cd-plet', menuId: 'cd-plet-dropdown-menu', arrowId: 'cd-plet-arrow-btn', wrapId: 'cd-plet-combobox-wrap', strict: true }, pletList);
+  setupCustomCombobox({ inputId: 'cd-N_pshknin', menuId: 'cd-N_pshknin-dropdown-menu', arrowId: 'cd-N_pshknin-arrow-btn', wrapId: 'cd-N_pshknin-combobox-wrap', strict: true }, nPshkninList);
   setupCustomCombobox('cd-carGroup', window.carGroupList);
   setupCustomCombobox('cd-address', window.addressList);
   setupCustomCombobox('cd-color', window.colorList);
@@ -3774,6 +3952,22 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (!bash && bashInput) bashInput.focus();
       else if (!plet && pletInput) pletInput.focus();
       else if (!N_pshknin && nPshkninInput) nPshkninInput.focus();
+      return;
+    }
+
+    if (!bashList.includes(bash)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (bashInput) bashInput.focus();
+      return;
+    }
+    if (!pletList.includes(plet)) {
+      alert('⚠️ تکایە ناوی پارێزگا یان شوێن تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (pletInput) pletInput.focus();
+      return;
+    }
+    if (!nPshkninList.includes(N_pshknin)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      if (nPshkninInput) nPshkninInput.focus();
       return;
     }
 
@@ -4545,6 +4739,24 @@ document.addEventListener('DOMContentLoaded', () => {
       if (carNoInput) carNoInput.focus();
       return;
     }
+    if (!bashList.includes(bash)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-bash');
+      if (el) el.focus();
+      return;
+    }
+    if (!pletList.includes(plet)) {
+      alert('⚠️ تکایە پارێزگا تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-plet');
+      if (el) el.focus();
+      return;
+    }
+    if (N_pshknin && !nPshkninList.includes(N_pshknin)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە (نابێت دەستکاری تێکستەکە بکرێت)!');
+      const el = document.getElementById('cd-N_pshknin');
+      if (el) el.focus();
+      return;
+    }
 
     if (window.__isCarBlockedByAZ) {
       alert('🛑 ئەم ئۆتۆمبێلە لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
@@ -4688,13 +4900,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const isFailedPrint = String(curResult).includes("دەرنەچوو");
         const autoPrintPages = isFailedPrint ? "١ پەڕە (دەرنەچووە)" : "٢ پەڕە (دەرچووە)";
 
+        const vaBadgeText = (data.vaSync && data.vaSync.inserted)
+          ? ' | 📤 VA (Taqega): تۆمارکرا'
+          : (data.vaSync && data.vaSync.alreadyExists)
+            ? ' | ℹ️ VA: پێشتر تۆمارکراوە'
+            : (data.vaSync && data.vaSync.error)
+              ? ' | ⚠️ VA: هەڵەی ناردن'
+              : '';
+
         const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
         if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
           assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
           assuranceBadge.style.border = '1.5px solid #10b981';
           assuranceBadge.style.color = '#34d399';
-          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${escapeHtml(carNo)}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${escapeHtml(autoPrintPages)}</span>`;
+          assuranceBadge.innerHTML = `<span>✅ زانیارییەکانی (${escapeHtml(carNo)}) تۆمارکران — دەستکرا بە چاپی ڕاستەوخۆ: ${escapeHtml(autoPrintPages)}${escapeHtml(vaBadgeText)}</span>`;
         }
         if ((data.vaSync && data.vaSync.error) || (data.azSync && data.azSync.error)) {
           console.warn('Sync notice:', syncNotes);
@@ -4873,22 +5093,22 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>${escapeHtml(r.uuser || '-')}</td>
           <td>${escapeHtml(r.N_pshknin || '-')}</td>
           <td>
-            <button type="button" class="btn-print-today-row" data-print-id="${Number(r.id) || 0}" style="
-              background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            <button type="button" class="btn-view-today-row" data-view-id="${Number(r.id) || 0}" style="
+              background: linear-gradient(135deg, #0ea5e9, #0284c7);
               color: #fff; border: none; border-radius: 6px;
               padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700;
               cursor: pointer; display: flex; align-items: center; gap: 0.3rem;
               transition: all 0.2s; white-space: nowrap;
             ">
-              🖨️ <span>چاپ</span>
+              👁️ <span>نیشاندان</span>
             </button>
           </td>
         </tr>
       `).join('');
-      tbody.querySelectorAll('.btn-print-today-row').forEach(btn => {
+      tbody.querySelectorAll('.btn-view-today-row').forEach(btn => {
         btn.addEventListener('click', () => {
-          const rid = parseInt(btn.getAttribute('data-print-id'), 10);
-          if (rid) window.__printCarReport(rid, btn);
+          const rid = parseInt(btn.getAttribute('data-view-id'), 10);
+          if (rid) window.__viewTodayCarImage(rid, btn);
         });
       });
     } catch (e) {
@@ -5160,6 +5380,38 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  window.__viewTodayCarImage = async function (recordId, btnEl) {
+    const btn = btnEl || null;
+    if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
+
+    try {
+      const res = await authFetch('/api/car-record?id=' + encodeURIComponent(recordId));
+      if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
+      const r = await res.json();
+
+      if (!r || !r.pic) {
+        alert('⚠️ هیچ وێنەیەک بۆ ئەم تۆمارە تۆمار نەکراوە!');
+        return;
+      }
+
+      if (centralImageModal && centralImageModalImg) {
+        if (activeCentralImgBlobUrl) {
+          URL.revokeObjectURL(activeCentralImgBlobUrl);
+          activeCentralImgBlobUrl = null;
+        }
+        centralImageModalImg.src = r.pic;
+        if (centralImageModalTitle) {
+          centralImageModalTitle.textContent = `🖼️ ${r.carNo || ''} — ${r.bash || ''} / ${r.plet || ''} (#${r.id || recordId})`;
+        }
+        centralImageModal.style.display = 'flex';
+      }
+    } catch (err) {
+      alert('❌ هەڵە لە هێنانی وێنە: ' + err.message);
+    } finally {
+      if (btn) { btn.innerHTML = '👁️ <span>نیشاندان</span>'; btn.disabled = false; }
+    }
+  };
+
   window.__printCarReport = async function (recordId, btnEl) {
     const btn = btnEl || null;
     if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
@@ -5266,7 +5518,8 @@ document.addEventListener('DOMContentLoaded', () => {
     inputId: 'df-CCC',
     menuId: 'df-plet-dropdown-menu',
     arrowId: 'df-plet-arrow-btn',
-    wrapId: 'df-plet-combobox-wrap'
+    wrapId: 'df-plet-combobox-wrap',
+    strict: true
   }, pletList);
 
   // ─── AUTO-LOOKUP CAR DETAILS WHEN TYPING CAR NUMBER (DF-AA) ───
@@ -5794,6 +6047,25 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dfXxInput) dfXxInput.focus();
         return;
       }
+    }
+
+    const dfBashVal = dfBBB ? dfBBB.value.trim() : '';
+    const dfPletVal = dfCCC ? dfCCC.value.trim() : '';
+    const dfNpshkninVal = dfDDD ? dfDDD.value.trim() : '';
+    if (dfBashVal && !bashList.includes(dfBashVal)) {
+      alert('⚠️ تکایە بەش تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfBBB) dfBBB.focus();
+      return;
+    }
+    if (dfPletVal && !pletList.includes(dfPletVal)) {
+      alert('⚠️ تکایە پارێزگا تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfCCC) dfCCC.focus();
+      return;
+    }
+    if (dfNpshkninVal && !nPshkninList.includes(dfNpshkninVal)) {
+      alert('⚠️ تکایە پشکنینی تەنها لە لیستەکەوە هەڵبژێرە!');
+      if (dfDDD) dfDDD.focus();
+      return;
     }
 
     const currentUserName = state.currentUser ? (state.currentUser.User_ || state.currentUser.Username || state.currentUser.username || 'admin') : 'admin';
