@@ -1040,7 +1040,7 @@
     });
   }
 
-  function openRdlcReportForm(r, forcedVariant) {
+  function openRdlcReportForm(r, forcedVariant, options = {}) {
     if (!r) return;
     const modal = document.getElementById('rdlc-report-modal');
     const iframe = document.getElementById('rdlc-report-iframe');
@@ -1077,20 +1077,30 @@
     iframe.srcdoc = stripActiveHtmlVectors(payload.html);
     modal.style.display = 'flex';
 
+    if (options && options.autoPrint === false) {
+      const pill = document.getElementById('rdlc-print-status-pill');
+      if (pill) {
+        pill.textContent = '👁️ بینین و وردبینی — بۆ چاپ دوگمەی چاپی دەستی دابگرە';
+        pill.style.background = 'rgba(56, 189, 248, 0.16)';
+        pill.style.color = '#38bdf8';
+      }
+      return Promise.resolve({ success: true, previewOnly: true });
+    }
+
     // Direct silent print immediately without opening Print Dialog
     return executeDirectPrint(payload);
   }
 
   global.openRdlcReportForm = openRdlcReportForm;
   global.closeRdlcReportModal = closeRdlcReportModal;
-  global.printPassedInspectionCertificate = function (r) {
-    return openRdlcReportForm(r, 'passed');
+  global.printPassedInspectionCertificate = function (r, options) {
+    return openRdlcReportForm(r, 'passed', options);
   };
-  global.printFailedInspectionCertificate = function (r) {
-    return openRdlcReportForm(r, 'failed');
+  global.printFailedInspectionCertificate = function (r, options) {
+    return openRdlcReportForm(r, 'failed', options);
   };
-  global.printPassedWithNotesInspectionCertificate = function (r) {
-    return openRdlcReportForm(r, 'passed-notes');
+  global.printPassedWithNotesInspectionCertificate = function (r, options) {
+    return openRdlcReportForm(r, 'passed-notes', options);
   };
   global.getPrintCertificateFunction = function (result) {
     const { variant } = resolveVariantAndCopies(result);

@@ -46,6 +46,7 @@ const FILES_TO_UPDATE = [
   'public/app-icon.png',
   'public/favicon.ico',
   'server.js',
+  'central-sync.js',
   'android-system/android/app/src/main/assets/public/styles.css',
   'android-system/android/app/src/main/assets/public/index.html',
   'android-system/android/app/src/main/assets/public/rdlc-report.js',
