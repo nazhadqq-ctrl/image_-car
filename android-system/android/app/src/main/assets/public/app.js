@@ -2985,13 +2985,25 @@ document.addEventListener('DOMContentLoaded', () => {
         cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (tryErr) {
         console.warn('Initial camera constraints failed, attempting fallback:', tryErr);
-        // Relax resolution constraints if hardware driver requires standard resolution
-        constraints.video = chosenDeviceId ? { deviceId: { exact: chosenDeviceId } } : { facingMode: 'environment' };
-        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+        } catch (tryErr2) {
+          console.warn('Environment camera fallback failed, attempting generic video:', tryErr2);
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
       }
 
+      cameraVideo.setAttribute('playsinline', '');
+      cameraVideo.muted = true;
       cameraVideo.srcObject = cameraStream;
       try { await cameraVideo.play(); } catch (_) { }
+      cameraLiveWrap.style.minHeight = '280px';
       cameraLiveWrap.style.display = 'block';
       openCameraBtn.style.display = 'none';
       previewWrap.style.display = 'none';
@@ -3030,11 +3042,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
     } catch (err) {
-      if (isMobileTouchOS || window.location.protocol === 'file:') {
+      if (isMobileTouchOS && !isAndroidApk()) {
         openNativeCameraFallback();
         return;
       }
-      alert('تعذّر فتح الکامیرا: ' + err.message + '\n\nتأکد من إعطاء إذن الکامیرا للمتصفح.');
+      alert('تعذّر فتح الکامیرا: ' + (err && err.name ? err.name + ' — ' : '') + (err && err.message ? err.message : err) + '\n\nتکایە دڵنیابە لە پێدانی ڕێگەپێدانی کامێرا (Camera Permission).');
     }
   }
 

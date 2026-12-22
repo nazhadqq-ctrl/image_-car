@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri pendingCameraUri;
+    private PermissionRequest pendingWebPermissionRequest;
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int PERMISSION_REQUEST_CODE = 2001;
 
@@ -159,6 +160,12 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     runOnUiThread(() -> {
                         try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                                checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                pendingWebPermissionRequest = request;
+                                requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CODE);
+                                return;
+                            }
                             request.grant(request.getResources());
                         } catch (Exception ignored) {}
                     });
@@ -230,6 +237,25 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".ttf")) return "font/ttf";
         if (lower.endsWith(".ico")) return "image/x-icon";
         return "application/octet-stream";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE && pendingWebPermissionRequest != null) {
+            final PermissionRequest req = pendingWebPermissionRequest;
+            pendingWebPermissionRequest = null;
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        req.grant(req.getResources());
+                    } else {
+                        req.deny();
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
     }
 
     @Override
