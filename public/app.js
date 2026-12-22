@@ -110,10 +110,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // ─── ANDROID APK DETECTOR ───
+  function isAndroidApk() {
+    return window.location.protocol === 'file:' || !!window.AndroidBridge;
+  }
+
   // ─── API BASE URL RESOLVER ───
   function getApiBase() {
-    // If running from a live web server (http/https), use relative URLs
-    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    // If running from a live web server (http/https) and not inside Android APK, use relative URLs
+    if (!isAndroidApk() && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       return '';
     }
     // If lockServerUrl is enabled in config.js, strictly enforce the fixed serverUrl
@@ -1636,7 +1641,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       // ─── ANDROID APK: IF NO SERVER URL SET YET, ALLOW ADMIN TO OPEN SERVER CONFIG ───
-      if (window.location.protocol === 'file:' && !getApiBase() && username.toLowerCase() === 'admin') {
+      if (isAndroidApk() && !getApiBase() && username.toLowerCase() === 'admin') {
         enterOfflineAdminConfig();
         return;
       }
@@ -1807,7 +1812,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const androidServerBox = document.getElementById('android-server-url-box');
   const androidServerInput = document.getElementById('android-api-server-ip');
   const btnSaveAndroidServer = document.getElementById('btn-save-android-server-url');
-  if (androidServerBox && window.location.protocol === 'file:') {
+  if (androidServerBox && isAndroidApk()) {
     androidServerBox.style.display = 'block';
     if (androidServerInput) {
       androidServerInput.value = safeStorageGet('localStorage', 'car_app_server_url') || '';
@@ -1868,7 +1873,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadBranchConfigs(silent = false) {
     if (!cfgBranchSelect) return;
-    const isAndroidFile = (window.location.protocol === 'file:');
+    const isAndroidFile = isAndroidApk();
     const centralHub = ((window.APP_CONFIG && window.APP_CONFIG.centralConfigServerUrl) || 'http://62.201.232.190:3002').replace(/\/+$/, '');
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
     try {
@@ -1912,7 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
         return;
       }
-      if (window.location.protocol === 'file:') {
+      if (isAndroidApk()) {
         const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
         if (!picked || !picked.server_ip) {
           alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
@@ -2980,13 +2985,25 @@ document.addEventListener('DOMContentLoaded', () => {
         cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (tryErr) {
         console.warn('Initial camera constraints failed, attempting fallback:', tryErr);
-        // Relax resolution constraints if hardware driver requires standard resolution
-        constraints.video = chosenDeviceId ? { deviceId: { exact: chosenDeviceId } } : { facingMode: 'environment' };
-        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+        } catch (tryErr2) {
+          console.warn('Environment camera fallback failed, attempting generic video:', tryErr2);
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
       }
 
+      cameraVideo.setAttribute('playsinline', '');
+      cameraVideo.muted = true;
       cameraVideo.srcObject = cameraStream;
       try { await cameraVideo.play(); } catch (_) { }
+      cameraLiveWrap.style.minHeight = '280px';
       cameraLiveWrap.style.display = 'block';
       openCameraBtn.style.display = 'none';
       previewWrap.style.display = 'none';
@@ -3025,11 +3042,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
     } catch (err) {
-      if (isMobileTouchOS || window.location.protocol === 'file:') {
+      if (isMobileTouchOS && !isAndroidApk()) {
         openNativeCameraFallback();
         return;
       }
-      alert('تعذّر فتح الکامیرا: ' + err.message + '\n\nتأکد من إعطاء إذن الکامیرا للمتصفح.');
+      alert('تعذّر فتح الکامیرا: ' + (err && err.name ? err.name + ' — ' : '') + (err && err.message ? err.message : err) + '\n\nتکایە دڵنیابە لە پێدانی ڕێگەپێدانی کامێرا (Camera Permission).');
     }
   }
 
