@@ -112,9 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── ANDROID APK DETECTOR ───
   function isAndroidApk() {
-    return window.location.protocol === 'file:' ||
-      window.location.hostname === 'appassets.androidplatform.net' ||
-      !!window.AndroidBridge;
+    return window.location.protocol === 'file:' || !!window.AndroidBridge;
   }
 
   // ─── API BASE URL RESOLVER ───

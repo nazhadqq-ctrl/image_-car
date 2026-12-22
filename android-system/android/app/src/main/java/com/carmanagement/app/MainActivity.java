@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request != null ? request.getUrl() : null;
-                if (uri != null && "appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())) {
+                if (uri != null && "localhost".equalsIgnoreCase(uri.getHost())) {
                     String path = uri.getPath();
                     if (path == null || path.equals("/") || path.isEmpty()) {
                         path = "/index.html";
@@ -212,8 +212,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Load Local Embedded Web Assets via Secure HTTPS Origin (enables inline getUserMedia camera & GPS)
-        webView.loadUrl("https://appassets.androidplatform.net/index.html");
+        // Load Local Embedded Web Assets via https://localhost (Secure Context for inline camera/GPS + allowed by server CORS)
+        webView.loadUrl("https://localhost/index.html");
     }
 
     private String getMimeType(String path) {
