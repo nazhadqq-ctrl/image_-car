@@ -19,10 +19,13 @@ import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -118,6 +121,25 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (uri != null && "appassets.androidplatform.net".equalsIgnoreCase(uri.getHost())) {
+                    String path = uri.getPath();
+                    if (path == null || path.equals("/") || path.isEmpty()) {
+                        path = "/index.html";
+                    }
+                    String assetPath = "public" + path;
+                    try {
+                        InputStream is = getAssets().open(assetPath);
+                        String mimeType = getMimeType(assetPath);
+                        return new WebResourceResponse(mimeType, "UTF-8", is);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url != null && (url.startsWith("https://wa.me") || url.startsWith("tel:") || url.startsWith("mailto:"))) {
                     try {
@@ -190,8 +212,24 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Load Local Embedded Web Assets
-        webView.loadUrl("file:///android_asset/public/index.html");
+        // Load Local Embedded Web Assets via Secure HTTPS Origin (enables inline getUserMedia camera & GPS)
+        webView.loadUrl("https://appassets.androidplatform.net/index.html");
+    }
+
+    private String getMimeType(String path) {
+        String lower = path.toLowerCase();
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        return "application/octet-stream";
     }
 
     @Override
