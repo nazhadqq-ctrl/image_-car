@@ -4734,8 +4734,13 @@ document.addEventListener('DOMContentLoaded', () => {
   window.fetchCarMasterDetailsFromRR = fetchCarMasterDetailsFromRR;
 
   // پڕکردنەوەی هاوبەشی هەموو خانەکانی فۆرمی (ئەنجام و وردەکاری ئۆتۆمبێل) لە تۆمارێکی CAR_
-  function populateCarDetailsForm(rec, sourceNote = '') {
+  function populateCarDetailsForm(rec, sourceNote = '', options = {}) {
     if (!rec) return;
+    const preserveImmutable = !!(options && options.preserveImmutable);
+    window.__preserveArchiveImmutableFields = preserveImmutable;
+    window.__archiveOriginalVaId = preserveImmutable ? (rec.va_id || null) : null;
+    window.__archiveOriginalCarNo = preserveImmutable ? (rec.carNo || '') : '';
+
     const recIdEl = document.getElementById('cd-recordId');
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
     const statusBadge = document.getElementById('cd-search-status-badge');
@@ -4745,7 +4750,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
     if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
     if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
-    if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
+    const cdDateEl = document.getElementById('cd-date_');
+    if (cdDateEl) {
+      if (rec.date_into) cdDateEl.value = String(rec.date_into).slice(0, 10);
+      if (preserveImmutable) cdDateEl.readOnly = true;
+    }
     if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
     if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
     if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
@@ -4761,15 +4770,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
     if (document.getElementById('cd-inspectionResult')) {
       document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
-      document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+      if (!preserveImmutable) {
+        document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+      }
     }
-    if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
-      if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
-    } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
-      if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
+    const cdBarcodeEl = document.getElementById('cd-barcode');
+    if (cdBarcodeEl) {
+      if (preserveImmutable) {
+        cdBarcodeEl.value = rec.bar_ ? String(rec.bar_).trim() : '';
+        cdBarcodeEl.readOnly = true;
+      } else {
+        cdBarcodeEl.readOnly = false;
+        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
+          cdBarcodeEl.value = String(rec.bar_).trim();
+        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
+          cdBarcodeEl.value = generate10DigitBarcode();
+        }
+      }
     }
     if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
-    if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
+    const cdExpiryEl = document.getElementById('cd-expiryDate');
+    if (cdExpiryEl) {
+      if (rec.expire_date) cdExpiryEl.value = String(rec.expire_date).slice(0, 10);
+      else if (preserveImmutable) cdExpiryEl.value = '';
+      cdExpiryEl.readOnly = preserveImmutable;
+    }
     if (document.getElementById('cd-labName')) {
       document.getElementById('cd-labName').value = 'Charmoo';
       document.getElementById('cd-labName').disabled = true;
@@ -4808,7 +4833,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!rec || !rec.id) throw new Error('زانیاری تۆمار بەتاڵە');
 
       switchView('car-details');
-      populateCarDetailsForm(rec, 'لە ئەرشیفەوە');
+      populateCarDetailsForm(rec, 'لە ئەرشیفەوە (بەروار و بەسەرچوون و بارکۆد پارێزراون)', { preserveImmutable: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       alert('⚠️ هەڵە لە کردنەوەی تۆمار: ' + (err.message || err));
@@ -5106,13 +5131,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // 2. ئەگەر تۆمار بوو، فەرمانی UPDATE بدە با زانیارییەکان ئەپدەیت ببنەوە
+      const preserveImmutable = !!window.__preserveArchiveImmutableFields;
       const payload = {
         id,
         carNo,
         bash: bash || null,
         plet: plet || null,
         N_pshknin: N_pshknin || null,
-        date_into,
+        preserveImmutableFields: preserveImmutable,
+        fromArchiveGrid: preserveImmutable,
+        va_id: preserveImmutable ? (window.__archiveOriginalVaId || null) : null,
+        date_into: preserveImmutable ? undefined : date_into,
         driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
         mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
         address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
@@ -5128,7 +5157,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
         price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
         result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-        bar_: (function () {
+        bar_: preserveImmutable ? undefined : (function () {
           const bEl = document.getElementById('cd-barcode');
           let val = bEl ? bEl.value.trim() : '';
           if (!/^\d{10}$/.test(val)) {
@@ -5138,7 +5167,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return val;
         })(),
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim().slice(0, 50) : null,
-        expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
+        expire_date: preserveImmutable ? undefined : (document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null),
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
         uuser: (function () {
           const uEl = document.getElementById('cd-username');
@@ -5494,6 +5523,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
   window.clearCarDetailsAllFields = function () {
+    window.__preserveArchiveImmutableFields = false;
+    window.__archiveOriginalVaId = null;
+    window.__archiveOriginalCarNo = '';
+    const cdExp = document.getElementById('cd-expiryDate');
+    if (cdExp) cdExp.readOnly = false;
+    const cdBar = document.getElementById('cd-barcode');
+    if (cdBar) cdBar.readOnly = false;
     const fields = [
       'cd-carNo',
       'cd-carGroup',
