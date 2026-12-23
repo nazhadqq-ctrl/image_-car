@@ -5,12 +5,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 
 const REPO_OWNER = 'nazhadqq-ctrl';
 const REPO_NAME = 'image_-car';
 const BRANCH = 'main';
 const BASE_RAW_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${BRANCH}`;
+const CENTRAL_UPDATE_BASE_URL = (process.env.CENTRAL_UPDATE_URL || 'http://62.201.232.190:3002/updates').replace(/\/+$/, '');
 
 const FILES_TO_UPDATE = [
   'version.json',
@@ -72,7 +74,11 @@ const ALLOWED_UPDATE_HOSTS = new Set([
   'raw.githubusercontent.com',
   'api.github.com',
   'github.com',
-  'objects.githubusercontent.com'
+  'objects.githubusercontent.com',
+  '62.201.232.190',
+  '185.181.111.17',
+  'localhost',
+  '127.0.0.1'
 ]);
 
 function fetchUrl(url, timeoutMs = 8000, redirectsLeft = 3) {
@@ -83,11 +89,14 @@ function fetchUrl(url, timeoutMs = 8000, redirectsLeft = 3) {
     } catch (e) {
       return reject(new Error('Invalid update URL'));
     }
-    if (parsedUrl.protocol !== 'https:' || !ALLOWED_UPDATE_HOSTS.has(parsedUrl.hostname)) {
+    const isHttps = parsedUrl.protocol === 'https:';
+    const isTrustedHttp = parsedUrl.protocol === 'http:' && ['62.201.232.190', '185.181.111.17', 'localhost', '127.0.0.1'].includes(parsedUrl.hostname);
+    if ((!isHttps && !isTrustedHttp) || !ALLOWED_UPDATE_HOSTS.has(parsedUrl.hostname)) {
       return reject(new Error(`Blocked untrusted update host: ${parsedUrl.hostname}`));
     }
 
-    const req = https.get(url, {
+    const client = isHttps ? https : http;
+    const req = client.get(url, {
       headers: {
         'User-Agent': 'Car-App-AutoUpdater',
         'Cache-Control': 'no-cache',
@@ -146,27 +155,39 @@ async function checkForUpdates(force = false) {
   const localVer = getLocalVersion();
   let remoteVer = null;
   let hasUpdate = false;
-  const activeRawBaseUrl = await resolveLatestRawBaseUrl();
+  let activeRawBaseUrl = CENTRAL_UPDATE_BASE_URL;
+  let updateSource = 'central';
 
-  // 1. Try fetching remote version.json from GitHub (commit-SHA URL bypasses raw CDN cache)
+  // 1. Try Central Server (62.201.232.190:3002/updates) FIRST for faster, unlimited local updates
   try {
-    const verData = await fetchUrl(`${activeRawBaseUrl}/version.json?t=${Date.now()}`, 6000);
-    remoteVer = JSON.parse(verData.toString('utf8'));
-    if (remoteVer.build && remoteVer.build > (localVer.build || 0)) {
+    const centralVerData = await fetchUrl(`${CENTRAL_UPDATE_BASE_URL}/version.json?t=${Date.now()}`, 4000);
+    remoteVer = JSON.parse(centralVerData.toString('utf8'));
+    if (remoteVer && remoteVer.build && remoteVer.build > (localVer.build || 0)) {
       hasUpdate = true;
     }
-  } catch (err) {
-    if (force) {
-      hasUpdate = true;
-      remoteVer = { version: localVer.version, build: (localVer.build || 180) + 1 };
-    } else {
-      return {
-        success: true,
-        hasUpdate: false,
-        currentVersion: localVer.version,
-        latestVersion: localVer.version,
-        message: 'سیستەمەکەت نوێترین وەشانە.'
-      };
+  } catch (_) {
+    // 2. Fallback to GitHub if Central Server is unreachable
+    updateSource = 'github';
+    activeRawBaseUrl = await resolveLatestRawBaseUrl();
+    try {
+      const verData = await fetchUrl(`${activeRawBaseUrl}/version.json?t=${Date.now()}`, 6000);
+      remoteVer = JSON.parse(verData.toString('utf8'));
+      if (remoteVer.build && remoteVer.build > (localVer.build || 0)) {
+        hasUpdate = true;
+      }
+    } catch (err) {
+      if (force) {
+        hasUpdate = true;
+        remoteVer = { version: localVer.version, build: (localVer.build || 180) + 1 };
+      } else {
+        return {
+          success: true,
+          hasUpdate: false,
+          currentVersion: localVer.version,
+          latestVersion: localVer.version,
+          message: 'سیستەمەکەت نوێترین وەشانە.'
+        };
+      }
     }
   }
 
@@ -279,11 +300,12 @@ async function checkForUpdates(force = false) {
   return {
     success: errors.length === 0,
     hasUpdate: true,
+    source: updateSource,
     previousVersion: localVer.version,
     newVersion: remoteVer ? remoteVer.version : localVer.version,
     updatedFiles,
     errors: errors.length > 0 ? errors : undefined,
-    message: `سیستەمەکە بە سەرکەوتوویی نوێکرایەوە بۆ وەشانی (${remoteVer ? remoteVer.version : localVer.version})!`
+    message: `سیستەمەکە لە (${updateSource === 'central' ? 'سێرڤەری سەرەکی' : 'GitHub'}) بە سەرکەوتوویی نوێکرایەوە بۆ وەشانی (${remoteVer ? remoteVer.version : localVer.version})!`
   };
 }
 

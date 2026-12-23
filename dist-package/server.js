@@ -1878,12 +1878,120 @@ const server = http.createServer((req, res) => {
       'Expires': '0'
     });
     try {
-      const vPath = path.join(__dirname, 'version.json');
+      const repoVerPath = path.join(__dirname, 'updates-repo', 'version.json');
+      const vPath = fs.existsSync(repoVerPath) ? repoVerPath : path.join(__dirname, 'version.json');
       if (fs.existsSync(vPath)) {
         return res.end(fs.readFileSync(vPath, 'utf8'));
       }
     } catch (e) { }
-    return res.end(JSON.stringify({ version: '1.8.56', build: 1375 }));
+    return res.end(JSON.stringify({ version: '1.8.73', build: 1408 }));
+  }
+
+  // --- CENTRAL UPDATE HUB (FOLDER-BASED: updates-repo/) ---
+  if (pathname.startsWith('/updates/') && req.method === 'GET') {
+    const rawRel = decodeURIComponent(pathname.slice('/updates/'.length)).replace(/^\/+/, '');
+    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) ||
+        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx)$/i.test(rawRel)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Forbidden update path' }));
+    }
+    const repoRoot = path.resolve(__dirname, 'updates-repo');
+    const appRoot = path.resolve(__dirname);
+    const repoCandidate = path.resolve(repoRoot, rawRel);
+    const appCandidate = path.resolve(appRoot, rawRel);
+    const apkCandidate = rawRel === 'app-release.apk'
+      ? path.resolve(appRoot, 'android-system', 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk')
+      : null;
+
+    let targetFile = null;
+    if (repoCandidate.startsWith(repoRoot + path.sep) && fs.existsSync(repoCandidate) && fs.statSync(repoCandidate).isFile()) {
+      targetFile = repoCandidate;
+    } else if (apkCandidate && fs.existsSync(apkCandidate) && fs.statSync(apkCandidate).isFile()) {
+      targetFile = apkCandidate;
+    } else if (appCandidate.startsWith(appRoot + path.sep) && fs.existsSync(appCandidate) && fs.statSync(appCandidate).isFile()) {
+      targetFile = appCandidate;
+    }
+
+    if (!targetFile) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Update file not found' }));
+    }
+    const stat = fs.statSync(targetFile);
+    const ext = path.extname(targetFile).toLowerCase();
+    const mime = ext === '.json' ? 'application/json; charset=utf-8'
+      : ext === '.js' ? 'application/javascript; charset=utf-8'
+      : ext === '.html' ? 'text/html; charset=utf-8'
+      : ext === '.css' ? 'text/css; charset=utf-8'
+      : ext === '.apk' ? 'application/vnd.android.package-archive'
+      : 'application/octet-stream';
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Content-Length': stat.size,
+      'Cache-Control': 'no-cache, no-store, must-revalidate'
+    });
+    fs.createReadStream(targetFile).pipe(res);
+    return;
+  }
+
+  if (pathname === '/api/updates/publish-file' && req.method === 'POST') {
+    const rawRel = decodeURIComponent(String(parsedUrl.query.path || '')).replace(/^\/+/, '');
+    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) ||
+        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx)$/i.test(rawRel)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: false, error: 'Invalid or forbidden path' }));
+    }
+    const adminPassHeader = req.headers['x-admin-password'] ? String(req.headers['x-admin-password']).trim() : '';
+    const session = verifySession(req);
+    const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
+    (async () => {
+      const validPass = (!isSessionAdmin && adminPassHeader) ? await verifyAdminPassword(adminPassHeader) : false;
+      if (!isSessionAdmin && !validPass) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ success: false, error: 'Admin authentication required' }));
+      }
+      const repoRoot = path.resolve(__dirname, 'updates-repo');
+      const targetPath = path.resolve(repoRoot, rawRel);
+      if (!targetPath.startsWith(repoRoot + path.sep)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ success: false, error: 'Path traversal blocked' }));
+      }
+      const dir = path.dirname(targetPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const chunks = [];
+      let totalSize = 0;
+      const MAX_PUBLISH_SIZE = 150 * 1024 * 1024;
+      req.on('data', chunk => {
+        totalSize += chunk.length;
+        if (totalSize > MAX_PUBLISH_SIZE) {
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', () => {
+        if (totalSize > MAX_PUBLISH_SIZE) {
+          if (!res.headersSent) {
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: 'File too large (max 150MB)' }));
+          }
+          return;
+        }
+        try {
+          fs.writeFileSync(targetPath, Buffer.concat(chunks));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, path: rawRel, bytes: totalSize }));
+        } catch (writeErr) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: writeErr.message }));
+        }
+      });
+    })().catch(err => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    });
+    return;
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
