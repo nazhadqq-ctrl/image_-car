@@ -1,7 +1,7 @@
 {
-  "version": "1.8.72",
-  "build": 1407,
+  "version": "1.8.73",
+  "build": 1408,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.72: داگرینی داتا لە ئەرشیف بە یەک کلیک (dataGridView1_CellClick)، پاراستنی بەروار/بەسەرچوون/بارکۆد، ئەپدەیتی VA بە زنجیرەی ID، و پیشاندانی هەمیشەیی دوا ڤێرژن",
-  "lastSha": "v1.8.72-archive-va-sync-and-version-fix"
+  "description": "v1.8.73: BranchConfigs lab lock, locked RDLC header/footer, Update button, and local disk/app cache",
+  "lastSha": "v1.8.73-branchconfigs-lock-cache-update"
 }

@@ -121,7 +121,10 @@
         if (cache[key]) return cache[key];
       } catch (_) {}
       const parts = [r && r.lab_name, r && r.plet].filter(Boolean).map(s => String(s).trim());
-      return parts.length ? parts.join(' — ') : 'Charmoo';
+      const activeLab = (global.__ACTIVE_BRANCH_PRINT_PROFILE && global.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name)
+        ? String(global.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name).trim()
+        : '';
+      return parts.length ? parts.join(' — ') : (activeLab || 'Charmoo');
     })();
 
     return `
@@ -350,35 +353,48 @@
       : null;
     const customHeaderPic = activePrintProfile && activePrintProfile.header_pic ? sanitizeImageUri(activePrintProfile.header_pic) : '';
     const customFooterPic = activePrintProfile && activePrintProfile.footer_pic ? sanitizeImageUri(activePrintProfile.footer_pic) : '';
+    const activeBranchName = (activePrintProfile && activePrintProfile.branch_name && String(activePrintProfile.branch_name).trim())
+      ? String(activePrintProfile.branch_name).trim()
+      : '';
+    const isCharmooBranch = !activeBranchName || /charmoo|چەرمۆ|چه‌رمۆ/i.test(activeBranchName);
     const customManagerName = (activePrintProfile && activePrintProfile.manager_name && String(activePrintProfile.manager_name).trim())
       ? String(activePrintProfile.manager_name).trim()
-      : 'هێمن هۆشیار كریم';
+      : (isCharmooBranch ? 'هێمن هۆشیار كریم' : '');
 
     const headerHtml = customHeaderPic
-      ? `<div class="cert-header-banner"><img src="${customHeaderPic}" alt="Header" /></div>`
-      : `<div class="cert-header">
+      ? `<div class="cert-header-banner" contenteditable="false" style="pointer-events:none; user-select:none; -webkit-user-select:none;"><img src="${customHeaderPic}" alt="Header" draggable="false" /></div>`
+      : (isCharmooBranch
+        ? `<div class="cert-header" contenteditable="false" style="pointer-events:none; user-select:none;">
       <div class="header-titles">
         <div class="title-blue">کۆمپانیاى چه‌رمۆی چه‌مچه‌ماڵ</div>
         <div class="title-tomato">بۆ خزمه‌تگوزاری و پشكنینی ئوتومبێل / بازرگانی گشتی / سنوردار</div>
       </div>
       <div class="header-logo">
-        <img src="${logo}" alt="Logo" />
+        <img src="${logo}" alt="Logo" draggable="false" />
       </div>
     </div>
 
-    <div class="header-divider"></div>`;
+    <div class="header-divider"></div>`
+        : `<div class="cert-header" contenteditable="false" style="pointer-events:none; user-select:none; justify-content:center;">
+      <div class="header-titles" style="text-align:center;">
+        <div class="title-blue">${localEscapeHtml(activeBranchName)}</div>
+      </div>
+    </div>
+
+    <div class="header-divider"></div>`);
 
     const footerHtml = customFooterPic
-      ? `<div class="cert-footer">
+      ? `<div class="cert-footer" contenteditable="false" style="pointer-events:none; user-select:none; -webkit-user-select:none;">
       <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
           <div class="manager-name">${localEscapeHtml(customManagerName)}</div>
         </div>
       </div>
-      <div class="cert-footer-banner"><img src="${customFooterPic}" alt="Footer" /></div>
+      <div class="cert-footer-banner"><img src="${customFooterPic}" alt="Footer" draggable="false" /></div>
     </div>`
-      : `<div class="cert-footer">
+      : (isCharmooBranch
+        ? `<div class="cert-footer" contenteditable="false" style="pointer-events:none; user-select:none;">
       <div class="footer-manager-row">
         <div class="manager-box">
           <div class="manager-title">بەڕێوەبەر</div>
@@ -396,7 +412,15 @@
         <span>07727728282</span>
         <span>E - mail : charmooinspection@gmail.com</span>
       </div>
-    </div>`;
+    </div>`
+        : `<div class="cert-footer" contenteditable="false" style="pointer-events:none; user-select:none;">
+      <div class="footer-manager-row">
+        <div class="manager-box">
+          <div class="manager-title">بەڕێوەبەر</div>
+          <div class="manager-name">${localEscapeHtml(customManagerName)}</div>
+        </div>
+      </div>
+    </div>`);
 
     const singlePageInnerHtml = `
     ${headerHtml}
@@ -1087,13 +1111,42 @@
     });
   }
 
-  function openRdlcReportForm(r, forcedVariant, options = {}) {
+  async function ensureActivePrintProfileLoaded() {
+    if (global.__ACTIVE_BRANCH_PRINT_PROFILE && typeof global.__ACTIVE_BRANCH_PRINT_PROFILE === 'object') {
+      return;
+    }
+    try {
+      const cached = localStorage.getItem('activeBranchPrintProfile');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') {
+          global.__ACTIVE_BRANCH_PRINT_PROFILE = Object.freeze(parsed);
+          return;
+        }
+      }
+    } catch (_) {}
+    try {
+      const res = await fetch(`${resolveApiBase()}/api/branch-print-profile?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success && data.profile) {
+          global.__ACTIVE_BRANCH_PRINT_PROFILE = Object.freeze(data.profile);
+          try {
+            localStorage.setItem('activeBranchPrintProfile', JSON.stringify(data.profile));
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function openRdlcReportForm(r, forcedVariant, options = {}) {
     if (!r) return;
     const modal = document.getElementById('rdlc-report-modal');
     const iframe = document.getElementById('rdlc-report-iframe');
     if (!modal || !iframe) return;
 
     bindModalEventsOnce();
+    await ensureActivePrintProfileLoaded();
 
     const payload = buildRdlcCertificateHtml(r, forcedVariant);
     activePrintPayload = payload;

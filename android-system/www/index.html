@@ -197,6 +197,9 @@
             <button type="button" id="btn-bc-save" class="btn btn-primary" style="padding:0.55rem 1.25rem; font-size:0.9rem; font-weight:800;">
               💾 پاشەکەوتکردن لە dbo.BranchConfigs (62.201.232.190)
             </button>
+            <button type="button" id="btn-bc-update" class="btn btn-primary" disabled style="padding:0.55rem 1.25rem; font-size:0.9rem; font-weight:800; background:linear-gradient(135deg,#0284c7,#0369a1);">
+              🔄 ئەپدەیتکردن (Update)
+            </button>
             <span id="bc-save-status" style="font-size:0.82rem; font-weight:700; color:#34d399;"></span>
           </div>
         </div>
@@ -928,7 +931,7 @@
             </div>
 
             <div class="cd-header-meta-fields">
-              <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled tabindex="-1" title="ناوی تاقیگە">
+              <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled readonly tabindex="-1" title="ناوی تاقیگە (جێگیر لە BranchConfigs)">
               <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input cd-meta-pill-input cd-user-red" placeholder="کارمەند" disabled tabindex="-1" title="ناوی بەکارهێنەری تۆمارکردن">
             </div>
           </div>

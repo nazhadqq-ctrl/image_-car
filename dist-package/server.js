@@ -607,6 +607,36 @@ function saveLocalConfig() {
   }
 }
 
+const PRINT_PROFILE_CACHE_PATH = path.join(path.dirname(CONFIG_PATH), 'branch-print-profile.json');
+let cachedBranchPrintProfile = null;
+try {
+  if (fs.existsSync(PRINT_PROFILE_CACHE_PATH)) {
+    cachedBranchPrintProfile = JSON.parse(fs.readFileSync(PRINT_PROFILE_CACHE_PATH, 'utf8'));
+  }
+} catch (_) {
+  cachedBranchPrintProfile = null;
+}
+
+function savePrintProfileCache(profile) {
+  cachedBranchPrintProfile = profile || null;
+  try {
+    if (profile) {
+      fs.writeFileSync(PRINT_PROFILE_CACHE_PATH, JSON.stringify(profile, null, 2), 'utf8');
+    } else if (fs.existsSync(PRINT_PROFILE_CACHE_PATH)) {
+      fs.unlinkSync(PRINT_PROFILE_CACHE_PATH);
+    }
+  } catch (err) {
+    console.error('Error saving branch-print-profile.json:', err.message);
+  }
+}
+
+function matchesPrintProfileKey(profile, key) {
+  if (!profile || !key) return false;
+  const k = String(key).trim().toLowerCase();
+  return String(profile.branch_code || '').trim().toLowerCase() === k ||
+         String(profile.branch_name || '').trim().toLowerCase() === k;
+}
+
 function verifyEnvAdminPassword(candidate) {
   if (!candidate || typeof candidate !== 'string') return false;
   const passStr = String(candidate).trim();
@@ -1582,6 +1612,8 @@ class AzTableService {
     await this.ensureBranchConfigsTable();
     const pool = await this.getPool();
     const req = new sql.Request(pool);
+    const branchId = data.id ? parseInt(data.id, 10) : null;
+    req.input('id', sql.Int, Number.isFinite(branchId) && branchId > 0 ? branchId : null);
     req.input('branch_code', sql.NVarChar(30), String(data.branch_code || '').trim());
     req.input('branch_name', sql.NVarChar(120), String(data.branch_name || '').trim());
     req.input('server_ip', sql.NVarChar(120), String(data.server_ip || '').trim());
@@ -1603,7 +1635,26 @@ class AzTableService {
     req.input('clear_footer_pic', sql.Bit, data.clear_footer_pic ? 1 : 0);
 
     const res = await req.query(`
-      IF EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE branch_code = @branch_code)
+      IF @id IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE id = @id)
+      BEGIN
+        UPDATE dbo.BranchConfigs
+        SET branch_code = @branch_code,
+            branch_name = @branch_name,
+            server_ip = @server_ip,
+            database_name = @database_name,
+            sql_user = @sql_user,
+            sql_password = CASE WHEN LEN(@sql_password) > 0 THEN @sql_password ELSE sql_password END,
+            port = @port,
+            windows_auth = @windows_auth,
+            manager_name = ISNULL(@manager_name, manager_name),
+            header_pic = CASE WHEN @clear_header_pic = 1 THEN NULL ELSE ISNULL(@header_pic, header_pic) END,
+            footer_pic = CASE WHEN @clear_footer_pic = 1 THEN NULL ELSE ISNULL(@footer_pic, footer_pic) END,
+            is_active = 1,
+            updated_at = GETDATE()
+        WHERE id = @id;
+        SELECT @id AS id;
+      END
+      ELSE IF EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE branch_code = @branch_code)
       BEGIN
         UPDATE dbo.BranchConfigs
         SET branch_name = @branch_name,
@@ -1931,6 +1982,8 @@ const server = http.createServer((req, res) => {
         lastSqlError: isSqlServerConnected ? null : 'Server connectivity requires administrator authentication.',
         serverHost: isSqlServerConnected ? 'Protected-Server' : null,
         dbName: isSqlServerConnected ? 'Protected-Database' : null,
+        branchName: dbConfig.branchName || null,
+        branchCode: dbConfig.branchCode || null,
         savedServers: []
       }));
     }
@@ -2333,19 +2386,31 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 5.5a: ACTIVE BRANCH PRINT PROFILE (header_pic, footer_pic, manager_name FROM dbo.BranchConfigs) ---
+  // --- API 5.5a: ACTIVE BRANCH PRINT PROFILE (header_pic, footer_pic, manager_name FROM dbo.BranchConfigs WITH LOCAL DISK CACHE) ---
   if (pathname === '/api/branch-print-profile' && req.method === 'GET') {
     const key = String(parsedUrl.query.branchCode || dbConfig.branchCode || dbConfig.branchId || dbConfig.branchName || '').trim();
+    const forceRefresh = parsedUrl.query.refresh === '1';
     if (!key) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: true, profile: null }));
+      return res.end(JSON.stringify({ success: true, profile: cachedBranchPrintProfile || null, cached: !!cachedBranchPrintProfile }));
+    }
+    if (!forceRefresh && matchesPrintProfileKey(cachedBranchPrintProfile, key)) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: true, profile: cachedBranchPrintProfile, cached: true }));
     }
     azService.getBranchPrintProfile(key).then(profile => {
+      if (profile) {
+        savePrintProfileCache(profile);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, profile, cached: false }));
+      }
+      const fallback = matchesPrintProfileKey(cachedBranchPrintProfile, key) ? cachedBranchPrintProfile : null;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: true, profile }));
+      return res.end(JSON.stringify({ success: true, profile: fallback, cached: !!fallback }));
     }).catch(() => {
+      const fallback = matchesPrintProfileKey(cachedBranchPrintProfile, key) ? cachedBranchPrintProfile : null;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: true, profile: null }));
+      res.end(JSON.stringify({ success: true, profile: fallback, cached: !!fallback }));
     });
     return;
   }
@@ -2462,6 +2527,14 @@ const server = http.createServer((req, res) => {
         const connected = await initSqlServer(dbConfig);
         if (connected) {
           saveLocalConfig();
+          savePrintProfileCache({
+            id: branch.id,
+            branch_code: branch.branch_code,
+            branch_name: branch.branch_name,
+            manager_name: branch.manager_name ? String(branch.manager_name).trim() : '',
+            header_pic: branch.header_pic_data || null,
+            footer_pic: branch.footer_pic_data || null
+          });
         } else if (prevCfg.server && isSqlServerConnected === false) {
           // Restore previous config if new branch failed to connect so local cache isn't corrupted
           Object.assign(dbConfig, prevCfg);
@@ -2509,6 +2582,13 @@ const server = http.createServer((req, res) => {
       clearFailedLogin(clientIp);
       try {
         const id = await azService.upsertBranchConfig(data);
+        if (dbConfig.branchCode && (String(dbConfig.branchCode).trim() === String(data.branch_code).trim() || String(dbConfig.branchName || '').trim() === String(data.branch_name).trim())) {
+          dbConfig.branchId = String(data.branch_code).trim();
+          dbConfig.branchCode = String(data.branch_code).trim();
+          dbConfig.branchName = String(data.branch_name).trim();
+          saveLocalConfig();
+          azService.getBranchPrintProfile(dbConfig.branchCode).then(p => { if (p) savePrintProfileCache(p); }).catch(() => {});
+        }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           success: true,

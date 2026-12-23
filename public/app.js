@@ -919,12 +919,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loadDefectGroupsSuggestions();
       loadXxxDefectsCatalog();
     } else if (viewId === 'car-details') {
-      // Lock lab name to Charmoo and disable both lab name & registration username fields
-      const cdLabName = document.getElementById('cd-labName');
-      if (cdLabName) {
-        cdLabName.value = 'Charmoo';
-        cdLabName.disabled = true;
-      }
+      // Lock lab name to active BranchConfigs branch and disable both lab name & registration username fields
+      applyActiveLabNameToForms();
       // Auto-fill username if available and empty
       const cdUsername = document.getElementById('cd-username');
       if (cdUsername) {
@@ -1084,11 +1080,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loggedUserName.textContent = `${displayName} (${permLabel})`;
       logoutBtn.style.display = 'inline-flex';
 
-      const cdLabEl = document.getElementById('cd-labName');
-      if (cdLabEl) {
-        cdLabEl.value = 'Charmoo';
-        cdLabEl.disabled = true;
-      }
+      applyActiveLabNameToForms();
       const cdUsernameEl = document.getElementById('cd-username');
       if (cdUsernameEl) {
         cdUsernameEl.value = state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '';
@@ -1782,6 +1774,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await authFetch('/api/setup-status');
       const data = await res.json();
       state.serverStatus = data;
+      if (data.branchName) {
+        safeStorageSet('localStorage', 'activeBranchName', String(data.branchName).trim());
+      }
+      applyActiveLabNameToForms();
 
       // Update Header Status
       if (data.isSqlServerConnected) {
@@ -1965,10 +1961,18 @@ document.addEventListener('DOMContentLoaded', () => {
           const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
           if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
           safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
+          if (picked.branch_name) {
+            safeStorageSet('localStorage', 'activeBranchName', String(picked.branch_name).trim());
+          }
+          if (picked.branch_code) {
+            safeStorageSet('localStorage', 'activeBranchCode', String(picked.branch_code).trim());
+          }
           if (sqlStatusBanner && sqlStatusText) {
             sqlStatusBanner.className = 'config-status-banner connected';
             sqlStatusText.textContent = `Connected to: ${picked.branch_name}`;
           }
+          await loadActiveBranchPrintProfile(true);
+          applyActiveLabNameToForms();
           alert(`✅ لقەکە بەسترایەوە (${picked.branch_name})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
           state.currentUser = null;
           state.sessionToken = '';
@@ -1998,8 +2002,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (res.ok && data.success) {
-          alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
+          if (data.branchName) {
+            safeStorageSet('localStorage', 'activeBranchName', String(data.branchName).trim());
+          }
+          if (data.branchCode) {
+            safeStorageSet('localStorage', 'activeBranchCode', String(data.branchCode).trim());
+          }
+          await loadActiveBranchPrintProfile(true);
           await fetchServerStatus();
+          applyActiveLabNameToForms();
+          alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
           if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
         } else {
           alert(data.error || '⚠️ هەڵە لە پەیوەندیکردن');
@@ -2067,6 +2079,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnBcClearFooter = document.getElementById('btn-bc-clear-footer');
   const btnBcNew = document.getElementById('btn-bc-new');
   const btnBcSave = document.getElementById('btn-bc-save');
+  const btnBcUpdate = document.getElementById('btn-bc-update');
 
   function setBcImagePreview(which, dataUri) {
     const isHdr = which === 'header';
@@ -2083,6 +2096,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function resetBcForm() {
     if (bcSelectEdit) bcSelectEdit.value = '';
+    if (btnBcUpdate) btnBcUpdate.disabled = true;
     ['bc-code', 'bc-name', 'bc-ip', 'bc-db', 'bc-user', 'bc-pass', 'bc-manager-name'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -2177,73 +2191,94 @@ document.addEventListener('DOMContentLoaded', () => {
         bcState.clearFooter = false;
         setBcImagePreview('header', b.header_pic || null);
         setBcImagePreview('footer', b.footer_pic || null);
+        if (btnBcUpdate) btnBcUpdate.disabled = false;
       } catch (err) {
         alert('⚠️ هەڵە: ' + err.message);
       }
     });
   }
 
-  if (btnBcSave) {
-    btnBcSave.addEventListener('click', async () => {
-      if (!isCurrentUserAdmin()) {
-        alert('⛔ تەنها یوزەری Admin دەتوانێت تەیبڵی BranchConfigs دەستکاری بکات!');
-        return;
-      }
-      const branch_code = (document.getElementById('bc-code')?.value || '').trim();
-      const branch_name = (document.getElementById('bc-name')?.value || '').trim();
-      const server_ip = (document.getElementById('bc-ip')?.value || '').trim();
-      const database_name = (document.getElementById('bc-db')?.value || '').trim();
-      const sql_user = (document.getElementById('bc-user')?.value || '').trim();
-      const sql_password = document.getElementById('bc-pass')?.value || '';
-      const port = parseInt(document.getElementById('bc-port')?.value || '1433', 10) || 1433;
-      const windows_auth = !!(document.getElementById('bc-win-auth')?.checked);
-      const manager_name = (document.getElementById('bc-manager-name')?.value || '').trim();
-      const statusEl = document.getElementById('bc-save-status');
+  async function submitBranchConfig(isUpdate) {
+    if (!isCurrentUserAdmin()) {
+      alert('⛔ تەنها یوزەری Admin دەتوانێت تەیبڵی BranchConfigs دەستکاری بکات!');
+      return;
+    }
+    const selectedId = bcSelectEdit ? bcSelectEdit.value : '';
+    if (isUpdate && !selectedId) {
+      alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە بۆ ئەپدەیتکردن!');
+      return;
+    }
+    const branch_code = (document.getElementById('bc-code')?.value || '').trim();
+    const branch_name = (document.getElementById('bc-name')?.value || '').trim();
+    const server_ip = (document.getElementById('bc-ip')?.value || '').trim();
+    const database_name = (document.getElementById('bc-db')?.value || '').trim();
+    const sql_user = (document.getElementById('bc-user')?.value || '').trim();
+    const sql_password = document.getElementById('bc-pass')?.value || '';
+    const port = parseInt(document.getElementById('bc-port')?.value || '1433', 10) || 1433;
+    const windows_auth = !!(document.getElementById('bc-win-auth')?.checked);
+    const manager_name = (document.getElementById('bc-manager-name')?.value || '').trim();
+    const statusEl = document.getElementById('bc-save-status');
 
-      if (!branch_code || !branch_name || !server_ip || !database_name || !sql_user) {
-        alert('⚠️ تکایە کۆدی لق، ناوی شوێن، ئای‌پی، داتابەیس، و یوزەری SQL پڕبکەرەوە!');
-        return;
-      }
+    if (!branch_code || !branch_name || !server_ip || !database_name || !sql_user) {
+      alert('⚠️ تکایە کۆدی لق، ناوی شوێن، ئای‌پی، داتابەیس، و یوزەری SQL پڕبکەرەوە!');
+      return;
+    }
 
-      btnBcSave.disabled = true;
-      if (statusEl) statusEl.textContent = '⏳ خەریکی پاشەکەوتکردن و ئاپلۆدە...';
-      try {
-        const res = await authFetch('/api/save-branch-config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            branch_code,
-            branch_name,
-            server_ip,
-            database_name,
-            sql_user,
-            sql_password,
-            port,
-            windows_auth,
-            manager_name,
-            header_pic: bcState.headerData,
-            footer_pic: bcState.footerData,
-            clear_header_pic: bcState.clearHeader,
-            clear_footer_pic: bcState.clearFooter
-          })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          if (statusEl) statusEl.textContent = '✅ بە سەرکەوتوویی پاشەکەوتکرا!';
-          alert(data.message || '✅ بە سەرکەوتوویی پاشەکەوتکرا!');
-          await loadBranchConfigs(true);
-          if (typeof loadActiveBranchPrintProfile === 'function') loadActiveBranchPrintProfile();
-        } else {
-          if (statusEl) statusEl.textContent = '';
-          alert(data.error || '⚠️ هەڵە لە پاشەکەوتکردن');
+    if (btnBcSave) btnBcSave.disabled = true;
+    if (btnBcUpdate) btnBcUpdate.disabled = true;
+    if (statusEl) statusEl.textContent = isUpdate ? '⏳ خەریکی ئەپدەیتکردنە...' : '⏳ خەریکی پاشەکەوتکردن و ئاپلۆدە...';
+    try {
+      const payload = {
+        branch_code,
+        branch_name,
+        server_ip,
+        database_name,
+        sql_user,
+        sql_password,
+        port,
+        windows_auth,
+        manager_name,
+        header_pic: bcState.headerData,
+        footer_pic: bcState.footerData,
+        clear_header_pic: bcState.clearHeader,
+        clear_footer_pic: bcState.clearFooter
+      };
+      if (isUpdate && selectedId) {
+        payload.id = parseInt(selectedId, 10);
+      }
+      const res = await authFetch('/api/save-branch-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (statusEl) statusEl.textContent = isUpdate ? '✅ بە سەرکەوتوویی ئەپدەیتکرا!' : '✅ بە سەرکەوتوویی پاشەکەوتکرا!';
+        alert(data.message || '✅ بە سەرکەوتوویی پاشەکەوتکرا!');
+        await loadBranchConfigs(true);
+        if (bcSelectEdit && (data.id || selectedId)) {
+          bcSelectEdit.value = String(data.id || selectedId);
         }
-      } catch (err) {
+        if (typeof loadActiveBranchPrintProfile === 'function') await loadActiveBranchPrintProfile(true);
+        if (typeof fetchServerStatus === 'function') await fetchServerStatus();
+      } else {
         if (statusEl) statusEl.textContent = '';
-        alert('❌ هەڵە: ' + err.message);
-      } finally {
-        btnBcSave.disabled = false;
+        alert(data.error || '⚠️ هەڵە لە پاشەکەوتکردن');
       }
-    });
+    } catch (err) {
+      if (statusEl) statusEl.textContent = '';
+      alert('❌ هەڵە: ' + err.message);
+    } finally {
+      if (btnBcSave) btnBcSave.disabled = false;
+      if (btnBcUpdate) btnBcUpdate.disabled = !(bcSelectEdit && bcSelectEdit.value);
+    }
+  }
+
+  if (btnBcSave) {
+    btnBcSave.addEventListener('click', () => submitBranchConfig(false));
+  }
+  if (btnBcUpdate) {
+    btnBcUpdate.addEventListener('click', () => submitBranchConfig(true));
   }
 
   // Switch server on dropdown change (Requires Admin Session or Password)
@@ -4992,10 +5027,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (preserveImmutable) cdExpiryEl.value = '';
       cdExpiryEl.readOnly = preserveImmutable;
     }
-    if (document.getElementById('cd-labName')) {
-      document.getElementById('cd-labName').value = 'Charmoo';
-      document.getElementById('cd-labName').disabled = true;
-    }
+    applyActiveLabNameToForms();
     if (document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km || '';
     if (document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs || '';
     if (document.getElementById('cd-username')) {
@@ -5754,11 +5786,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (el) el.value = '';
     });
 
-    const cdLabEl = document.getElementById('cd-labName');
-    if (cdLabEl) {
-      cdLabEl.value = 'Charmoo';
-      cdLabEl.disabled = true;
-    }
+    applyActiveLabNameToForms();
     const cdUserEl = document.getElementById('cd-username');
     if (cdUserEl) {
       const activeU = (state.currentUser && (state.currentUser.Username || state.currentUser.User_ || state.currentUser.username)) || '';
@@ -7104,27 +7132,80 @@ document.addEventListener('DOMContentLoaded', () => {
     applyVersionLabels(window.APP_CONFIG.appVersion, window.APP_CONFIG.appBuild);
   }
 
-  async function loadActiveBranchPrintProfile() {
+  function getActiveLabName() {
+    const profileName = (window.__ACTIVE_BRANCH_PRINT_PROFILE && window.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name)
+      ? String(window.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name).trim()
+      : '';
+    if (profileName) return profileName;
+    const statusName = (state.serverStatus && state.serverStatus.branchName)
+      ? String(state.serverStatus.branchName).trim()
+      : '';
+    if (statusName) return statusName;
+    const storedName = safeStorageGet('localStorage', 'activeBranchName');
+    if (storedName && String(storedName).trim()) return String(storedName).trim();
+    return 'Charmoo';
+  }
+
+  function applyActiveLabNameToForms() {
+    const labName = getActiveLabName();
+    const cdLabEl = document.getElementById('cd-labName');
+    if (cdLabEl) {
+      cdLabEl.value = labName;
+      cdLabEl.disabled = true;
+      cdLabEl.readOnly = true;
+    }
+  }
+
+  let printProfileLoadedOnce = false;
+  async function loadActiveBranchPrintProfile(forceRefresh = false) {
+    let cachedProfile = null;
     try {
       const cached = localStorage.getItem('activeBranchPrintProfile');
       if (cached) {
-        window.__ACTIVE_BRANCH_PRINT_PROFILE = JSON.parse(cached);
+        cachedProfile = JSON.parse(cached);
+        if (cachedProfile) {
+          window.__ACTIVE_BRANCH_PRINT_PROFILE = Object.freeze(cachedProfile);
+          if (cachedProfile.branch_name) {
+            safeStorageSet('localStorage', 'activeBranchName', String(cachedProfile.branch_name).trim());
+          }
+          applyActiveLabNameToForms();
+        }
       }
     } catch (_) { }
+
+    const expectedBranch = safeStorageGet('localStorage', 'activeBranchName') || (state.serverStatus && state.serverStatus.branchName) || '';
+    const cacheMatchesBranch = !!(cachedProfile && (!expectedBranch || String(cachedProfile.branch_name || '').trim() === String(expectedBranch).trim()));
+    if (!forceRefresh && (printProfileLoadedOnce || cacheMatchesBranch)) {
+      return;
+    }
+
     try {
-      const res = await fetch(`${getApiBase()}/api/branch-print-profile?t=${Date.now()}`, { cache: 'no-store' });
+      const bc = safeStorageGet('localStorage', 'activeBranchCode') || '';
+      const qs = new URLSearchParams({ t: String(Date.now()) });
+      if (bc) qs.set('branchCode', bc);
+      if (forceRefresh) qs.set('refresh', '1');
+      const res = await fetch(`${getApiBase()}/api/branch-print-profile?${qs.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (data && data.success) {
-          window.__ACTIVE_BRANCH_PRINT_PROFILE = data.profile || null;
+        if (data && data.success && data.profile) {
+          printProfileLoadedOnce = true;
+          const prof = data.profile;
+          window.__ACTIVE_BRANCH_PRINT_PROFILE = Object.freeze(prof);
+          if (prof.branch_name) {
+            safeStorageSet('localStorage', 'activeBranchName', String(prof.branch_name).trim());
+          }
+          if (prof.branch_code) {
+            safeStorageSet('localStorage', 'activeBranchCode', String(prof.branch_code).trim());
+          }
           try {
-            localStorage.setItem('activeBranchPrintProfile', JSON.stringify(data.profile || null));
+            localStorage.setItem('activeBranchPrintProfile', JSON.stringify(prof));
           } catch (_) { }
+          applyActiveLabNameToForms();
         }
       }
     } catch (_) { }
   }
-  loadActiveBranchPrintProfile();
+  loadActiveBranchPrintProfile(false);
 
   async function loadSystemVersion() {
     try {
