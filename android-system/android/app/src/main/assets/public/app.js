@@ -2166,6 +2166,69 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function populateBcForm(b) {
+    if (!b) return;
+    if (document.getElementById('bc-code')) document.getElementById('bc-code').value = b.branch_code || '';
+    if (document.getElementById('bc-name')) document.getElementById('bc-name').value = b.branch_name || '';
+    if (document.getElementById('bc-ip')) document.getElementById('bc-ip').value = b.server_ip || '';
+    if (document.getElementById('bc-db')) document.getElementById('bc-db').value = b.database_name || '';
+    if (document.getElementById('bc-user')) document.getElementById('bc-user').value = b.sql_user || '';
+    if (document.getElementById('bc-pass')) document.getElementById('bc-pass').value = '';
+    if (document.getElementById('bc-port')) document.getElementById('bc-port').value = b.port || 1433;
+    if (document.getElementById('bc-win-auth')) document.getElementById('bc-win-auth').checked = !!b.windows_auth;
+    if (document.getElementById('bc-manager-name')) document.getElementById('bc-manager-name').value = b.manager_name || '';
+    bcState.headerData = null;
+    bcState.footerData = null;
+    bcState.clearHeader = false;
+    bcState.clearFooter = false;
+    setBcImagePreview('header', b.header_pic || null);
+    setBcImagePreview('footer', b.footer_pic || null);
+    if (bcSelectEdit && b.id) bcSelectEdit.value = String(b.id);
+    if (btnBcUpdate) btnBcUpdate.disabled = false;
+  }
+
+  async function searchBranchConfigByCode() {
+    if (!isCurrentUserAdmin()) {
+      alert('⛔ تەنها یوزەری Admin دەتوانێت تەیبڵی BranchConfigs بگەڕێت!');
+      return;
+    }
+    const searchInput = document.getElementById('bc-search-code');
+    const code = (searchInput?.value || document.getElementById('bc-code')?.value || '').trim();
+    if (!code) {
+      alert('⚠️ تکایە کۆدی لق (branch_code) بنووسە بۆ گەڕان!');
+      if (searchInput) searchInput.focus();
+      return;
+    }
+    const statusEl = document.getElementById('bc-save-status');
+    if (statusEl) statusEl.textContent = '⏳ خەریکی گەڕانە...';
+    try {
+      const res = await authFetch(`${getApiBase()}/api/branch-config-detail?branch_code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.branch) {
+        if (statusEl) statusEl.textContent = '';
+        alert(data.error || `⚠️ کۆدی لق (${code}) نەدۆزرایەوە`);
+        return;
+      }
+      populateBcForm(data.branch);
+      if (statusEl) statusEl.textContent = `✅ داتای لق (${data.branch.branch_code} — ${data.branch.branch_name}) هێنرایەوە و ئامادەیە بۆ ئەپدەیت.`;
+    } catch (err) {
+      if (statusEl) statusEl.textContent = '';
+      alert('⚠️ هەڵە لە گەڕان: ' + err.message);
+    }
+  }
+
+  const bcSearchCodeInput = document.getElementById('bc-search-code');
+  const btnBcSearchCode = document.getElementById('btn-bc-search-code');
+  if (btnBcSearchCode) btnBcSearchCode.addEventListener('click', searchBranchConfigByCode);
+  if (bcSearchCodeInput) {
+    bcSearchCodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchBranchConfigByCode();
+      }
+    });
+  }
+
   if (bcSelectEdit) {
     bcSelectEdit.addEventListener('change', async () => {
       const bid = bcSelectEdit.value;
@@ -2178,23 +2241,7 @@ document.addEventListener('DOMContentLoaded', () => {
           alert(data.error || '⚠️ نەتوانرا زانیاری لق بهێنرێت');
           return;
         }
-        const b = data.branch;
-        if (document.getElementById('bc-code')) document.getElementById('bc-code').value = b.branch_code || '';
-        if (document.getElementById('bc-name')) document.getElementById('bc-name').value = b.branch_name || '';
-        if (document.getElementById('bc-ip')) document.getElementById('bc-ip').value = b.server_ip || '';
-        if (document.getElementById('bc-db')) document.getElementById('bc-db').value = b.database_name || '';
-        if (document.getElementById('bc-user')) document.getElementById('bc-user').value = b.sql_user || '';
-        if (document.getElementById('bc-pass')) document.getElementById('bc-pass').value = '';
-        if (document.getElementById('bc-port')) document.getElementById('bc-port').value = b.port || 1433;
-        if (document.getElementById('bc-win-auth')) document.getElementById('bc-win-auth').checked = !!b.windows_auth;
-        if (document.getElementById('bc-manager-name')) document.getElementById('bc-manager-name').value = b.manager_name || '';
-        bcState.headerData = null;
-        bcState.footerData = null;
-        bcState.clearHeader = false;
-        bcState.clearFooter = false;
-        setBcImagePreview('header', b.header_pic || null);
-        setBcImagePreview('footer', b.footer_pic || null);
-        if (btnBcUpdate) btnBcUpdate.disabled = false;
+        populateBcForm(data.branch);
       } catch (err) {
         alert('⚠️ هەڵە: ' + err.message);
       }

@@ -1553,6 +1553,19 @@ class AzTableService {
     return res.recordset || [];
   }
 
+  _formatBranchConfigRow(row) {
+    if (!row) return null;
+    const toDataUri = (buf) => {
+      if (!buf || !Buffer.isBuffer(buf) || buf.length === 0) return null;
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+      const mime = isPng ? 'image/png' : 'image/jpeg';
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    };
+    row.header_pic_data = toDataUri(row.header_pic);
+    row.footer_pic_data = toDataUri(row.footer_pic);
+    return row;
+  }
+
   async getBranchConfigById(branchId) {
     await this.ensureBranchConfigsTable();
     const pool = await this.getPool();
@@ -1564,17 +1577,21 @@ class AzTableService {
       FROM dbo.BranchConfigs
       WHERE id = @id AND ISNULL(is_active, 1) = 1;
     `);
-    const row = (res.recordset && res.recordset[0]) || null;
-    if (!row) return null;
-    const toDataUri = (buf) => {
-      if (!buf || !Buffer.isBuffer(buf) || buf.length === 0) return null;
-      const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
-      const mime = isPng ? 'image/png' : 'image/jpeg';
-      return `data:${mime};base64,${buf.toString('base64')}`;
-    };
-    row.header_pic_data = toDataUri(row.header_pic);
-    row.footer_pic_data = toDataUri(row.footer_pic);
-    return row;
+    return this._formatBranchConfigRow((res.recordset && res.recordset[0]) || null);
+  }
+
+  async getBranchConfigByCode(branchCode) {
+    await this.ensureBranchConfigsTable();
+    const pool = await this.getPool();
+    const req = new sql.Request(pool);
+    req.input('branch_code', sql.NVarChar(30), String(branchCode || '').trim());
+    const res = await req.query(`
+      SELECT TOP 1 id, branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active,
+             manager_name, header_pic, footer_pic
+      FROM dbo.BranchConfigs
+      WHERE LTRIM(RTRIM(branch_code)) = @branch_code AND ISNULL(is_active, 1) = 1;
+    `);
+    return this._formatBranchConfigRow((res.recordset && res.recordset[0]) || null);
   }
 
   async getBranchPrintProfile(branchCodeOrName) {
@@ -2461,14 +2478,18 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/branch-config-detail' && req.method === 'GET') {
     if (!requireMasterAdmin(req, res)) return;
     const branchId = parsedUrl.query.id;
-    if (!branchId) {
+    const branchCode = parsedUrl.query.branch_code ? String(parsedUrl.query.branch_code).trim() : '';
+    if (!branchId && !branchCode) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: false, error: 'id required' }));
+      return res.end(JSON.stringify({ success: false, error: 'id or branch_code required' }));
     }
-    azService.getBranchConfigById(branchId).then(b => {
+    const loader = branchCode
+      ? azService.getBranchConfigByCode(branchCode)
+      : azService.getBranchConfigById(branchId);
+    loader.then(b => {
       if (!b) {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ success: false, error: 'Branch not found' }));
+        return res.end(JSON.stringify({ success: false, error: branchCode ? `کۆدی لق (${branchCode}) نەدۆزرایەوە` : 'Branch not found' }));
       }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
