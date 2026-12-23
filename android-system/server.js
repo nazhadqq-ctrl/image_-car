@@ -1498,10 +1498,16 @@ class AzTableService {
           [port] [int] NOT NULL CONSTRAINT DF_BranchConfigs_port DEFAULT (1433),
           [windows_auth] [bit] NOT NULL CONSTRAINT DF_BranchConfigs_win DEFAULT (0),
           [is_active] [bit] NOT NULL CONSTRAINT DF_BranchConfigs_active DEFAULT (1),
+          [header_pic] [varbinary](max) NULL,
+          [footer_pic] [varbinary](max) NULL,
+          [manager_name] [nvarchar](120) NULL,
           [updated_at] [datetime] NOT NULL CONSTRAINT DF_BranchConfigs_updated DEFAULT (GETDATE())
         );
         CREATE UNIQUE NONCLUSTERED INDEX UX_BranchConfigs_code ON dbo.BranchConfigs (branch_code);
       END
+      IF COL_LENGTH('dbo.BranchConfigs', 'header_pic') IS NULL ALTER TABLE dbo.BranchConfigs ADD [header_pic] [varbinary](max) NULL;
+      IF COL_LENGTH('dbo.BranchConfigs', 'footer_pic') IS NULL ALTER TABLE dbo.BranchConfigs ADD [footer_pic] [varbinary](max) NULL;
+      IF COL_LENGTH('dbo.BranchConfigs', 'manager_name') IS NULL ALTER TABLE dbo.BranchConfigs ADD [manager_name] [nvarchar](120) NULL;
     `);
   }
 
@@ -1523,11 +1529,45 @@ class AzTableService {
     const req = new sql.Request(pool);
     req.input('id', sql.Int, parseInt(branchId, 10));
     const res = await req.query(`
-      SELECT TOP 1 id, branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active
+      SELECT TOP 1 id, branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active,
+             manager_name,
+             CASE WHEN header_pic IS NOT NULL AND DATALENGTH(header_pic) > 0 THEN 1 ELSE 0 END AS has_header_pic,
+             CASE WHEN footer_pic IS NOT NULL AND DATALENGTH(footer_pic) > 0 THEN 1 ELSE 0 END AS has_footer_pic
       FROM dbo.BranchConfigs
       WHERE id = @id AND ISNULL(is_active, 1) = 1;
     `);
     return (res.recordset && res.recordset[0]) || null;
+  }
+
+  async getBranchPrintProfile(branchCodeOrName) {
+    await this.ensureBranchConfigsTable();
+    const pool = await this.getPool();
+    const req = new sql.Request(pool);
+    const key = String(branchCodeOrName || '').trim();
+    req.input('key', sql.NVarChar(120), key);
+    const res = await req.query(`
+      SELECT TOP 1 id, branch_code, branch_name, manager_name, header_pic, footer_pic
+      FROM dbo.BranchConfigs
+      WHERE ISNULL(is_active, 1) = 1
+        AND (branch_code = @key OR branch_name = @key)
+      ORDER BY id ASC;
+    `);
+    const row = res.recordset && res.recordset[0];
+    if (!row) return null;
+    const toDataUri = (buf) => {
+      if (!buf || !Buffer.isBuffer(buf) || buf.length === 0) return null;
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+      const mime = isPng ? 'image/png' : 'image/jpeg';
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    };
+    return {
+      id: row.id,
+      branch_code: row.branch_code,
+      branch_name: row.branch_name,
+      manager_name: row.manager_name ? String(row.manager_name).trim() : '',
+      header_pic: toDataUri(row.header_pic),
+      footer_pic: toDataUri(row.footer_pic)
+    };
   }
 
   async upsertBranchConfig(data) {
@@ -1542,6 +1582,15 @@ class AzTableService {
     req.input('sql_password', sql.NVarChar(255), String(data.sql_password || ''));
     req.input('port', sql.Int, parseInt(data.port, 10) || 1433);
     req.input('windows_auth', sql.Bit, data.windows_auth ? 1 : 0);
+    req.input('manager_name', sql.NVarChar(120), data.manager_name ? String(data.manager_name).trim() : null);
+    const decodePic = (val) => {
+      if (!val || typeof val !== 'string') return null;
+      const b64 = val.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
+      if (!b64) return null;
+      try { return Buffer.from(b64, 'base64'); } catch (_) { return null; }
+    };
+    req.input('header_pic', sql.VarBinary(sql.MAX), decodePic(data.header_pic));
+    req.input('footer_pic', sql.VarBinary(sql.MAX), decodePic(data.footer_pic));
 
     const res = await req.query(`
       IF EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE branch_code = @branch_code)
@@ -1554,6 +1603,9 @@ class AzTableService {
             sql_password = CASE WHEN LEN(@sql_password) > 0 THEN @sql_password ELSE sql_password END,
             port = @port,
             windows_auth = @windows_auth,
+            manager_name = ISNULL(@manager_name, manager_name),
+            header_pic = ISNULL(@header_pic, header_pic),
+            footer_pic = ISNULL(@footer_pic, footer_pic),
             is_active = 1,
             updated_at = GETDATE()
         WHERE branch_code = @branch_code;
@@ -1561,8 +1613,8 @@ class AzTableService {
       END
       ELSE
       BEGIN
-        INSERT INTO dbo.BranchConfigs (branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active, updated_at)
-        VALUES (@branch_code, @branch_name, @server_ip, @database_name, @sql_user, @sql_password, @port, @windows_auth, 1, GETDATE());
+        INSERT INTO dbo.BranchConfigs (branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, manager_name, header_pic, footer_pic, is_active, updated_at)
+        VALUES (@branch_code, @branch_name, @server_ip, @database_name, @sql_user, @sql_password, @port, @windows_auth, @manager_name, @header_pic, @footer_pic, 1, GETDATE());
         SELECT CAST(SCOPE_IDENTITY() AS INT) AS id;
       END
     `);
@@ -2231,6 +2283,23 @@ const server = http.createServer((req, res) => {
       saveLocalConfig();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ success: true }));
+    });
+    return;
+  }
+
+  // --- API 5.5a: ACTIVE BRANCH PRINT PROFILE (header_pic, footer_pic, manager_name FROM dbo.BranchConfigs) ---
+  if (pathname === '/api/branch-print-profile' && req.method === 'GET') {
+    const key = String(parsedUrl.query.branchCode || dbConfig.branchCode || dbConfig.branchId || dbConfig.branchName || '').trim();
+    if (!key) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: true, profile: null }));
+    }
+    azService.getBranchPrintProfile(key).then(profile => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, profile }));
+    }).catch(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, profile: null }));
     });
     return;
   }

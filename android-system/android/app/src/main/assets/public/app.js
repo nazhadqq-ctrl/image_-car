@@ -6907,6 +6907,28 @@ document.addEventListener('DOMContentLoaded', () => {
     applyVersionLabels(window.APP_CONFIG.appVersion, window.APP_CONFIG.appBuild);
   }
 
+  async function loadActiveBranchPrintProfile() {
+    try {
+      const cached = localStorage.getItem('activeBranchPrintProfile');
+      if (cached) {
+        window.__ACTIVE_BRANCH_PRINT_PROFILE = JSON.parse(cached);
+      }
+    } catch (_) { }
+    try {
+      const res = await fetch(`${getApiBase()}/api/branch-print-profile?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.success) {
+          window.__ACTIVE_BRANCH_PRINT_PROFILE = data.profile || null;
+          try {
+            localStorage.setItem('activeBranchPrintProfile', JSON.stringify(data.profile || null));
+          } catch (_) { }
+        }
+      }
+    } catch (_) { }
+  }
+  loadActiveBranchPrintProfile();
+
   async function loadSystemVersion() {
     try {
       const res = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });

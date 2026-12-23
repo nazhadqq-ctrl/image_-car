@@ -345,8 +345,18 @@
     const carTypeHeaderLabel = variant === 'passed-notes' ? 'جۆرى پاشگرى بارهەڵگر' : 'جۆرى ئوتومبێل';
     const titleSuffix = variant === 'failed' ? ' (دەرنەچووە)' : (variant === 'passed-notes' ? ' (دەرچووە + تێبینی)' : '');
 
-    const singlePageInnerHtml = `
-    <div class="cert-header">
+    const activePrintProfile = (global.__ACTIVE_BRANCH_PRINT_PROFILE && typeof global.__ACTIVE_BRANCH_PRINT_PROFILE === 'object')
+      ? global.__ACTIVE_BRANCH_PRINT_PROFILE
+      : null;
+    const customHeaderPic = activePrintProfile && activePrintProfile.header_pic ? sanitizeImageUri(activePrintProfile.header_pic) : '';
+    const customFooterPic = activePrintProfile && activePrintProfile.footer_pic ? sanitizeImageUri(activePrintProfile.footer_pic) : '';
+    const customManagerName = (activePrintProfile && activePrintProfile.manager_name && String(activePrintProfile.manager_name).trim())
+      ? String(activePrintProfile.manager_name).trim()
+      : 'هێمن هۆشیار كریم';
+
+    const headerHtml = customHeaderPic
+      ? `<div class="cert-header-banner"><img src="${customHeaderPic}" alt="Header" /></div>`
+      : `<div class="cert-header">
       <div class="header-titles">
         <div class="title-blue">کۆمپانیاى چه‌رمۆی چه‌مچه‌ماڵ</div>
         <div class="title-tomato">بۆ خزمه‌تگوزاری و پشكنینی ئوتومبێل / بازرگانی گشتی / سنوردار</div>
@@ -356,7 +366,40 @@
       </div>
     </div>
 
-    <div class="header-divider"></div>
+    <div class="header-divider"></div>`;
+
+    const footerHtml = customFooterPic
+      ? `<div class="cert-footer">
+      <div class="footer-manager-row">
+        <div class="manager-box">
+          <div class="manager-title">بەڕێوەبەر</div>
+          <div class="manager-name">${localEscapeHtml(customManagerName)}</div>
+        </div>
+      </div>
+      <div class="cert-footer-banner"><img src="${customFooterPic}" alt="Footer" /></div>
+    </div>`
+      : `<div class="cert-footer">
+      <div class="footer-manager-row">
+        <div class="manager-box">
+          <div class="manager-title">بەڕێوەبەر</div>
+          <div class="manager-name">${localEscapeHtml(customManagerName)}</div>
+        </div>
+      </div>
+      <div class="footer-divider-top"></div>
+      <div class="legal-notice">
+        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
+      </div>
+      <div class="footer-divider-bottom"></div>
+      <div class="contact-line">
+        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
+        <span>ژمارەی مۆبایل : 07727729292</span>
+        <span>07727728282</span>
+        <span>E - mail : charmooinspection@gmail.com</span>
+      </div>
+    </div>`;
+
+    const singlePageInnerHtml = `
+    ${headerHtml}
 
     <div class="cert-subheader">
       <div class="attempt-box">
@@ -442,25 +485,7 @@
 
     ${middleHtml}
 
-    <div class="cert-footer">
-      <div class="footer-manager-row">
-        <div class="manager-box">
-          <div class="manager-title">بەڕێوەبەر</div>
-          <div class="manager-name">هێمن هۆشیار كریم</div>
-        </div>
-      </div>
-      <div class="footer-divider-top"></div>
-      <div class="legal-notice">
-        تێبینى / خاوەنى ئەم ئوتومبێلە بەرپرسیارە بە پێی یاسای هاتووچۆى ژمارە (٨٦) ساڵى ٢٠٠٤ وە بە یاسای ژمارە (٣٦) ساڵى ٢٠٠٧ بۆ هەرێمى کوردستان بۆ مەرجی توند و تۆڵى ئەم پارچە لەکار کەوتووانەى کە لە سەرەوە دیارى کراون لە ماوەى (٤) هەفتەدا لە ڕۆژى پڕ کردنەوەى ئەم فۆڕمە چاک بکاتەوە ، بەڵام ئەگەر لە (٤ ) هەفتە تێپەڕی نەکرد ئەوا تەنها نیوەى نرخى پشکنینى یەکەم ئەدات
-      </div>
-      <div class="footer-divider-bottom"></div>
-      <div class="contact-line">
-        <span>ناونیشان / چەمچەماڵ - قادر کەرەمیەکان</span>
-        <span>ژمارەی مۆبایل : 07727729292</span>
-        <span>07727728282</span>
-        <span>E - mail : charmooinspection@gmail.com</span>
-      </div>
-    </div>`;
+    ${footerHtml}`;
 
     const copy2Html = copies === 2
       ? `<div class="cert-container print-copy-2">${singlePageInnerHtml}</div>`
@@ -516,6 +541,28 @@
       justify-content: space-between;
       gap: 10px;
       margin-bottom: 4px;
+    }
+    .cert-header-banner {
+      width: 100%;
+      margin-bottom: 4px;
+      text-align: center;
+    }
+    .cert-header-banner img {
+      width: 100%;
+      max-height: 28mm;
+      object-fit: contain;
+      display: block;
+    }
+    .cert-footer-banner {
+      width: 100%;
+      margin-top: 2px;
+      text-align: center;
+    }
+    .cert-footer-banner img {
+      width: 100%;
+      max-height: 26mm;
+      object-fit: contain;
+      display: block;
     }
     .header-titles {
       flex: 1;
