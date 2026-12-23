@@ -1,7 +1,7 @@
 {
-  "version": "1.8.73",
-  "build": 1408,
+  "version": "1.8.74",
+  "build": 1409,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.73: BranchConfigs lab lock, locked RDLC header/footer, Update button, and local disk/app cache",
-  "lastSha": "v1.8.73-branchconfigs-lock-cache-update"
+  "description": "v1.8.74: Central Update Hub (updates-repo/), branch_code search, locked lab name & RDLC header/footer, signed OTA Android APK",
+  "lastSha": "v1.8.74-central-update-hub-and-branch-search"
 }
