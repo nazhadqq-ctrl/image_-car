@@ -58,6 +58,34 @@ fs.mkdirSync(path.join(distDir, 'node_modules'), { recursive: true });
 console.log('📦 Copying public web assets...');
 execSync(`xcopy /E /I /Y /Q "${path.join(rootDir, 'public')}\\*" "${path.join(distDir, 'public')}\\"`);
 
+// 4b. Populate updates-repo/ so Central Server serves all app updates out of the box
+const updatesRepoDir = path.join(distDir, 'updates-repo');
+console.log('📦 Populating Central Update Hub folder (updates-repo/)...');
+fs.mkdirSync(path.join(updatesRepoDir, 'public'), { recursive: true });
+fs.mkdirSync(path.join(updatesRepoDir, 'android-system', 'www'), { recursive: true });
+fs.mkdirSync(path.join(updatesRepoDir, 'android-system', 'android', 'app', 'src', 'main', 'assets', 'public'), { recursive: true });
+
+['version.json', 'package.json', 'server.js', 'auto-updater.js', 'github-sync.js', 'central-sync.js'].forEach((f) => {
+  const src = path.join(rootDir, f);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(updatesRepoDir, f));
+});
+execSync(`xcopy /E /I /Y /Q "${path.join(rootDir, 'public')}\\*" "${path.join(updatesRepoDir, 'public')}\\"`);
+if (fs.existsSync(path.join(rootDir, 'android-system', 'www'))) {
+  execSync(`xcopy /E /I /Y /Q "${path.join(rootDir, 'android-system', 'www')}\\*" "${path.join(updatesRepoDir, 'android-system', 'www')}\\"`);
+}
+const androidAssetsPub = path.join(rootDir, 'android-system', 'android', 'app', 'src', 'main', 'assets', 'public');
+if (fs.existsSync(androidAssetsPub)) {
+  execSync(`xcopy /E /I /Y /Q "${androidAssetsPub}\\*" "${path.join(updatesRepoDir, 'android-system', 'android', 'app', 'src', 'main', 'assets', 'public')}\\"`);
+}
+const builtApk = path.join(rootDir, 'android-system', 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+if (fs.existsSync(builtApk)) {
+  fs.copyFileSync(builtApk, path.join(updatesRepoDir, 'app-release.apk'));
+  console.log('📱 Included signed app-release.apk in updates-repo/');
+}
+if (fs.existsSync(path.join(rootDir, 'publish-to-central.ps1'))) {
+  fs.copyFileSync(path.join(rootDir, 'publish-to-central.ps1'), path.join(distDir, 'publish-to-central.ps1'));
+}
+
 const nodeModulesSrc = fs.existsSync(path.join(rootDir, 'node_modules'))
   ? path.join(rootDir, 'node_modules')
   : (fs.existsSync(path.join(rootDir, '..', 'node_modules')) ? path.join(rootDir, '..', 'node_modules') : null);
