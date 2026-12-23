@@ -2679,7 +2679,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         return `
-          <tr>
+          <tr class="search-result-row" data-record-id="${Number(r.id) || 0}" style="cursor: pointer;" title="کلیک بکە بۆ کردنەوە و دەستکاریکردن لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل">
             <td style="text-align: left;"><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
             <td style="text-align: left;">${escapeHtml(r.bash || '-')}</td>
             <td style="text-align: left;">${escapeHtml(r.plet || '-')}</td>
@@ -2703,9 +2703,22 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }).join('');
       tbody.querySelectorAll('.btn-print-row').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const rid = parseInt(btn.getAttribute('data-print-id'), 10);
           if (rid) window.__printCarReport(rid, btn);
+        });
+      });
+
+      // ─── dataGridView1_CellClick: Single-click any cell to open & fill Car Details form ───
+      tbody.querySelectorAll('tr.search-result-row td').forEach(cell => {
+        if (cell.querySelector('.btn-print-row')) return;
+        cell.addEventListener('click', () => {
+          const row = cell.closest('tr.search-result-row');
+          const rid = row ? parseInt(row.getAttribute('data-record-id'), 10) : 0;
+          if (rid && typeof window.dataGridView1_CellClick === 'function') {
+            window.dataGridView1_CellClick(rid, row);
+          }
         });
       });
 
@@ -4720,6 +4733,90 @@ document.addEventListener('DOMContentLoaded', () => {
   // ئاشکراکردنی ڤۆیدەکە لەسەر ئاستی گشتی پەنجەرە (window)
   window.fetchCarMasterDetailsFromRR = fetchCarMasterDetailsFromRR;
 
+  // پڕکردنەوەی هاوبەشی هەموو خانەکانی فۆرمی (ئەنجام و وردەکاری ئۆتۆمبێل) لە تۆمارێکی CAR_
+  function populateCarDetailsForm(rec, sourceNote = '') {
+    if (!rec) return;
+    const recIdEl = document.getElementById('cd-recordId');
+    const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
+    const statusBadge = document.getElementById('cd-search-status-badge');
+
+    if (recIdEl) recIdEl.value = rec.id || '';
+    if (rec.carNo && document.getElementById('cd-carNo')) document.getElementById('cd-carNo').value = rec.carNo;
+    if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
+    if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
+    if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
+    if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
+    if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
+    if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
+    if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
+    if (document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name || '';
+    if (document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile || '';
+    if (document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address || '';
+    if (document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.qamara || rec.chassis || '';
+    if (document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color || '';
+    if (document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear || '';
+    if (document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel || '';
+    if (document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons || '';
+    if (document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name || '';
+    if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
+    if (document.getElementById('cd-inspectionResult')) {
+      document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
+      document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+    }
+    if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
+      if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
+    } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
+      if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
+    }
+    if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
+    if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
+    if (document.getElementById('cd-labName')) {
+      document.getElementById('cd-labName').value = 'Charmoo';
+      document.getElementById('cd-labName').disabled = true;
+    }
+    if (document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km || '';
+    if (document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs || '';
+    if (document.getElementById('cd-username')) {
+      if (rec.user_reg) {
+        document.getElementById('cd-username').value = rec.user_reg;
+      } else if (state.currentUser && (state.currentUser.Username || state.currentUser.User_)) {
+        document.getElementById('cd-username').value = state.currentUser.Username || state.currentUser.User_;
+      } else if (!document.getElementById('cd-username').value.trim()) {
+        document.getElementById('cd-username').value = 'کارمەند';
+      }
+      document.getElementById('cd-username').disabled = true;
+    }
+
+    if (assuranceBadge) {
+      assuranceBadge.style.display = 'flex';
+      assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
+      assuranceBadge.style.border = '1.5px solid #10b981';
+      assuranceBadge.style.color = '#34d399';
+      assuranceBadge.innerHTML = `<span>✅ داتای تۆماری #${escapeHtml(String(rec.id || ''))} (${escapeHtml(rec.carNo || '')} — ${escapeHtml(rec.N_pshknin || '')}${sourceNote ? ' | ' + escapeHtml(sourceNote) : ''}) ئامادەیە بۆ چاککردن و پاشەکەوتکردن.</span>`;
+    }
+    if (statusBadge) statusBadge.style.display = 'none';
+  }
+
+  // ─── dataGridView1_CellClick: کردنەوەی فۆرمی (ئەنجام و وردەکاری ئۆتۆمبێل) لە تۆماری گەڕانەوە ───
+  window.dataGridView1_CellClick = async function (recordId, rowEl) {
+    if (!recordId) return;
+    if (rowEl) rowEl.style.opacity = '0.6';
+    try {
+      const res = await authFetch(`${getApiBase()}/api/car-record?id=${encodeURIComponent(recordId)}`);
+      if (!res.ok) throw new Error('تۆمارەکە نەدۆزرایەوە');
+      const rec = await res.json();
+      if (!rec || !rec.id) throw new Error('زانیاری تۆمار بەتاڵە');
+
+      switchView('car-details');
+      populateCarDetailsForm(rec, 'لە ئەرشیفەوە');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      alert('⚠️ هەڵە لە کردنەوەی تۆمار: ' + (err.message || err));
+    } finally {
+      if (rowEl) rowEl.style.opacity = '1';
+    }
+  };
+
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
@@ -4812,54 +4909,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
       if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
-        if (recIdEl) recIdEl.value = rec.id || '';
-
-        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی تایبەت بەم پشکنینە بەبێ تێکەڵاوبوون
-        if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
-        if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
-        if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
-        if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
-        if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
-        if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
-        if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
-        if (document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name || '';
-        if (document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile || '';
-        if (document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address || '';
-        if (document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.qamara || rec.chassis || '';
-        if (document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color || '';
-        if (document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear || '';
-        if (document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel || '';
-        if (document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons || '';
-        if (document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name || '';
-        if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
-        if (document.getElementById('cd-inspectionResult')) {
-          document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
-          document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
-        }
-        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
-          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
-        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
-          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
-        }
-        if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
-        if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
-        if (document.getElementById('cd-labName')) {
-          document.getElementById('cd-labName').value = 'Charmoo';
-          document.getElementById('cd-labName').disabled = true;
-        }
-        if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
-        if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
-        if (document.getElementById('cd-username')) {
-          if (rec.user_reg) {
-            document.getElementById('cd-username').value = rec.user_reg;
-          } else if (state.currentUser && (state.currentUser.Username || state.currentUser.User_)) {
-            document.getElementById('cd-username').value = state.currentUser.Username || state.currentUser.User_;
-          } else if (!document.getElementById('cd-username').value.trim()) {
-            document.getElementById('cd-username').value = 'کارمەند';
-          }
-          document.getElementById('cd-username').disabled = true;
-        }
-
+        populateCarDetailsForm(rec);
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
