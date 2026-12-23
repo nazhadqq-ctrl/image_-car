@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.Uri;
@@ -25,9 +26,19 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
@@ -37,6 +48,11 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermissionRequest;
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int PERMISSION_REQUEST_CODE = 2001;
+    private static final String PREFS_NAME = "car_mgmt_prefs";
+    private static final String KEY_LIVE_SERVER_URL = "live_server_url";
+    private static final Set<String> LIVE_OTA_PATHS = new HashSet<>(Arrays.asList(
+        "/index.html", "/app.js", "/rdlc-report.js", "/styles.css"
+    ));
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -101,6 +117,27 @@ public class MainActivity extends Activity {
                     }
                 });
             }
+
+            @JavascriptInterface
+            public void setLiveServerUrl(String url) {
+                try {
+                    String clean = url == null ? "" : url.trim().replaceAll("/+$", "");
+                    if (clean.startsWith("http://") || clean.startsWith("https://")) {
+                        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                        prefs.edit().putString(KEY_LIVE_SERVER_URL, clean).apply();
+                    }
+                } catch (Exception ignored) { }
+            }
+
+            @JavascriptInterface
+            public String getLiveServerUrl() {
+                try {
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    return prefs.getString(KEY_LIVE_SERVER_URL, "");
+                } catch (Exception e) {
+                    return "";
+                }
+            }
         }, "AndroidBridge");
         try {
             LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -129,10 +166,16 @@ public class MainActivity extends Activity {
                     if (path == null || path.equals("/") || path.isEmpty()) {
                         path = "/index.html";
                     }
+                    String mimeType = getMimeType(path);
+                    if (LIVE_OTA_PATHS.contains(path)) {
+                        byte[] liveBytes = fetchAndCacheLiveAsset(path);
+                        if (liveBytes != null && liveBytes.length > 0) {
+                            return new WebResourceResponse(mimeType, "UTF-8", new ByteArrayInputStream(liveBytes));
+                        }
+                    }
                     String assetPath = "public" + path;
                     try {
                         InputStream is = getAssets().open(assetPath);
-                        String mimeType = getMimeType(assetPath);
                         return new WebResourceResponse(mimeType, "UTF-8", is);
                     } catch (Exception ignored) {
                     }
@@ -221,6 +264,64 @@ public class MainActivity extends Activity {
 
         // Load Local Embedded Web Assets via https://localhost (Secure Context for inline camera/GPS + allowed by server CORS)
         webView.loadUrl("https://localhost/index.html");
+    }
+
+    private byte[] fetchAndCacheLiveAsset(String path) {
+        String safeName = path.replace("/", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
+        File cacheDir = new File(getFilesDir(), "ota_web_cache");
+        if (!cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
+        File cacheFile = new File(cacheDir, safeName);
+
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String baseUrl = prefs.getString(KEY_LIVE_SERVER_URL, "");
+            if (baseUrl != null && !baseUrl.trim().isEmpty()) {
+                URL url = new URL(baseUrl.trim() + path + "?_ota=" + System.currentTimeMillis());
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(2500);
+                conn.setReadTimeout(4000);
+                conn.setUseCaches(false);
+                conn.setRequestMethod("GET");
+                if (conn.getResponseCode() == 200) {
+                    InputStream is = conn.getInputStream();
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = is.read(buf)) != -1) {
+                        bos.write(buf, 0, len);
+                    }
+                    is.close();
+                    conn.disconnect();
+                    byte[] bytes = bos.toByteArray();
+                    if (bytes.length > 0) {
+                        FileOutputStream fos = new FileOutputStream(cacheFile);
+                        fos.write(bytes);
+                        fos.close();
+                        return bytes;
+                    }
+                }
+                conn.disconnect();
+            }
+        } catch (Exception ignored) { }
+
+        // Fallback to cached OTA file if server is temporarily unreachable
+        try {
+            if (cacheFile.exists() && cacheFile.length() > 0) {
+                FileInputStream fis = new FileInputStream(cacheFile);
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = fis.read(buf)) != -1) {
+                    bos.write(buf, 0, len);
+                }
+                fis.close();
+                return bos.toByteArray();
+            }
+        } catch (Exception ignored) { }
+
+        return null;
     }
 
     private String getMimeType(String path) {

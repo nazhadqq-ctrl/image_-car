@@ -1961,6 +1961,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
           if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
           safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
+          if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
+            window.AndroidBridge.setLiveServerUrl(targetUrl);
+          }
           if (picked.branch_name) {
             safeStorageSet('localStorage', 'activeBranchName', String(picked.branch_name).trim());
           }
@@ -7126,6 +7129,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
     if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
   }
+
+  // Sync active server URL with AndroidBridge for live OTA web asset updates
+  try {
+    if (isAndroidApk() && window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
+      const initialBase = getApiBase();
+      if (initialBase) window.AndroidBridge.setLiveServerUrl(initialBase);
+    }
+  } catch (_) { }
 
   // Immediately show local APP_CONFIG version before server responds
   if (window.APP_CONFIG) {
