@@ -1530,13 +1530,21 @@ class AzTableService {
     req.input('id', sql.Int, parseInt(branchId, 10));
     const res = await req.query(`
       SELECT TOP 1 id, branch_code, branch_name, server_ip, database_name, sql_user, sql_password, port, windows_auth, is_active,
-             manager_name,
-             CASE WHEN header_pic IS NOT NULL AND DATALENGTH(header_pic) > 0 THEN 1 ELSE 0 END AS has_header_pic,
-             CASE WHEN footer_pic IS NOT NULL AND DATALENGTH(footer_pic) > 0 THEN 1 ELSE 0 END AS has_footer_pic
+             manager_name, header_pic, footer_pic
       FROM dbo.BranchConfigs
       WHERE id = @id AND ISNULL(is_active, 1) = 1;
     `);
-    return (res.recordset && res.recordset[0]) || null;
+    const row = (res.recordset && res.recordset[0]) || null;
+    if (!row) return null;
+    const toDataUri = (buf) => {
+      if (!buf || !Buffer.isBuffer(buf) || buf.length === 0) return null;
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+      const mime = isPng ? 'image/png' : 'image/jpeg';
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    };
+    row.header_pic_data = toDataUri(row.header_pic);
+    row.footer_pic_data = toDataUri(row.footer_pic);
+    return row;
   }
 
   async getBranchPrintProfile(branchCodeOrName) {
@@ -1591,6 +1599,8 @@ class AzTableService {
     };
     req.input('header_pic', sql.VarBinary(sql.MAX), decodePic(data.header_pic));
     req.input('footer_pic', sql.VarBinary(sql.MAX), decodePic(data.footer_pic));
+    req.input('clear_header_pic', sql.Bit, data.clear_header_pic ? 1 : 0);
+    req.input('clear_footer_pic', sql.Bit, data.clear_footer_pic ? 1 : 0);
 
     const res = await req.query(`
       IF EXISTS (SELECT 1 FROM dbo.BranchConfigs WHERE branch_code = @branch_code)
@@ -1604,8 +1614,8 @@ class AzTableService {
             port = @port,
             windows_auth = @windows_auth,
             manager_name = ISNULL(@manager_name, manager_name),
-            header_pic = ISNULL(@header_pic, header_pic),
-            footer_pic = ISNULL(@footer_pic, footer_pic),
+            header_pic = CASE WHEN @clear_header_pic = 1 THEN NULL ELSE ISNULL(@header_pic, header_pic) END,
+            footer_pic = CASE WHEN @clear_footer_pic = 1 THEN NULL ELSE ISNULL(@footer_pic, footer_pic) END,
             is_active = 1,
             updated_at = GETDATE()
         WHERE branch_code = @branch_code;
@@ -2283,6 +2293,42 @@ const server = http.createServer((req, res) => {
       saveLocalConfig();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ success: true }));
+    });
+    return;
+  }
+
+  if (pathname === '/api/branch-config-detail' && req.method === 'GET') {
+    if (!requireMasterAdmin(req, res)) return;
+    const branchId = parsedUrl.query.id;
+    if (!branchId) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: false, error: 'id required' }));
+    }
+    azService.getBranchConfigById(branchId).then(b => {
+      if (!b) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Branch not found' }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        success: true,
+        branch: {
+          id: b.id,
+          branch_code: b.branch_code,
+          branch_name: b.branch_name,
+          server_ip: b.server_ip,
+          database_name: b.database_name,
+          sql_user: b.sql_user,
+          port: b.port,
+          windows_auth: !!b.windows_auth,
+          manager_name: b.manager_name || '',
+          header_pic: b.header_pic_data || null,
+          footer_pic: b.footer_pic_data || null
+        }
+      }));
+    }).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, error: err.message }));
     });
     return;
   }

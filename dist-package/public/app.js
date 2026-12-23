@@ -1097,6 +1097,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Always show top navigation bar for logged in users
       adminTabsNav.style.display = 'flex';
+      const adminBcMgr = document.getElementById('admin-branch-configs-manager');
+      if (adminBcMgr) adminBcMgr.style.display = isCurrentUserAdmin() ? 'block' : 'none';
 
       const tabSearchBtn = document.getElementById('tab-search-btn');
       const tabSqlBtn = document.getElementById('tab-sql-btn');
@@ -1921,8 +1923,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const list = data.branches || [];
       state.centralBranches = list;
-      cfgBranchSelect.innerHTML = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
+      const optionsHtml = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
         list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)}]</option>`).join('');
+      cfgBranchSelect.innerHTML = optionsHtml;
+      const bcEditSel = document.getElementById('bc-select-edit');
+      if (bcEditSel) bcEditSel.innerHTML = optionsHtml;
+      const adminBcMgr = document.getElementById('admin-branch-configs-manager');
+      if (adminBcMgr) adminBcMgr.style.display = isCurrentUserAdmin() ? 'block' : 'none';
       if (!silent && list.length === 0) {
         alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە.');
       }
@@ -2045,6 +2052,196 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch (err) {
         alert('❌ هەڵە: ' + err.message);
+      }
+    });
+  }
+
+  // ─── ADMIN-ONLY FULL dbo.BranchConfigs MANAGER (header_pic, footer_pic, manager_name, IP, DB, Port, Pass) ───
+  const bcState = { headerData: null, footerData: null, clearHeader: false, clearFooter: false };
+  const bcSelectEdit = document.getElementById('bc-select-edit');
+  const bcHeaderFile = document.getElementById('bc-header-file');
+  const bcFooterFile = document.getElementById('bc-footer-file');
+  const bcHeaderPreview = document.getElementById('bc-header-preview');
+  const bcFooterPreview = document.getElementById('bc-footer-preview');
+  const btnBcClearHeader = document.getElementById('btn-bc-clear-header');
+  const btnBcClearFooter = document.getElementById('btn-bc-clear-footer');
+  const btnBcNew = document.getElementById('btn-bc-new');
+  const btnBcSave = document.getElementById('btn-bc-save');
+
+  function setBcImagePreview(which, dataUri) {
+    const isHdr = which === 'header';
+    const imgEl = isHdr ? bcHeaderPreview : bcFooterPreview;
+    const clrBtn = isHdr ? btnBcClearHeader : btnBcClearFooter;
+    if (dataUri) {
+      if (imgEl) { imgEl.src = dataUri; imgEl.style.display = 'block'; }
+      if (clrBtn) clrBtn.style.display = 'inline-block';
+    } else {
+      if (imgEl) { imgEl.removeAttribute('src'); imgEl.style.display = 'none'; }
+      if (clrBtn) clrBtn.style.display = 'none';
+    }
+  }
+
+  function resetBcForm() {
+    if (bcSelectEdit) bcSelectEdit.value = '';
+    ['bc-code', 'bc-name', 'bc-ip', 'bc-db', 'bc-user', 'bc-pass', 'bc-manager-name'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const portEl = document.getElementById('bc-port');
+    if (portEl) portEl.value = '1433';
+    const winEl = document.getElementById('bc-win-auth');
+    if (winEl) winEl.checked = false;
+    if (bcHeaderFile) bcHeaderFile.value = '';
+    if (bcFooterFile) bcFooterFile.value = '';
+    bcState.headerData = null;
+    bcState.footerData = null;
+    bcState.clearHeader = false;
+    bcState.clearFooter = false;
+    setBcImagePreview('header', null);
+    setBcImagePreview('footer', null);
+  }
+
+  if (btnBcNew) btnBcNew.addEventListener('click', resetBcForm);
+
+  if (bcHeaderFile) {
+    bcHeaderFile.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        bcState.headerData = reader.result;
+        bcState.clearHeader = false;
+        setBcImagePreview('header', reader.result);
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+
+  if (bcFooterFile) {
+    bcFooterFile.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        bcState.footerData = reader.result;
+        bcState.clearFooter = false;
+        setBcImagePreview('footer', reader.result);
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+
+  if (btnBcClearHeader) {
+    btnBcClearHeader.addEventListener('click', () => {
+      bcState.headerData = null;
+      bcState.clearHeader = true;
+      if (bcHeaderFile) bcHeaderFile.value = '';
+      setBcImagePreview('header', null);
+    });
+  }
+
+  if (btnBcClearFooter) {
+    btnBcClearFooter.addEventListener('click', () => {
+      bcState.footerData = null;
+      bcState.clearFooter = true;
+      if (bcFooterFile) bcFooterFile.value = '';
+      setBcImagePreview('footer', null);
+    });
+  }
+
+  if (bcSelectEdit) {
+    bcSelectEdit.addEventListener('change', async () => {
+      const bid = bcSelectEdit.value;
+      if (!bid) { resetBcForm(); return; }
+      if (!isCurrentUserAdmin()) return;
+      try {
+        const res = await authFetch(`${getApiBase()}/api/branch-config-detail?id=${encodeURIComponent(bid)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.branch) {
+          alert(data.error || '⚠️ نەتوانرا زانیاری لق بهێنرێت');
+          return;
+        }
+        const b = data.branch;
+        if (document.getElementById('bc-code')) document.getElementById('bc-code').value = b.branch_code || '';
+        if (document.getElementById('bc-name')) document.getElementById('bc-name').value = b.branch_name || '';
+        if (document.getElementById('bc-ip')) document.getElementById('bc-ip').value = b.server_ip || '';
+        if (document.getElementById('bc-db')) document.getElementById('bc-db').value = b.database_name || '';
+        if (document.getElementById('bc-user')) document.getElementById('bc-user').value = b.sql_user || '';
+        if (document.getElementById('bc-pass')) document.getElementById('bc-pass').value = '';
+        if (document.getElementById('bc-port')) document.getElementById('bc-port').value = b.port || 1433;
+        if (document.getElementById('bc-win-auth')) document.getElementById('bc-win-auth').checked = !!b.windows_auth;
+        if (document.getElementById('bc-manager-name')) document.getElementById('bc-manager-name').value = b.manager_name || '';
+        bcState.headerData = null;
+        bcState.footerData = null;
+        bcState.clearHeader = false;
+        bcState.clearFooter = false;
+        setBcImagePreview('header', b.header_pic || null);
+        setBcImagePreview('footer', b.footer_pic || null);
+      } catch (err) {
+        alert('⚠️ هەڵە: ' + err.message);
+      }
+    });
+  }
+
+  if (btnBcSave) {
+    btnBcSave.addEventListener('click', async () => {
+      if (!isCurrentUserAdmin()) {
+        alert('⛔ تەنها یوزەری Admin دەتوانێت تەیبڵی BranchConfigs دەستکاری بکات!');
+        return;
+      }
+      const branch_code = (document.getElementById('bc-code')?.value || '').trim();
+      const branch_name = (document.getElementById('bc-name')?.value || '').trim();
+      const server_ip = (document.getElementById('bc-ip')?.value || '').trim();
+      const database_name = (document.getElementById('bc-db')?.value || '').trim();
+      const sql_user = (document.getElementById('bc-user')?.value || '').trim();
+      const sql_password = document.getElementById('bc-pass')?.value || '';
+      const port = parseInt(document.getElementById('bc-port')?.value || '1433', 10) || 1433;
+      const windows_auth = !!(document.getElementById('bc-win-auth')?.checked);
+      const manager_name = (document.getElementById('bc-manager-name')?.value || '').trim();
+      const statusEl = document.getElementById('bc-save-status');
+
+      if (!branch_code || !branch_name || !server_ip || !database_name || !sql_user) {
+        alert('⚠️ تکایە کۆدی لق، ناوی شوێن، ئای‌پی، داتابەیس، و یوزەری SQL پڕبکەرەوە!');
+        return;
+      }
+
+      btnBcSave.disabled = true;
+      if (statusEl) statusEl.textContent = '⏳ خەریکی پاشەکەوتکردن و ئاپلۆدە...';
+      try {
+        const res = await authFetch('/api/save-branch-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            branch_code,
+            branch_name,
+            server_ip,
+            database_name,
+            sql_user,
+            sql_password,
+            port,
+            windows_auth,
+            manager_name,
+            header_pic: bcState.headerData,
+            footer_pic: bcState.footerData,
+            clear_header_pic: bcState.clearHeader,
+            clear_footer_pic: bcState.clearFooter
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          if (statusEl) statusEl.textContent = '✅ بە سەرکەوتوویی پاشەکەوتکرا!';
+          alert(data.message || '✅ بە سەرکەوتوویی پاشەکەوتکرا!');
+          await loadBranchConfigs(true);
+          if (typeof loadActiveBranchPrintProfile === 'function') loadActiveBranchPrintProfile();
+        } else {
+          if (statusEl) statusEl.textContent = '';
+          alert(data.error || '⚠️ هەڵە لە پاشەکەوتکردن');
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = '';
+        alert('❌ هەڵە: ' + err.message);
+      } finally {
+        btnBcSave.disabled = false;
       }
     });
   }
