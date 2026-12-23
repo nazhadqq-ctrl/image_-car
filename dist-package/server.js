@@ -239,15 +239,29 @@ function clearFailedLogin(clientIp) {
 // ══════════════════════════════════════════════════════════════════
 const internetTimeCache = {
   offsetMs: 0,
-  source: 'server-clock',
+  lastSyncedUtcMs: 0,
+  lastSyncedHrNs: 0n,
+  source: 'uninitialized',
   lastSyncAt: 0,
   isInternetSynced: false,
   syncInFlight: null
 };
 
-function fetchHttpDateHeaderUtc(targetUrl, timeoutMs = 2500) {
+function getMonotonicElapsedMs() {
+  if (!internetTimeCache.lastSyncedHrNs) return Infinity;
+  return Number((process.hrtime.bigint() - internetTimeCache.lastSyncedHrNs) / 1000000n);
+}
+
+function getCurrentInternetUtcMs() {
+  if (internetTimeCache.isInternetSynced && internetTimeCache.lastSyncedUtcMs > 0 && internetTimeCache.lastSyncedHrNs > 0n) {
+    return internetTimeCache.lastSyncedUtcMs + getMonotonicElapsedMs();
+  }
+  return Date.now() + internetTimeCache.offsetMs;
+}
+
+function fetchHttpDateHeaderUtc(targetUrl, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
-    const startedAt = Date.now();
+    const startedNs = process.hrtime.bigint();
     const req = https.request(targetUrl, { method: 'HEAD', timeout: timeoutMs }, (res) => {
       const dateHeader = res.headers && res.headers.date;
       res.resume();
@@ -256,7 +270,7 @@ function fetchHttpDateHeaderUtc(targetUrl, timeoutMs = 2500) {
       if (isNaN(parsedMs) || parsedMs < Date.UTC(2024, 0, 1)) {
         return reject(new Error('Invalid Date header'));
       }
-      const rttHalf = Math.round((Date.now() - startedAt) / 2);
+      const rttHalf = Math.round(Number((process.hrtime.bigint() - startedNs) / 1000000n) / 2);
       resolve(parsedMs + rttHalf);
     });
     req.on('timeout', () => { req.destroy(new Error('Timeout')); });
@@ -265,7 +279,7 @@ function fetchHttpDateHeaderUtc(targetUrl, timeoutMs = 2500) {
   });
 }
 
-function fetchJsonInternetUtc(targetUrl, extractUtcMs, timeoutMs = 2500) {
+function fetchJsonInternetUtc(targetUrl, extractUtcMs, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
     const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'CarInspectionApp/1.0' } }, (res) => {
       let raw = '';
@@ -293,7 +307,7 @@ function fetchJsonInternetUtc(targetUrl, extractUtcMs, timeoutMs = 2500) {
 
 async function syncInternetTime(force = false) {
   const CACHE_TTL_MS = 5 * 60 * 1000;
-  if (!force && internetTimeCache.lastSyncAt > 0 && (Date.now() - internetTimeCache.lastSyncAt) < CACHE_TTL_MS) {
+  if (!force && internetTimeCache.isInternetSynced && getMonotonicElapsedMs() < CACHE_TTL_MS) {
     return internetTimeCache;
   }
   if (internetTimeCache.syncInFlight) {
@@ -304,15 +318,8 @@ async function syncInternetTime(force = false) {
     const sources = [
       { name: 'google.com', fn: () => fetchHttpDateHeaderUtc('https://www.google.com') },
       { name: 'cloudflare.com', fn: () => fetchHttpDateHeaderUtc('https://cloudflare.com') },
-      {
-        name: 'worldtimeapi.org',
-        fn: () => fetchJsonInternetUtc('https://worldtimeapi.org/api/timezone/Asia/Baghdad', (j) => {
-          if (typeof j.unixtime === 'number') return j.unixtime * 1000;
-          if (j.utc_datetime) return Date.parse(j.utc_datetime);
-          if (j.datetime) return Date.parse(j.datetime);
-          return NaN;
-        })
-      },
+      { name: '1.1.1.1', fn: () => fetchHttpDateHeaderUtc('https://1.1.1.1') },
+      { name: 'microsoft.com', fn: () => fetchHttpDateHeaderUtc('https://www.microsoft.com') },
       {
         name: 'timeapi.io',
         fn: () => fetchJsonInternetUtc('https://timeapi.io/api/Time/current/zone?timeZone=Asia/Baghdad', (j) => {
@@ -321,12 +328,23 @@ async function syncInternetTime(force = false) {
           }
           return NaN;
         })
+      },
+      {
+        name: 'worldtimeapi.org',
+        fn: () => fetchJsonInternetUtc('https://worldtimeapi.org/api/timezone/Asia/Baghdad', (j) => {
+          if (typeof j.unixtime === 'number') return j.unixtime * 1000;
+          if (j.utc_datetime) return Date.parse(j.utc_datetime);
+          if (j.datetime) return Date.parse(j.datetime);
+          return NaN;
+        })
       }
     ];
 
     for (const src of sources) {
       try {
         const utcMs = await src.fn();
+        internetTimeCache.lastSyncedUtcMs = utcMs;
+        internetTimeCache.lastSyncedHrNs = process.hrtime.bigint();
         internetTimeCache.offsetMs = utcMs - Date.now();
         internetTimeCache.source = src.name;
         internetTimeCache.lastSyncAt = Date.now();
@@ -337,7 +355,12 @@ async function syncInternetTime(force = false) {
       }
     }
 
-    // Fallback to SQL Server UTC clock if connected, else server clock
+    // If we already have a valid internet sync in this process, NEVER overwrite it with dead CMOS/server clock!
+    if (internetTimeCache.isInternetSynced && internetTimeCache.lastSyncedUtcMs > 0) {
+      return internetTimeCache;
+    }
+
+    // Fallback only if internet has NEVER succeeded yet
     if (isSqlServerConnected && sql) {
       try {
         const r = await new sql.Request().query("SELECT DATEDIFF_BIG(MILLISECOND, '1970-01-01T00:00:00Z', SYSUTCDATETIME()) AS utcMs");
@@ -502,8 +525,8 @@ function evaluateBaghdadWorkingHours(utcMs) {
 }
 
 async function getWorkingHoursStatus(forceSync = false) {
-  await syncInternetTime(forceSync);
-  const internetUtcMs = Date.now() + internetTimeCache.offsetMs;
+  await syncInternetTime(forceSync || !internetTimeCache.isInternetSynced);
+  const internetUtcMs = getCurrentInternetUtcMs();
   const evalResult = evaluateBaghdadWorkingHours(internetUtcMs);
   return {
     ...evalResult,
@@ -2110,6 +2133,27 @@ const server = http.createServer((req, res) => {
   }
 
   // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
+  if (pathname === '/api/branch-configs/public' && req.method === 'GET') {
+    azService.listBranchConfigs()
+      .then((branches) => {
+        const safeList = (branches || []).map(b => ({
+          id: b.id,
+          branch_code: b.branch_code,
+          branch_name: b.branch_name,
+          server_ip: b.server_ip,
+          database_name: b.database_name,
+          port: b.port || 1433
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, branches: safeList }));
+      })
+      .catch((err) => {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      });
+    return;
+  }
+
   if (pathname === '/api/branch-configs' && req.method === 'GET') {
     const session = verifySession(req);
     const isSessionAdmin = session && normalizeRoleName(session.role, session.username) === 'admin';
@@ -3856,7 +3900,9 @@ const server = http.createServer((req, res) => {
     const qBash = (parsedUrl.query.bash || '').trim();
     const qPlet = (parsedUrl.query.plet || '').trim();
     const qNPshknin = (parsedUrl.query.N_pshknin || '').trim();
-    const qDate = (parsedUrl.query.date_into || parsedUrl.query.date || '').trim();
+    const allowAnyDate = String(parsedUrl.query.allowAnyDate || '').trim() === '1';
+    const rawDate = (parsedUrl.query.date_into || parsedUrl.query.date || '').trim();
+    const qDate = allowAnyDate && rawDate ? rawDate : getLocalISODate();
 
     // ══════════════════════════════════════════════════════════════════════════════
     // 🚨 گەڕان لە تەیبڵی CAR_ بە مەرجی تەواوی (ژمارەی ئۆتۆمبێل + بەش + پارێزگا + پشکنینی + بەرواری ئەمڕۆ)
@@ -3877,7 +3923,8 @@ const server = http.createServer((req, res) => {
       request.input('bash', sql.NVarChar(30), qBash);
       request.input('plet', sql.NVarChar(30), qPlet);
       request.input('N_pshknin', sql.NVarChar(50), qNPshknin);
-      request.input('date_into', sql.Date, qDate ? qDate.slice(0, 10) : getLocalISODate());
+      const targetDate = qDate ? qDate.slice(0, 10) : getLocalISODate();
+      request.input('date_into', sql.Date, targetDate);
 
       request.query(`
         DECLARE @targetId INT;
@@ -3961,8 +4008,13 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ success: false, error: 'Database query failed' }));
       });
     } else {
+      const targetDate = qDate ? qDate.slice(0, 10) : getLocalISODate();
       const cleanQ = qCarNo.toLowerCase().replace(/[-\s]/g, '');
-      const rec = carRecords.find(r => r.carNo && r.carNo.toLowerCase().replace(/[-\s]/g, '') === cleanQ);
+      const rec = carRecords.find(r =>
+        r.carNo &&
+        r.carNo.toLowerCase().replace(/[-\s]/g, '') === cleanQ &&
+        (!r.date_into || String(r.date_into).slice(0, 10) === targetDate)
+      );
       if (!rec) {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک بەم ژمارەیە نەدۆزرایەوە' }));
@@ -4279,6 +4331,7 @@ const server = http.createServer((req, res) => {
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
     const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
     const q = String(parsedUrl.query.q || '').trim();
+    const todayOnly = String(parsedUrl.query.todayOnly || '').trim() === '1';
 
     // Prevent unneeded database load: If no criteria are provided, return empty list
     if (!carNo && !bash && !plet && !barcode && !q) {
@@ -4311,6 +4364,9 @@ const server = http.createServer((req, res) => {
         whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
       }
 
+      if (todayOnly) {
+        whereParts.push("CAST(date_into AS DATE) = CAST(GETDATE() AS DATE)");
+      }
       const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
       request.query(`
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
@@ -4333,7 +4389,9 @@ const server = http.createServer((req, res) => {
       const cleanPlet = plet.toLowerCase();
       const cleanQ = q.toLowerCase();
 
+      const todayStr = getLocalISODate();
       const filtered = carRecords.filter(r => {
+        if (todayOnly && (!r.date_into || String(r.date_into).slice(0, 10) !== todayStr)) return false;
         if (cleanCarNo && (!r.carNo || !r.carNo.toLowerCase().includes(cleanCarNo))) return false;
         if (cleanBash && (!r.bash || !r.bash.toLowerCase().includes(cleanBash))) return false;
         if (cleanPlet && (!r.plet || !r.plet.toLowerCase().includes(cleanPlet))) return false;

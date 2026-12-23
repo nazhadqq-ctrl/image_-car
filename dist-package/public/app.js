@@ -110,10 +110,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // ─── ANDROID APK DETECTOR ───
+  function isAndroidApk() {
+    return window.location.protocol === 'file:' || !!window.AndroidBridge;
+  }
+
   // ─── API BASE URL RESOLVER ───
   function getApiBase() {
-    // If running from a live web server (http/https), use relative URLs
-    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    // If running from a live web server (http/https) and not inside Android APK, use relative URLs
+    if (!isAndroidApk() && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       return '';
     }
     // If lockServerUrl is enabled in config.js, strictly enforce the fixed serverUrl
@@ -340,26 +345,30 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function fetchInternetWorkingHoursStatus(forceSync = false) {
+    let serverFallbackData = null;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
+      const timer = setTimeout(() => controller.abort(), 4500);
       const url = `${getApiBase()}/api/working-hours-status${forceSync ? '?sync=1' : ''}`;
       const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
-        if (data && typeof data.internetUtcMs === 'number') {
-          workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
+        if (data && data.isInternetSynced) {
+          if (typeof data.internetUtcMs === 'number') {
+            workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
+          }
+          workingHoursState.lastStatus = data;
+          return data;
         }
-        workingHoursState.lastStatus = data;
-        return data;
+        serverFallbackData = data;
       }
     } catch (_) { }
 
-    // Secondary fallback: query public internet time API directly
+    // Secondary fallback: query public internet time API directly (Sulaymaniyah / Baghdad Asia/Baghdad)
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
+      const timer = setTimeout(() => controller.abort(), 3500);
       const res = await fetch('https://timeapi.io/api/Time/current/zone?timeZone=Asia/Baghdad', { cache: 'no-store', signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) {
@@ -374,12 +383,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) { }
 
-    // If we previously synced internet offset in this session, keep using internet offset (never trust changed local clock)
+    // If we previously synced internet offset in this session, keep using internet offset (never trust changed local/BIOS clock)
     if (workingHoursState.internetOffsetMs !== null) {
       const utcMs = Date.now() + workingHoursState.internetOffsetMs;
       const st = { ...evaluateBaghdadWorkingHoursClient(utcMs), internetUtcMs: utcMs, source: 'cached-internet-offset', isInternetSynced: true };
       workingHoursState.lastStatus = st;
       return st;
+    }
+
+    if (serverFallbackData) {
+      workingHoursState.lastStatus = serverFallbackData;
+      return serverFallbackData;
     }
 
     return null;
@@ -855,6 +869,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (views[viewId]) {
       views[viewId].classList.add('active');
+    }
+    if (viewId === 'sql-config' && typeof loadBranchConfigs === 'function') {
+      loadBranchConfigs(true);
     }
 
     // Update active tab button
@@ -1632,6 +1649,12 @@ document.addEventListener('DOMContentLoaded', () => {
         showView('sql-config');
       };
 
+      // ─── ANDROID APK: IF NO SERVER URL SET YET, ALLOW ADMIN TO OPEN SERVER CONFIG ───
+      if (isAndroidApk() && !getApiBase() && username.toLowerCase() === 'admin') {
+        enterOfflineAdminConfig();
+        return;
+      }
+
       try {
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
@@ -1794,6 +1817,63 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ─── ANDROID APK SERVER URL BOX (file://) ───
+  const androidServerBox = document.getElementById('android-server-url-box');
+  const androidServerInput = document.getElementById('android-api-server-ip');
+  const btnSaveAndroidServer = document.getElementById('btn-save-android-server-url');
+  if (androidServerBox && isAndroidApk()) {
+    androidServerBox.style.display = 'block';
+    if (androidServerInput) {
+      androidServerInput.value = safeStorageGet('localStorage', 'car_app_server_url') || '';
+    }
+    if (btnSaveAndroidServer) {
+      btnSaveAndroidServer.addEventListener('click', async () => {
+        let raw = (androidServerInput ? androidServerInput.value : '').trim().replace(/\/+$/, '');
+        if (!raw) {
+          alert('⚠️ تکایە IPـی سێرڤەر بنووسە!');
+          return;
+        }
+        if (!/^https?:\/\//i.test(raw)) {
+          raw = 'http://' + raw;
+        }
+        try {
+          const u = new URL(raw);
+          if (!u.port) {
+            raw = `${u.protocol}//${u.hostname}:3002`;
+          }
+        } catch (_) {}
+
+        if (sqlStatusBanner && sqlStatusText) {
+          sqlStatusBanner.className = 'config-status-banner';
+          sqlStatusText.textContent = `⏳ تاقیکردنەوەی پەیوەندی بە ${raw}...`;
+        }
+        try {
+          const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
+          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+          safeStorageSet('localStorage', 'car_app_server_url', raw);
+          if (androidServerInput) androidServerInput.value = raw;
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner connected';
+            sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا: ${raw}`;
+          }
+          alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+          state.currentUser = null;
+          state.sessionToken = '';
+          safeStorageRemove('sessionStorage', 'car_app_user');
+          safeStorageRemove('sessionStorage', 'car_app_token');
+          updateSessionUI();
+          showView('login');
+        } catch (err) {
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner error';
+            sqlStatusText.textContent = `❌ نەتوانرا پەیوەندی بە ${raw} بکرێت`;
+          }
+          alert(`⚠️ پەیوەندی بە ${raw} نەکرا: ${err.message}\nدڵنیابە سێرڤەرەکە کاردەکات و هەردووکیان لەسەر یەک تۆڕن.`);
+        }
+      });
+    }
+  }
+
   // ─── CENTRAL BRANCH CONFIGS (dbo.BranchConfigs on Taqega / 62.201.232.190) ───
   const cfgBranchSelect = document.getElementById('cfg-branch-select');
   const btnLoadBranchConfigs = document.getElementById('btn-load-branch-configs');
@@ -1802,28 +1882,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadBranchConfigs(silent = false) {
     if (!cfgBranchSelect) return;
+    const isAndroidFile = isAndroidApk();
+    const centralHub = ((window.APP_CONFIG && window.APP_CONFIG.centralConfigServerUrl) || 'http://62.201.232.190:3002').replace(/\/+$/, '');
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
     try {
-      const res = isCurrentUserAdmin()
-        ? await authFetch('/api/branch-configs')
-        : await authFetch('/api/branch-configs/list', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ adminPassword })
-          });
+      let res;
+      if (isAndroidFile) {
+        res = await fetch(`${centralHub}/api/branch-configs/public?t=${Date.now()}`, { cache: 'no-store' });
+      } else {
+        res = isCurrentUserAdmin()
+          ? await authFetch('/api/branch-configs')
+          : await authFetch('/api/branch-configs/list', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ adminPassword })
+            });
+      }
       const data = await res.json();
       if (!res.ok || !data.success) {
         if (!silent) alert(data.error || '⚠️ نەتوانرا لیستی لقەکان بهێنرێت');
         return;
       }
       const list = data.branches || [];
+      state.centralBranches = list;
       cfgBranchSelect.innerHTML = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
-        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)} / ${escapeHtml(b.database_name)}]</option>`).join('');
+        list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)}]</option>`).join('');
       if (!silent && list.length === 0) {
-        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە — دەتوانیت لێرەوە لقەکان پاشەکەوت بکەیت بۆ ناو تەیبڵەکە.');
+        alert('ℹ️ تەیبڵی dbo.BranchConfigs بەتاڵە.');
       }
     } catch (err) {
-      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان: ' + err.message);
+      if (!silent) alert('⚠️ هەڵە لە هێنانی لیستی لقەکان لە 62.201.232.190:3002: ' + err.message);
     }
   }
 
@@ -1836,6 +1924,42 @@ document.addEventListener('DOMContentLoaded', () => {
       const branchId = cfgBranchSelect ? cfgBranchSelect.value : '';
       if (!branchId) {
         alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
+        return;
+      }
+      if (isAndroidApk()) {
+        const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
+        if (!picked || !picked.server_ip) {
+          alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
+          return;
+        }
+        const targetUrl = `http://${String(picked.server_ip).trim()}:3002`;
+        if (androidServerInput) androidServerInput.value = targetUrl;
+        if (sqlStatusBanner && sqlStatusText) {
+          sqlStatusBanner.className = 'config-status-banner';
+          sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${targetUrl})...`;
+        }
+        try {
+          const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
+          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+          safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner connected';
+            sqlStatusText.textContent = `Connected to: ${picked.branch_name}`;
+          }
+          alert(`✅ لقەکە بەسترایەوە (${picked.branch_name})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+          state.currentUser = null;
+          state.sessionToken = '';
+          safeStorageRemove('sessionStorage', 'car_app_user');
+          safeStorageRemove('sessionStorage', 'car_app_token');
+          updateSessionUI();
+          showView('login');
+        } catch (err) {
+          if (sqlStatusBanner && sqlStatusText) {
+            sqlStatusBanner.className = 'config-status-banner error';
+            sqlStatusText.textContent = `❌ پەیوەندی بە ${targetUrl} نەکرا`;
+          }
+          alert(`⚠️ پەیوەندی بە ${targetUrl} نەکرا: ${err.message}\nدڵنیابە پۆرتی 3002 لەسەر سێرڤەری ئەم لقە کراوەتەوە.`);
+        }
         return;
       }
       const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
@@ -2870,13 +2994,25 @@ document.addEventListener('DOMContentLoaded', () => {
         cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (tryErr) {
         console.warn('Initial camera constraints failed, attempting fallback:', tryErr);
-        // Relax resolution constraints if hardware driver requires standard resolution
-        constraints.video = chosenDeviceId ? { deviceId: { exact: chosenDeviceId } } : { facingMode: 'environment' };
-        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+        } catch (tryErr2) {
+          console.warn('Environment camera fallback failed, attempting generic video:', tryErr2);
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
       }
 
+      cameraVideo.setAttribute('playsinline', '');
+      cameraVideo.muted = true;
       cameraVideo.srcObject = cameraStream;
       try { await cameraVideo.play(); } catch (_) { }
+      cameraLiveWrap.style.minHeight = '280px';
       cameraLiveWrap.style.display = 'block';
       openCameraBtn.style.display = 'none';
       previewWrap.style.display = 'none';
@@ -2915,7 +3051,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
     } catch (err) {
-      alert('تعذّر فتح الکامیرا: ' + err.message + '\n\nتأکد من إعطاء إذن الکامیرا للمتصفح.');
+      if (isMobileTouchOS && !isAndroidApk()) {
+        openNativeCameraFallback();
+        return;
+      }
+      alert('تعذّر فتح الکامیرا: ' + (err && err.name ? err.name + ' — ' : '') + (err && err.message ? err.message : err) + '\n\nتکایە دڵنیابە لە پێدانی ڕێگەپێدانی کامێرا (Camera Permission).');
     }
   }
 
@@ -4177,7 +4317,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = document.getElementById('car-bash') ? document.getElementById('car-bash').value.trim() : '';
     const plet = document.getElementById('car-plet') ? document.getElementById('car-plet').value.trim() : '';
     const nPshknin = document.getElementById('car-N_pshknin') ? document.getElementById('car-N_pshknin').value.trim() : '';
-    const dateInto = document.getElementById('car-date_into') ? document.getElementById('car-date_into').value.trim() : getLocalISODate();
+    const todayStr = getLocalISODate();
+    const dateIntoEl = document.getElementById('car-date_into');
+    if (dateIntoEl && dateIntoEl.value !== todayStr) {
+      dateIntoEl.value = todayStr;
+    }
+    const dateInto = todayStr;
     // ══════════════════════════════════════════════════════════════════════════════
     // 🚨 ١. پشکنینی تەیبڵی AZ (تەنها کاتێک ژمارەی ئۆتۆمبێل + بەش + پارێزگا بوونیان هەیە):
     // ناکرێت بەس بە ژمارەی ئۆتۆمبێل قفڵ بێت چونکە ژمارەی تەنها بەس نیە (پارێزگای تر هەیە وەک هەولێر، دهۆک... یاخود بەش وەک کرێ، بار، بیناسازی...)
@@ -4224,9 +4369,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}&date_into=${encodeURIComponent(dateInto)}`);
+      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}&date_into=${encodeURIComponent(dateInto)}&todayOnly=1`);
       const data = await res.json();
-      if (data.success && data.record) {
+      const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
+      if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
         if (badge) {
           badge.style.display = 'flex';
@@ -4571,7 +4717,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
     const todayStr = getLocalISODate();
-    const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
+    if (dateEl && dateEl.value !== todayStr) {
+      dateEl.value = todayStr;
+    }
+    const dateInto = todayStr;
 
     const statusBadge = document.getElementById('cd-search-status-badge');
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
@@ -4640,11 +4789,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
+      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}&todayOnly=1`;
       const res = await authFetch(qUrl);
       const data = await res.json();
 
-      if (data.success && data.record) {
+      const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
+      if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
         if (recIdEl) recIdEl.value = rec.id || '';
 
@@ -5351,7 +5501,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
     const todayStr = getLocalISODate();
-    const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
+    if (dateEl && dateEl.value !== todayStr) {
+      dateEl.value = todayStr;
+    }
+    const dateInto = todayStr;
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const result = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
     const recId = document.getElementById('cd-recordId') ? document.getElementById('cd-recordId').value.trim() : '';
@@ -5611,7 +5764,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const carNoVal = dfAA.value.trim();
         if (carNoVal.length >= 2) {
           try {
-            const res = await authFetch('/api/search?q=' + encodeURIComponent(carNoVal));
+            const res = await authFetch('/api/search?todayOnly=1&q=' + encodeURIComponent(carNoVal));
             const records = await res.json();
             if (Array.isArray(records) && records.length > 0) {
               const currentBashVal = dfBBB && dfBBB.value ? dfBBB.value.trim() : '';

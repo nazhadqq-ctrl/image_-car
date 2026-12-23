@@ -345,26 +345,30 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function fetchInternetWorkingHoursStatus(forceSync = false) {
+    let serverFallbackData = null;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
+      const timer = setTimeout(() => controller.abort(), 4500);
       const url = `${getApiBase()}/api/working-hours-status${forceSync ? '?sync=1' : ''}`;
       const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
-        if (data && typeof data.internetUtcMs === 'number') {
-          workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
+        if (data && data.isInternetSynced) {
+          if (typeof data.internetUtcMs === 'number') {
+            workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
+          }
+          workingHoursState.lastStatus = data;
+          return data;
         }
-        workingHoursState.lastStatus = data;
-        return data;
+        serverFallbackData = data;
       }
     } catch (_) { }
 
-    // Secondary fallback: query public internet time API directly
+    // Secondary fallback: query public internet time API directly (Sulaymaniyah / Baghdad Asia/Baghdad)
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
+      const timer = setTimeout(() => controller.abort(), 3500);
       const res = await fetch('https://timeapi.io/api/Time/current/zone?timeZone=Asia/Baghdad', { cache: 'no-store', signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) {
@@ -379,12 +383,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) { }
 
-    // If we previously synced internet offset in this session, keep using internet offset (never trust changed local clock)
+    // If we previously synced internet offset in this session, keep using internet offset (never trust changed local/BIOS clock)
     if (workingHoursState.internetOffsetMs !== null) {
       const utcMs = Date.now() + workingHoursState.internetOffsetMs;
       const st = { ...evaluateBaghdadWorkingHoursClient(utcMs), internetUtcMs: utcMs, source: 'cached-internet-offset', isInternetSynced: true };
       workingHoursState.lastStatus = st;
       return st;
+    }
+
+    if (serverFallbackData) {
+      workingHoursState.lastStatus = serverFallbackData;
+      return serverFallbackData;
     }
 
     return null;
@@ -4308,7 +4317,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const bash = document.getElementById('car-bash') ? document.getElementById('car-bash').value.trim() : '';
     const plet = document.getElementById('car-plet') ? document.getElementById('car-plet').value.trim() : '';
     const nPshknin = document.getElementById('car-N_pshknin') ? document.getElementById('car-N_pshknin').value.trim() : '';
-    const dateInto = document.getElementById('car-date_into') ? document.getElementById('car-date_into').value.trim() : getLocalISODate();
+    const todayStr = getLocalISODate();
+    const dateIntoEl = document.getElementById('car-date_into');
+    if (dateIntoEl && dateIntoEl.value !== todayStr) {
+      dateIntoEl.value = todayStr;
+    }
+    const dateInto = todayStr;
     // ══════════════════════════════════════════════════════════════════════════════
     // 🚨 ١. پشکنینی تەیبڵی AZ (تەنها کاتێک ژمارەی ئۆتۆمبێل + بەش + پارێزگا بوونیان هەیە):
     // ناکرێت بەس بە ژمارەی ئۆتۆمبێل قفڵ بێت چونکە ژمارەی تەنها بەس نیە (پارێزگای تر هەیە وەک هەولێر، دهۆک... یاخود بەش وەک کرێ، بار، بیناسازی...)
@@ -4355,9 +4369,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}&date_into=${encodeURIComponent(dateInto)}`);
+      const res = await authFetch(`${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&N_pshknin=${encodeURIComponent(nPshknin)}&date_into=${encodeURIComponent(dateInto)}&todayOnly=1`);
       const data = await res.json();
-      if (data.success && data.record) {
+      const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
+      if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
         if (badge) {
           badge.style.display = 'flex';
@@ -4702,7 +4717,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const nPshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
     const todayStr = getLocalISODate();
-    const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
+    if (dateEl && dateEl.value !== todayStr) {
+      dateEl.value = todayStr;
+    }
+    const dateInto = todayStr;
 
     const statusBadge = document.getElementById('cd-search-status-badge');
     const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
@@ -4771,11 +4789,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}`;
+      const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}&todayOnly=1`;
       const res = await authFetch(qUrl);
       const data = await res.json();
 
-      if (data.success && data.record) {
+      const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
+      if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
         if (recIdEl) recIdEl.value = rec.id || '';
 
@@ -5482,7 +5501,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const plet = document.getElementById('cd-plet') ? document.getElementById('cd-plet').value.trim() : '';
     const dateEl = document.getElementById('cd-date_');
     const todayStr = getLocalISODate();
-    const dateInto = (dateEl && dateEl.value) ? String(dateEl.value).slice(0, 10) : todayStr;
+    if (dateEl && dateEl.value !== todayStr) {
+      dateEl.value = todayStr;
+    }
+    const dateInto = todayStr;
     const N_pshknin = document.getElementById('cd-N_pshknin') ? document.getElementById('cd-N_pshknin').value.trim() : '';
     const result = document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : '';
     const recId = document.getElementById('cd-recordId') ? document.getElementById('cd-recordId').value.trim() : '';
@@ -5742,7 +5764,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const carNoVal = dfAA.value.trim();
         if (carNoVal.length >= 2) {
           try {
-            const res = await authFetch('/api/search?q=' + encodeURIComponent(carNoVal));
+            const res = await authFetch('/api/search?todayOnly=1&q=' + encodeURIComponent(carNoVal));
             const records = await res.json();
             if (Array.isArray(records) && records.length > 0) {
               const currentBashVal = dfBBB && dfBBB.value ? dfBBB.value.trim() : '';

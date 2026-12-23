@@ -67,12 +67,19 @@ if (nodeModulesSrc) {
   execSync(`xcopy /E /I /Y /Q "${nodeModulesSrc}\\*" "${path.join(distDir, 'node_modules')}\\"`);
 }
 
-// 5. Compile Server-Setup.exe with embedded icon
+// 5. Compile CarManagementService.exe and Server-Setup.exe with embedded icon
 const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 const iconFlag = fs.existsSync(path.join(rootDir, 'app.ico')) ? `/win32icon:"${path.join(rootDir, 'app.ico')}"` : '';
+if (fs.existsSync(cscPath) && fs.existsSync(path.join(rootDir, 'CarManagementService.cs'))) {
+  console.log('🔨 Compiling native Windows Service (CarManagementService.exe)...');
+  execSync(`"${cscPath}" /target:exe ${iconFlag} /out:"${path.join(distDir, 'CarManagementService.exe')}" /r:System.ServiceProcess.dll "${path.join(rootDir, 'CarManagementService.cs')}"`);
+} else {
+  throw new Error('csc.exe or CarManagementService.cs not found!');
+}
+
 if (fs.existsSync(cscPath) && fs.existsSync(path.join(rootDir, 'ServerSetup.cs'))) {
   console.log('🔨 Compiling native Windows Server-Setup.exe...');
-  execSync(`"${cscPath}" /target:winexe ${iconFlag} /out:"${path.join(distDir, 'Server-Setup.exe')}" /r:System.Windows.Forms.dll "${path.join(rootDir, 'ServerSetup.cs')}"`);
+  execSync(`"${cscPath}" /target:winexe ${iconFlag} /out:"${path.join(distDir, 'Server-Setup.exe')}" /r:System.Windows.Forms.dll /r:System.ServiceProcess.dll "${path.join(rootDir, 'ServerSetup.cs')}"`);
   fs.copyFileSync(path.join(distDir, 'Server-Setup.exe'), path.join(rootDir, 'Server-Setup.exe'));
 } else {
   throw new Error('csc.exe or ServerSetup.cs not found!');
@@ -87,14 +94,18 @@ if %errorLevel% neq 0 (
     pause
     exit /b 1
 )
-echo Stopping server watchdog and node.exe...
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server-watchdog.vbs*') -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '*CarManagementServer*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
-echo Removing Scheduled Task...
+echo Stopping CarManagementServer Windows Service and processes...
+sc stop "CarManagementServer" >nul 2>&1
+timeout /t 2 /nobreak >nul
+sc delete "CarManagementServer" >nul 2>&1
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server-watchdog.vbs*') -or ($_.Name -eq 'CarManagementService.exe') -or ($_.Name -eq 'node.exe' -and $_.CommandLine -like '*CarManagementServer*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+echo Removing Legacy Scheduled Task...
 schtasks /Delete /TN "CarManagementServerWatchdog" /F >nul 2>&1
 echo Removing Firewall Rules (1433, 3002, 3443)...
 netsh advfirewall firewall delete rule name="CarManagement-SQL-1433" >nul 2>&1
 netsh advfirewall firewall delete rule name="CarManagement-App-3002" >nul 2>&1
 netsh advfirewall firewall delete rule name="CarManagement-HTTPS-3443" >nul 2>&1
+netsh advfirewall firewall delete rule name="CarManagement-NodeExe" >nul 2>&1
 echo Done! Server service and firewall rules removed.
 pause
 `;

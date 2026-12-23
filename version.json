@@ -1,7 +1,7 @@
 {
-  "version": "1.8.70",
-  "build": 1405,
+  "version": "1.8.71",
+  "build": 1406,
   "developer": "نەژاد قادر محەمەد",
-  "description": "وەشانی نوێ v1.8.69: چاکسازیی گشتگیر لە باکئێند و داتابەیس (inheritPic, synced_at, branchId, carNo, AzPool, 3443 close)، ئەپی ویندۆز و سێتەپ، و کامێرا/GPS/تاچ لە ئایفۆن و ئەندرۆید",
-  "lastSha": "v1.8.69-full-cross-platform-hardening"
+  "description": "وەشانی نوێ v1.8.71: چاکسازیی کاتی ئینتەرنێتی دەوام (Asia/Baghdad + monotonic)، هێنانەوەی تەنها داتای ئەمڕۆ، و خزمەتگوزاری سەربەخۆی ویندۆز بۆ سێرڤەر",
+  "lastSha": "v1.8.71-internet-time-and-service-fix"
 }
