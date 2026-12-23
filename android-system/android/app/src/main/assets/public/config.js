@@ -9,13 +9,13 @@
 window.APP_CONFIG = {
   // Default Backend Server URL (Node.js API Server on port 3002)
   // ئای‌پی و پۆڕتی سێرڤەری پرۆگرامەکە (بۆ بەستنەوەی ئەندرۆید و تابلێت)
-  serverUrl: "",
-  centralConfigServerUrl: "http://62.201.232.190:3002",
+  serverUrl: "http://185.181.111.17:3002",
 
   // Lock server URL: When true, the app strictly uses the serverUrl above and prevents accidental overrides
-  lockServerUrl: false,
+  lockServerUrl: true,
 
   // App Metadata
   appName: "تۆمارکردنی زانیاری ئۆتۆمبێل",
-  appVersion: "1.8.70"
+  appVersion: "1.8.72",
+  appBuild: 1407
 };

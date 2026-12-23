@@ -1358,6 +1358,109 @@ class AzTableService {
     }
   }
 
+  async updateVaRecord(data, options = {}) {
+    try {
+      const pool = await this.getPool();
+      if (!pool) throw new Error('Secondary AZ service unavailable');
+
+      const vaId = (options.vaId && parseInt(options.vaId, 10) > 0) ? parseInt(options.vaId, 10) : null;
+      const preserveImmutable = !!options.preserveImmutableFields;
+
+      const req = new sql.Request(pool);
+      this.bindTaqegaInputs(req, data, { isVa: true });
+      req.input('vaId', sql.Int, vaId);
+      req.input('preserveImmutable', sql.Bit, preserveImmutable ? 1 : 0);
+
+      const res = await req.query(`
+        DECLARE @targetVaId INT = NULL;
+        DECLARE @matchCount INT = 0;
+
+        -- 1. Priority 1: Exact remote VA.id + auto_no verification (prevents wrong-row update across DBs)
+        IF @vaId IS NOT NULL AND @vaId > 0
+        BEGIN
+          SELECT TOP 1 @targetVaId = id
+          FROM dbo.VA
+          WHERE id = @vaId
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''));
+        END
+
+        -- 2. Priority 2: Exact composite identity (Psulla = CAR_.id + auto_no + Date_ + AA branch)
+        IF @targetVaId IS NULL AND @Psulla IS NOT NULL AND @Psulla > 0
+        BEGIN
+          SELECT @matchCount = COUNT(*)
+          FROM dbo.VA
+          WHERE Psulla = @Psulla
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+            AND (@Date_ IS NULL OR Date_ = @Date_)
+            AND (@AA IS NULL OR @AA = '' OR LTRIM(RTRIM(ISNULL(AA, ''))) = LTRIM(RTRIM(@AA)));
+
+          IF @matchCount = 1
+          BEGIN
+            SELECT TOP 1 @targetVaId = id
+            FROM dbo.VA
+            WHERE Psulla = @Psulla
+              AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''))
+              AND (@Date_ IS NULL OR Date_ = @Date_)
+              AND (@AA IS NULL OR @AA = '' OR LTRIM(RTRIM(ISNULL(AA, ''))) = LTRIM(RTRIM(@AA)));
+          END
+        END
+
+        IF @targetVaId IS NOT NULL AND @targetVaId > 0
+        BEGIN
+          UPDATE dbo.VA SET
+            bash = ISNULL(@bash, bash),
+            plet = ISNULL(@plet, plet),
+            Name_ = ISNULL(@Name_, Name_),
+            Date_ = CASE WHEN @preserveImmutable = 1 THEN Date_ ELSE ISNULL(@Date_, Date_) END,
+            car_type = ISNULL(@car_type, car_type),
+            Gear = ISNULL(@Gear, Gear),
+            color = ISNULL(@color, color),
+            shassy = ISNULL(@shassy, shassy),
+            resulat = ISNULL(@resulat, resulat),
+            user_ = ISNULL(@user_, user_),
+            AA = ISNULL(@AA, AA),
+            BB = ISNULL(@BB, BB),
+            CC = ISNULL(@CC, CC),
+            DD = ISNULL(@DD, DD),
+            EE = ISNULL(@EE, EE),
+            FF = ISNULL(@FF, FF),
+            mobile = ISNULL(@mobile, mobile),
+            Car_group = ISNULL(@Car_group, Car_group),
+            Feull = ISNULL(@Feull, Feull),
+            Model = ISNULL(@Model, Model),
+            celender = ISNULL(@celender, celender),
+            N_pshknin = ISNULL(@N_pshknin, N_pshknin),
+            NNote_ = ISNULL(@NNote_, NNote_),
+            Barcod = CASE WHEN @preserveImmutable = 1 THEN Barcod ELSE ISNULL(@Barcod, Barcod) END,
+            date_ex = CASE WHEN @preserveImmutable = 1 THEN date_ex ELSE ISNULL(@date_ex, date_ex) END,
+            adress = ISNULL(@adress, adress)
+          WHERE id = @targetVaId
+            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(ISNULL(@auto_no, ''), ' ', ''), '-', ''));
+
+          SELECT @targetVaId AS targetVaId, @@ROWCOUNT AS updatedRows, @matchCount AS matchCount;
+        END
+        ELSE
+        BEGIN
+          SELECT NULL AS targetVaId, 0 AS updatedRows, @matchCount AS matchCount;
+        END
+      `);
+
+      const row = res.recordset && res.recordset[0];
+      if (row && row.targetVaId && row.updatedRows > 0) {
+        return { id: row.targetVaId, updated: true, inserted: false };
+      }
+      if (row && row.matchCount > 1) {
+        throw new Error('Ambiguous VA match prevented to avoid wrong-row update');
+      }
+      // Not found in VA yet -> safely insert once
+      const ins = await this.insertVaRecord(data);
+      return { id: ins.id || null, updated: false, inserted: !!ins.inserted, alreadyExists: !!ins.alreadyExists };
+    } catch (err) {
+      console.error('AzTableService updateVaRecord error:', err.message);
+      throw err;
+    }
+  }
+
   async getLatestRecords(limit = 100) {
     try {
       const pool = await this.getPool();
@@ -3480,8 +3583,11 @@ const server = http.createServer((req, res) => {
           driver_name, mobile, address, chassis, color, gear, fuel, pistons,
           inspector_name, price, result, expire_date, lab_name, bar_, Nnote, uuser,
           car_type, Car_group, car_group, Model, model, qamara,
-          user_reg, reg_user, time_reg, time_into, km, kilometer, qurs, qurs_no
+          user_reg, reg_user, time_reg, time_into, km, kilometer, qurs, qurs_no,
+          preserveImmutableFields, fromArchiveGrid, va_id
         } = data;
+        const preserveImmutable = !!preserveImmutableFields;
+        const expectedVaId = (va_id && parseInt(va_id, 10) > 0) ? parseInt(va_id, 10) : null;
 
         const cleanCarNo = carNo ? String(carNo).replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4').replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9').trim().toUpperCase().slice(0, 50) : '';
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : null;
@@ -3564,12 +3670,21 @@ const server = http.createServer((req, res) => {
           request.input('time_into', sql.NVarChar(20), cleanTimeReg);
           request.input('km', sql.NVarChar(7), cleanKm);
           request.input('qurs', sql.NVarChar(10), cleanQurs);
+          request.input('preserveImmutable', sql.Bit, preserveImmutable ? 1 : 0);
 
           const updateQuery = `
-            DECLARE @targetId INT = @id;
+            DECLARE @targetId INT = NULL;
 
-            -- 1. Try finding by exact match (carNo + bash + plet + N_pshknin)
-            IF (@targetId IS NULL OR @targetId <= 0) AND (@carNo IS NOT NULL AND @carNo <> '')
+            -- 0. Strict ID-first match when id is explicitly provided (with carNo verification)
+            IF (@id IS NOT NULL AND @id > 0)
+            BEGIN
+              SELECT TOP 1 @targetId = id FROM dbo.CAR_
+              WHERE id = @id
+                AND (@carNo IS NULL OR @carNo = '' OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')));
+            END
+
+            -- 1. Try finding by exact match (carNo + bash + plet + N_pshknin) ONLY when no explicit id was provided
+            IF (@id IS NULL OR @id <= 0) AND (@targetId IS NULL OR @targetId <= 0) AND (@carNo IS NOT NULL AND @carNo <> '')
             BEGIN
               SELECT TOP 1 @targetId = id FROM dbo.CAR_
               WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
@@ -3579,8 +3694,8 @@ const server = http.createServer((req, res) => {
               ORDER BY id DESC;
             END
 
-            -- 2. Fallback: match by carNo alone (latest record in CAR_)
-            IF (@targetId IS NULL OR @targetId <= 0) AND (@carNo IS NOT NULL AND @carNo <> '')
+            -- 2. Fallback: match by carNo alone ONLY when no explicit id was provided
+            IF (@id IS NULL OR @id <= 0) AND (@targetId IS NULL OR @targetId <= 0) AND (@carNo IS NOT NULL AND @carNo <> '')
             BEGIN
               SELECT TOP 1 @targetId = id FROM dbo.CAR_
               WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
@@ -3602,9 +3717,9 @@ const server = http.createServer((req, res) => {
                 inspector_name = ISNULL(@inspector_name, inspector_name),
                 price = ISNULL(@price, price),
                 result = ISNULL(@result, result),
-                bar_ = ISNULL(@bar_, bar_),
+                bar_ = CASE WHEN @preserveImmutable = 1 THEN bar_ ELSE ISNULL(@bar_, bar_) END,
                 Nnote = ISNULL(@Nnote, Nnote),
-                expire_date = ISNULL(@expire_date, expire_date),
+                expire_date = CASE WHEN @preserveImmutable = 1 THEN expire_date ELSE ISNULL(@expire_date, expire_date) END,
                 lab_name = ISNULL(@lab_name, lab_name),
                 car_type = ISNULL(@car_type, car_type),
                 Car_group = ISNULL(@Car_group, Car_group),
@@ -3686,24 +3801,28 @@ const server = http.createServer((req, res) => {
               address: updatedRow.address || cleanAddress
             };
 
-            // ─── ڤۆیدی ٢: ناردنی یەک جار بۆ خشتەی VA لە داتابەیسی Taqega (بەبێ دووبارەبوونەوە) ───
-            let vaSync = { attempted: false, inserted: false, alreadyExists: !!updatedRow.va_inserted, id: updatedRow.va_id || null };
-            if (!Number(updatedRow.va_inserted)) {
-              vaSync.attempted = true;
-              try {
-                const vaRes = await azService.insertVaRecord(taqegaPayload);
-                vaSync.inserted = !!vaRes.inserted;
-                vaSync.alreadyExists = !!vaRes.alreadyExists;
-                vaSync.id = vaRes.id || null;
+            // ─── ڤۆیدی ٢: ناردن و ئەپدەیتی خشتەی VA لە داتابەیسی Taqega (62.201.232.190) بە زنجیرەی ID ───
+            let vaSync = { attempted: false, inserted: false, updated: false, alreadyExists: !!updatedRow.va_inserted, id: updatedRow.va_id || expectedVaId || null };
+            vaSync.attempted = true;
+            try {
+              const vaRes = Number(updatedRow.va_inserted)
+                ? await azService.updateVaRecord(taqegaPayload, {
+                    vaId: updatedRow.va_id || expectedVaId || null,
+                    preserveImmutableFields: preserveImmutable
+                  })
+                : await azService.insertVaRecord(taqegaPayload);
+              vaSync.inserted = !!vaRes.inserted;
+              vaSync.updated = !!vaRes.updated;
+              vaSync.alreadyExists = !!vaRes.alreadyExists;
+              vaSync.id = vaRes.id || vaSync.id || null;
 
-                const markVaReq = new sql.Request();
-                markVaReq.input('targetId', sql.Int, row.updatedId);
-                markVaReq.input('vaId', sql.Int, vaRes.id || null);
-                await markVaReq.query(`UPDATE dbo.CAR_ SET va_inserted = 1, va_id = ISNULL(@vaId, va_id) WHERE id = @targetId;`);
-              } catch (vaErr) {
-                console.error('VA sync warning:', vaErr.message);
-                vaSync.error = 'VA sync error';
-              }
+              const markVaReq = new sql.Request();
+              markVaReq.input('targetId', sql.Int, row.updatedId);
+              markVaReq.input('vaId', sql.Int, vaSync.id);
+              await markVaReq.query(`UPDATE dbo.CAR_ SET va_inserted = 1, va_id = ISNULL(@vaId, va_id) WHERE id = @targetId;`);
+            } catch (vaErr) {
+              console.error('VA sync warning:', vaErr.message);
+              vaSync.error = 'VA sync error: ' + vaErr.message;
             }
 
             // ─── ڤۆیدی ١: ئەگەر ئەنجام = دەرنەچووە یان دەرنەچووە+ تێبینی، ناردن بۆ AZ (ناوی تاقیگە لە Name_) ───
@@ -4172,7 +4291,8 @@ const server = http.createServer((req, res) => {
             driver_name, mobile, address, chassis, color, gear, fuel, pistons,
             inspector_name, price, result, expire_date, lab_name,
             car_type, Car_group, Model, qamara,
-            user_reg, time_reg, time_into, km, qurs, DD
+            user_reg, time_reg, time_into, km, qurs, DD,
+            ISNULL(va_inserted, 0) AS va_inserted, va_id
           FROM dbo.CAR_ 
           WHERE id = @id
         `;

@@ -6894,16 +6894,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnForceSystemUpdate = document.getElementById('btn-force-system-update');
   const btnCheckUpdate = document.getElementById('btn-check-update');
 
+  function applyVersionLabels(verRaw, buildRaw) {
+    const verStr = verRaw ? (String(verRaw).startsWith('v') ? String(verRaw) : `v${verRaw}`) : 'v1.8.72';
+    const buildStr = buildRaw || 1407;
+    if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
+    if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
+    if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
+  }
+
+  // Immediately show local APP_CONFIG version before server responds
+  if (window.APP_CONFIG) {
+    applyVersionLabels(window.APP_CONFIG.appVersion, window.APP_CONFIG.appBuild);
+  }
+
   async function loadSystemVersion() {
     try {
       const res = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        const verStr = `v${data.version || '1.8.54'}`;
-        const buildStr = data.build || 1365;
-        if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
-        if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
-        if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
+        applyVersionLabels(data.version || (window.APP_CONFIG && window.APP_CONFIG.appVersion) || '1.8.72', data.build || (window.APP_CONFIG && window.APP_CONFIG.appBuild) || 1407);
       }
     } catch (e) { }
   }

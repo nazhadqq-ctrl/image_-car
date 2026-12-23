@@ -485,14 +485,18 @@ document.addEventListener('DOMContentLoaded', () => {
     modal.setAttribute('role', 'alertdialog');
     modal.style.cssText = `
       position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      width: 100vw; height: 100vh;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
       z-index: 99999998;
       background: radial-gradient(circle at center, #dc2626 0%, #991b1b 50%, #450a0a 100%);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: clamp(8px, 2.5vw, 20px);
       direction: rtl;
       text-align: center;
       box-sizing: border-box;
@@ -502,28 +506,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const actionButtonsHtml = !isLoggedInUser
       ? `
-        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <div class="wh-actions-grid" style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="btn-wh-recheck" style="
-            flex: 1 1 200px;
+            flex: 1 1 140px;
             background: #dc2626;
             color: #ffffff;
-            font-size: 1.1rem;
+            font-size: clamp(0.88rem, 2.8vw, 1.05rem);
             font-weight: 900;
-            padding: 15px 18px;
-            border-radius: 14px;
-            border: 2.5px solid #ffffff;
+            padding: 11px 14px;
+            border-radius: 12px;
+            border: 2px solid #ffffff;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
-            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+            box-shadow: 0 4px 16px rgba(220, 38, 38, 0.55);
           ">🔄 پشکنینی دووبارە</button>
           <button type="button" id="btn-wh-exit" style="
-            flex: 1 1 200px;
+            flex: 1 1 140px;
             background: rgba(15, 23, 42, 0.95);
             color: #fecaca;
-            font-size: 1.1rem;
+            font-size: clamp(0.88rem, 2.8vw, 1.05rem);
             font-weight: 900;
-            padding: 15px 18px;
-            border-radius: 14px;
+            padding: 11px 14px;
+            border-radius: 12px;
             border: 2px solid #ef4444;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
@@ -532,10 +536,10 @@ document.addEventListener('DOMContentLoaded', () => {
             flex: 1 1 100%;
             background: #1e293b;
             color: #fde047;
-            font-size: 1.05rem;
+            font-size: clamp(0.86rem, 2.7vw, 1.02rem);
             font-weight: 900;
-            padding: 14px 18px;
-            border-radius: 14px;
+            padding: 11px 14px;
+            border-radius: 12px;
             border: 2px solid #facc15;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
@@ -543,40 +547,40 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       `
       : `
-        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <div class="wh-actions-grid" style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="btn-wh-recheck" style="
-            flex: 1 1 180px;
+            flex: 1 1 130px;
             background: #dc2626;
             color: #ffffff;
-            font-size: 1.05rem;
+            font-size: clamp(0.85rem, 2.6vw, 1.02rem);
             font-weight: 900;
-            padding: 15px 16px;
-            border-radius: 14px;
-            border: 2.5px solid #ffffff;
+            padding: 11px 12px;
+            border-radius: 12px;
+            border: 2px solid #ffffff;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
-            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
+            box-shadow: 0 4px 16px rgba(220, 38, 38, 0.55);
           ">🔄 پشکنینی دووبارە</button>
           <button type="button" id="btn-wh-logout" style="
-            flex: 1 1 180px;
+            flex: 1 1 130px;
             background: rgba(15, 23, 42, 0.95);
             color: #fef08a;
-            font-size: 1.05rem;
+            font-size: clamp(0.85rem, 2.6vw, 1.02rem);
             font-weight: 900;
-            padding: 15px 16px;
-            border-radius: 14px;
+            padding: 11px 12px;
+            border-radius: 12px;
             border: 2px solid #f59e0b;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
           ">⎋ چوونەدەرەوە</button>
           <button type="button" id="btn-wh-exit" style="
-            flex: 1 1 180px;
+            flex: 1 1 130px;
             background: rgba(15, 23, 42, 0.95);
             color: #fecaca;
-            font-size: 1.05rem;
+            font-size: clamp(0.85rem, 2.6vw, 1.02rem);
             font-weight: 900;
-            padding: 15px 16px;
-            border-radius: 14px;
+            padding: 11px 12px;
+            border-radius: 12px;
             border: 2px solid #ef4444;
             cursor: pointer;
             transition: all 0.2s ease-in-out;
@@ -591,43 +595,55 @@ document.addEventListener('DOMContentLoaded', () => {
           to { opacity: 1; transform: scale(1); }
         }
         @keyframes whPulseBorder {
-          0% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
-          50% { box-shadow: 0 0 80px #ef4444, 0 0 140px rgba(239,68,68,0.7); border-color: #ffffff; }
-          100% { box-shadow: 0 0 40px #f87171, 0 0 100px rgba(0,0,0,0.9); border-color: #fca5a5; }
+          0% { box-shadow: 0 0 30px #f87171, 0 0 80px rgba(0,0,0,0.9); border-color: #fca5a5; }
+          50% { box-shadow: 0 0 60px #ef4444, 0 0 110px rgba(239,68,68,0.7); border-color: #ffffff; }
+          100% { box-shadow: 0 0 30px #f87171, 0 0 80px rgba(0,0,0,0.9); border-color: #fca5a5; }
         }
         @keyframes whBlinkIcon {
           0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.15); }
+          50% { transform: scale(1.12); }
+        }
+        #working-hours-red-modal .wh-modal-card {
+          margin: auto;
+          background: rgba(10, 15, 30, 0.96);
+          border: 3px solid #ef4444;
+          border-radius: 18px;
+          padding: clamp(14px, 3.2vw, 32px) clamp(12px, 3vw, 26px);
+          max-width: 720px;
+          width: 100%;
+          box-sizing: border-box;
+          color: #ffffff;
+          animation: whPulseBorder 1.8s infinite alternate;
+          box-shadow: 0 20px 60px rgba(0,0,0,0.9);
+        }
+        @media (max-width: 640px) {
+          #working-hours-red-modal {
+            align-items: flex-start !important;
+          }
+          #working-hours-red-modal .wh-modal-card {
+            border-radius: 14px;
+            padding: 14px 12px;
+          }
         }
       </style>
-      <div style="
-        background: rgba(10, 15, 30, 0.96);
-        border: 4px solid #ef4444;
-        border-radius: 22px;
-        padding: 36px 28px;
-        max-width: 720px;
-        width: 100%;
-        color: #ffffff;
-        animation: whPulseBorder 1.8s infinite alternate;
-        box-shadow: 0 25px 70px rgba(0,0,0,0.9);
-      ">
-        <div id="wh-modal-icon" style="font-size: 4.5rem; margin-bottom: 10px; animation: whBlinkIcon 1.2s infinite ease-in-out; cursor: default;">${iconEmoji}</div>
+      <div class="wh-modal-card">
+        <div id="wh-modal-icon" style="font-size: clamp(2.2rem, 7vw, 4.2rem); margin-bottom: 6px; animation: whBlinkIcon 1.2s infinite ease-in-out; cursor: default; line-height: 1.1;">${iconEmoji}</div>
 
-        <h1 style="font-size: 1.85rem; font-weight: 900; color: #fca5a5; margin-bottom: 16px; letter-spacing: 0.3px; text-shadow: 0 2px 10px rgba(239,68,68,0.5);">
+        <h1 style="font-size: clamp(1.15rem, 4.2vw, 1.75rem); font-weight: 900; color: #fca5a5; margin: 0 0 10px 0; letter-spacing: 0.2px; text-shadow: 0 2px 10px rgba(239,68,68,0.5); line-height: 1.35;">
           ${escapeHtml(status.titleKu || 'سیستەم قفڵکراوە')}
         </h1>
 
         <div style="
           background: rgba(220, 38, 38, 0.28);
-          border: 2px solid #ef4444;
-          border-radius: 14px;
-          padding: 20px 22px;
-          margin-bottom: 18px;
+          border: 1.5px solid #ef4444;
+          border-radius: 12px;
+          padding: clamp(10px, 2.5vw, 18px);
+          margin-bottom: 10px;
         ">
-          <div style="font-size: 1.45rem; font-weight: 900; color: #ffffff; line-height: 1.65; margin-bottom: 14px;">
+          <div style="font-size: clamp(0.98rem, 3.6vw, 1.35rem); font-weight: 900; color: #ffffff; line-height: 1.5; margin-bottom: 8px;">
             ${escapeHtml(mainHeadline)}
           </div>
-          <div style="font-size: 1.15rem; font-weight: 700; color: #fecaca; line-height: 1.8; border-top: 1.5px dashed rgba(239, 68, 68, 0.7); padding-top: 12px;">
+          <div style="font-size: clamp(0.84rem, 3vw, 1.08rem); font-weight: 700; color: #fecaca; line-height: 1.55; border-top: 1px dashed rgba(239, 68, 68, 0.7); padding-top: 8px;">
             ${escapeHtml(subDescription)}
           </div>
         </div>
@@ -635,14 +651,14 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="
           display: flex;
           justify-content: center;
-          gap: 16px;
+          gap: 8px 14px;
           flex-wrap: wrap;
           background: rgba(0, 0, 0, 0.65);
           border: 1px solid #991b1b;
           border-radius: 10px;
-          padding: 12px 18px;
-          margin-bottom: 14px;
-          font-size: 1rem;
+          padding: 8px 12px;
+          margin-bottom: 8px;
+          font-size: clamp(0.82rem, 2.8vw, 0.98rem);
           color: #fef08a;
         ">
           <span>📅 ڕۆژ: <strong>${escapeHtml(status.dayNameKu || '')}</strong></span>
@@ -651,10 +667,10 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
 
         <div style="
-          font-size: 0.88rem;
+          font-size: clamp(0.75rem, 2.4vw, 0.86rem);
           color: #fca5a5;
-          margin-bottom: 22px;
-          line-height: 1.8;
+          margin-bottom: 12px;
+          line-height: 1.55;
           direction: rtl;
         ">
           شەممە و پێنجشەممە: <strong style="display:inline-block; direction:rtl; unicode-bidi:isolate;"><span dir="ltr">08:00</span> – <span dir="ltr">14:00</span></strong> &nbsp;|&nbsp;
@@ -2663,7 +2679,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         return `
-          <tr>
+          <tr class="search-result-row" data-record-id="${Number(r.id) || 0}" style="cursor: pointer;" title="کلیک بکە بۆ کردنەوە و دەستکاریکردن لە فۆرمی ئەنجام و وردەکاری ئۆتۆمبێل">
             <td style="text-align: left;"><strong style="color: #fff; font-size: 0.95rem; font-family: 'JetBrains Mono', monospace;">${escapeHtml(r.carNo || '-')}</strong></td>
             <td style="text-align: left;">${escapeHtml(r.bash || '-')}</td>
             <td style="text-align: left;">${escapeHtml(r.plet || '-')}</td>
@@ -2687,9 +2703,22 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }).join('');
       tbody.querySelectorAll('.btn-print-row').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const rid = parseInt(btn.getAttribute('data-print-id'), 10);
           if (rid) window.__printCarReport(rid, btn);
+        });
+      });
+
+      // ─── dataGridView1_CellClick: Single-click any cell to open & fill Car Details form ───
+      tbody.querySelectorAll('tr.search-result-row td').forEach(cell => {
+        if (cell.querySelector('.btn-print-row')) return;
+        cell.addEventListener('click', () => {
+          const row = cell.closest('tr.search-result-row');
+          const rid = row ? parseInt(row.getAttribute('data-record-id'), 10) : 0;
+          if (rid && typeof window.dataGridView1_CellClick === 'function') {
+            window.dataGridView1_CellClick(rid, row);
+          }
         });
       });
 
@@ -4704,6 +4733,115 @@ document.addEventListener('DOMContentLoaded', () => {
   // ئاشکراکردنی ڤۆیدەکە لەسەر ئاستی گشتی پەنجەرە (window)
   window.fetchCarMasterDetailsFromRR = fetchCarMasterDetailsFromRR;
 
+  // پڕکردنەوەی هاوبەشی هەموو خانەکانی فۆرمی (ئەنجام و وردەکاری ئۆتۆمبێل) لە تۆمارێکی CAR_
+  function populateCarDetailsForm(rec, sourceNote = '', options = {}) {
+    if (!rec) return;
+    const preserveImmutable = !!(options && options.preserveImmutable);
+    window.__preserveArchiveImmutableFields = preserveImmutable;
+    window.__archiveOriginalVaId = preserveImmutable ? (rec.va_id || null) : null;
+    window.__archiveOriginalCarNo = preserveImmutable ? (rec.carNo || '') : '';
+
+    const recIdEl = document.getElementById('cd-recordId');
+    const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
+    const statusBadge = document.getElementById('cd-search-status-badge');
+
+    if (recIdEl) recIdEl.value = rec.id || '';
+    if (rec.carNo && document.getElementById('cd-carNo')) document.getElementById('cd-carNo').value = rec.carNo;
+    if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
+    if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
+    if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
+    const cdDateEl = document.getElementById('cd-date_');
+    if (cdDateEl) {
+      if (rec.date_into) cdDateEl.value = String(rec.date_into).slice(0, 10);
+      if (preserveImmutable) cdDateEl.readOnly = true;
+    }
+    if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
+    if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
+    if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
+    if (document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name || '';
+    if (document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile || '';
+    if (document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address || '';
+    if (document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.qamara || rec.chassis || '';
+    if (document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color || '';
+    if (document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear || '';
+    if (document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel || '';
+    if (document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons || '';
+    if (document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name || '';
+    if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
+    if (document.getElementById('cd-inspectionResult')) {
+      document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
+      if (!preserveImmutable) {
+        document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
+      }
+    }
+    const cdBarcodeEl = document.getElementById('cd-barcode');
+    if (cdBarcodeEl) {
+      if (preserveImmutable) {
+        cdBarcodeEl.value = rec.bar_ ? String(rec.bar_).trim() : '';
+        cdBarcodeEl.readOnly = true;
+      } else {
+        cdBarcodeEl.readOnly = false;
+        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
+          cdBarcodeEl.value = String(rec.bar_).trim();
+        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
+          cdBarcodeEl.value = generate10DigitBarcode();
+        }
+      }
+    }
+    if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
+    const cdExpiryEl = document.getElementById('cd-expiryDate');
+    if (cdExpiryEl) {
+      if (rec.expire_date) cdExpiryEl.value = String(rec.expire_date).slice(0, 10);
+      else if (preserveImmutable) cdExpiryEl.value = '';
+      cdExpiryEl.readOnly = preserveImmutable;
+    }
+    if (document.getElementById('cd-labName')) {
+      document.getElementById('cd-labName').value = 'Charmoo';
+      document.getElementById('cd-labName').disabled = true;
+    }
+    if (document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km || '';
+    if (document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs || '';
+    if (document.getElementById('cd-username')) {
+      if (rec.user_reg) {
+        document.getElementById('cd-username').value = rec.user_reg;
+      } else if (state.currentUser && (state.currentUser.Username || state.currentUser.User_)) {
+        document.getElementById('cd-username').value = state.currentUser.Username || state.currentUser.User_;
+      } else if (!document.getElementById('cd-username').value.trim()) {
+        document.getElementById('cd-username').value = 'کارمەند';
+      }
+      document.getElementById('cd-username').disabled = true;
+    }
+
+    if (assuranceBadge) {
+      assuranceBadge.style.display = 'flex';
+      assuranceBadge.style.background = 'rgba(16, 185, 129, 0.18)';
+      assuranceBadge.style.border = '1.5px solid #10b981';
+      assuranceBadge.style.color = '#34d399';
+      assuranceBadge.innerHTML = `<span>✅ داتای تۆماری #${escapeHtml(String(rec.id || ''))} (${escapeHtml(rec.carNo || '')} — ${escapeHtml(rec.N_pshknin || '')}${sourceNote ? ' | ' + escapeHtml(sourceNote) : ''}) ئامادەیە بۆ چاککردن و پاشەکەوتکردن.</span>`;
+    }
+    if (statusBadge) statusBadge.style.display = 'none';
+  }
+
+  // ─── dataGridView1_CellClick: کردنەوەی فۆرمی (ئەنجام و وردەکاری ئۆتۆمبێل) لە تۆماری گەڕانەوە ───
+  window.dataGridView1_CellClick = async function (recordId, rowEl) {
+    if (!recordId) return;
+    if (rowEl) rowEl.style.opacity = '0.6';
+    try {
+      const res = await authFetch(`${getApiBase()}/api/car-record?id=${encodeURIComponent(recordId)}`);
+      if (!res.ok) throw new Error('تۆمارەکە نەدۆزرایەوە');
+      const rec = await res.json();
+      if (!rec || !rec.id) throw new Error('زانیاری تۆمار بەتاڵە');
+
+      switchView('car-details');
+      populateCarDetailsForm(rec, 'لە ئەرشیفەوە (بەروار و بەسەرچوون و بارکۆد پارێزراون)', { preserveImmutable: true });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      alert('⚠️ هەڵە لە کردنەوەی تۆمار: ' + (err.message || err));
+    } finally {
+      if (rowEl) rowEl.style.opacity = '1';
+    }
+  };
+
   // ─── CAR DETAILS: AUTO CHECK & SEARCH CAR RECORD IN CAR_ TABLE (STRICT 5 CONDITIONS) ───
   async function checkCarImageStatus(carNo, isExplicitClick = false) {
     const carNoInput = document.getElementById('cd-carNo');
@@ -4796,54 +4934,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const recDate = (data.success && data.record && data.record.date_into) ? String(data.record.date_into).slice(0, 10) : '';
       if (data.success && data.record && (!recDate || recDate === dateInto)) {
         const rec = data.record;
-        if (recIdEl) recIdEl.value = rec.id || '';
-
-        // پڕکردنەوەی خودکاری خانەکان بە زانیارییە تۆمارکراوەکانی تایبەت بەم پشکنینە بەبێ تێکەڵاوبوون
-        if (rec.bash && document.getElementById('cd-bash')) document.getElementById('cd-bash').value = rec.bash;
-        if (rec.plet && document.getElementById('cd-plet')) document.getElementById('cd-plet').value = rec.plet;
-        if (rec.N_pshknin && document.getElementById('cd-N_pshknin')) document.getElementById('cd-N_pshknin').value = rec.N_pshknin;
-        if (rec.date_into && document.getElementById('cd-date_')) document.getElementById('cd-date_').value = String(rec.date_into).slice(0, 10);
-        if (document.getElementById('cd-carGroup')) document.getElementById('cd-carGroup').value = rec.Car_group || rec.car_group || '';
-        if (document.getElementById('cd-carType')) document.getElementById('cd-carType').value = rec.car_type || rec.carType || '';
-        if (document.getElementById('cd-model')) document.getElementById('cd-model').value = rec.Model || rec.model || '';
-        if (document.getElementById('cd-driverName')) document.getElementById('cd-driverName').value = rec.driver_name || '';
-        if (document.getElementById('cd-mobile')) document.getElementById('cd-mobile').value = rec.mobile || '';
-        if (document.getElementById('cd-address')) document.getElementById('cd-address').value = rec.address || '';
-        if (document.getElementById('cd-chassis')) document.getElementById('cd-chassis').value = rec.qamara || rec.chassis || '';
-        if (document.getElementById('cd-color')) document.getElementById('cd-color').value = rec.color || '';
-        if (document.getElementById('cd-gearType')) document.getElementById('cd-gearType').value = rec.gear || '';
-        if (document.getElementById('cd-fuelType')) document.getElementById('cd-fuelType').value = rec.fuel || '';
-        if (document.getElementById('cd-pistons')) document.getElementById('cd-pistons').value = rec.pistons || '';
-        if (document.getElementById('cd-inspector')) document.getElementById('cd-inspector').value = rec.inspector_name || '';
-        if (document.getElementById('cd-inspectionPrice')) document.getElementById('cd-inspectionPrice').value = rec.price || '';
-        if (document.getElementById('cd-inspectionResult')) {
-          document.getElementById('cd-inspectionResult').value = rec.result || 'دەرچووە';
-          document.getElementById('cd-inspectionResult').dispatchEvent(new Event('change'));
-        }
-        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
-          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = String(rec.bar_).trim();
-        } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
-          if (document.getElementById('cd-barcode')) document.getElementById('cd-barcode').value = generate10DigitBarcode();
-        }
-        if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
-        if (rec.expire_date && document.getElementById('cd-expiryDate')) document.getElementById('cd-expiryDate').value = String(rec.expire_date).slice(0, 10);
-        if (document.getElementById('cd-labName')) {
-          document.getElementById('cd-labName').value = 'Charmoo';
-          document.getElementById('cd-labName').disabled = true;
-        }
-        if (rec.km && document.getElementById('cd-km')) document.getElementById('cd-km').value = rec.km;
-        if (rec.qurs && document.getElementById('cd-qurs')) document.getElementById('cd-qurs').value = rec.qurs;
-        if (document.getElementById('cd-username')) {
-          if (rec.user_reg) {
-            document.getElementById('cd-username').value = rec.user_reg;
-          } else if (state.currentUser && (state.currentUser.Username || state.currentUser.User_)) {
-            document.getElementById('cd-username').value = state.currentUser.Username || state.currentUser.User_;
-          } else if (!document.getElementById('cd-username').value.trim()) {
-            document.getElementById('cd-username').value = 'کارمەند';
-          }
-          document.getElementById('cd-username').disabled = true;
-        }
-
+        populateCarDetailsForm(rec);
         // دڵنیایی ڕاکێشان: نیشاندانی باجێکی سەوزی دڵنیایی کاتێک هەموو ٥ مەرجەکە مطابقن
         if (assuranceBadge) {
           assuranceBadge.style.display = 'flex';
@@ -5040,13 +5131,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // 2. ئەگەر تۆمار بوو، فەرمانی UPDATE بدە با زانیارییەکان ئەپدەیت ببنەوە
+      const preserveImmutable = !!window.__preserveArchiveImmutableFields;
       const payload = {
         id,
         carNo,
         bash: bash || null,
         plet: plet || null,
         N_pshknin: N_pshknin || null,
-        date_into,
+        preserveImmutableFields: preserveImmutable,
+        fromArchiveGrid: preserveImmutable,
+        va_id: preserveImmutable ? (window.__archiveOriginalVaId || null) : null,
+        date_into: preserveImmutable ? undefined : date_into,
         driver_name: document.getElementById('cd-driverName') ? document.getElementById('cd-driverName').value.trim() : null,
         mobile: document.getElementById('cd-mobile') ? document.getElementById('cd-mobile').value.trim() : null,
         address: document.getElementById('cd-address') ? document.getElementById('cd-address').value.trim() : null,
@@ -5062,7 +5157,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector_name: document.getElementById('cd-inspector') ? document.getElementById('cd-inspector').value.trim() : null,
         price: document.getElementById('cd-inspectionPrice') ? document.getElementById('cd-inspectionPrice').value.trim() : null,
         result: document.getElementById('cd-inspectionResult') ? document.getElementById('cd-inspectionResult').value.trim() : null,
-        bar_: (function () {
+        bar_: preserveImmutable ? undefined : (function () {
           const bEl = document.getElementById('cd-barcode');
           let val = bEl ? bEl.value.trim() : '';
           if (!/^\d{10}$/.test(val)) {
@@ -5072,7 +5167,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return val;
         })(),
         Nnote: document.getElementById('cd-notes') ? document.getElementById('cd-notes').value.trim().slice(0, 50) : null,
-        expire_date: document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null,
+        expire_date: preserveImmutable ? undefined : (document.getElementById('cd-expiryDate') ? document.getElementById('cd-expiryDate').value.trim() : null),
         lab_name: document.getElementById('cd-labName') ? document.getElementById('cd-labName').value.trim() : null,
         uuser: (function () {
           const uEl = document.getElementById('cd-username');
@@ -5428,6 +5523,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
   window.clearCarDetailsAllFields = function () {
+    window.__preserveArchiveImmutableFields = false;
+    window.__archiveOriginalVaId = null;
+    window.__archiveOriginalCarNo = '';
+    const cdExp = document.getElementById('cd-expiryDate');
+    if (cdExp) cdExp.readOnly = false;
+    const cdBar = document.getElementById('cd-barcode');
+    if (cdBar) cdBar.readOnly = false;
     const fields = [
       'cd-carNo',
       'cd-carGroup',
@@ -6792,16 +6894,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnForceSystemUpdate = document.getElementById('btn-force-system-update');
   const btnCheckUpdate = document.getElementById('btn-check-update');
 
+  function applyVersionLabels(verRaw, buildRaw) {
+    const verStr = verRaw ? (String(verRaw).startsWith('v') ? String(verRaw) : `v${verRaw}`) : 'v1.8.72';
+    const buildStr = buildRaw || 1407;
+    if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
+    if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
+    if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
+  }
+
+  // Immediately show local APP_CONFIG version before server responds
+  if (window.APP_CONFIG) {
+    applyVersionLabels(window.APP_CONFIG.appVersion, window.APP_CONFIG.appBuild);
+  }
+
   async function loadSystemVersion() {
     try {
       const res = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        const verStr = `v${data.version || '1.8.54'}`;
-        const buildStr = data.build || 1365;
-        if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
-        if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
-        if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
+        applyVersionLabels(data.version || (window.APP_CONFIG && window.APP_CONFIG.appVersion) || '1.8.72', data.build || (window.APP_CONFIG && window.APP_CONFIG.appBuild) || 1407);
       }
     } catch (e) { }
   }
