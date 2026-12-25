@@ -146,11 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isAndroidApk() && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       return '';
     }
-    // If lockServerUrl is enabled in config.js, strictly enforce the fixed serverUrl
-    if (window.APP_CONFIG && window.APP_CONFIG.lockServerUrl && window.APP_CONFIG.serverUrl) {
-      return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
-    }
-    // Check if admin set custom override in localStorage or native AndroidBridge
+    // Check if admin set custom override in localStorage or native AndroidBridge FIRST
     const override = safeStorageGet('localStorage', 'car_app_server_url');
     if (override && override.trim()) {
       return override.trim().replace(/\/+$/, '');
@@ -168,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.APP_CONFIG && window.APP_CONFIG.serverUrl) {
       return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
     }
-    return 'http://185.181.111.17:3002';
+    return 'http://62.201.232.190:3002';
   }
 
   // Clean up any legacy persistent localStorage tokens so sessions stay strictly in sessionStorage
@@ -1715,11 +1711,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       try {
+        const loginController = new AbortController();
+        const loginTimeoutMs = isOfflineAdminCreds ? 2000 : 10000;
+        const loginTimer = setTimeout(() => loginController.abort(), loginTimeoutMs);
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ username, password }),
+          signal: loginController.signal
         });
+        clearTimeout(loginTimer);
         const data = await res.json();
 
         if (data.success && data.token) {

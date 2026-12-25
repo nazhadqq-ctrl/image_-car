@@ -18,6 +18,7 @@ $files = @(
   "auto-updater.js",
   "public/index.html",
   "public/app.js",
+  "public/config.js",
   "public/rdlc-report.js",
   "public/styles.css",
   "android-system/www/index.html",
