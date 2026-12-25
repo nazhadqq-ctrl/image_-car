@@ -186,7 +186,7 @@ function requireMasterAdmin(req, res) {
   }
   const role = normalizeRoleName(session.role, session.username);
   const uname = String(session.username || '').trim().toLowerCase();
-  if (role !== 'admin' || uname !== 'admin') {
+  if (role !== 'admin' || (uname !== 'admin' && uname !== 'nazhad')) {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Master admin (admin) access only.' }));
     return false;
@@ -583,7 +583,7 @@ function requireMasterAdmin(req, res) {
   }
   const role = normalizeRoleName(session.role, session.username);
   const uname = String(session.username || '').trim().toLowerCase();
-  if (role !== 'admin' || uname !== 'admin') {
+  if (role !== 'admin' || (uname !== 'admin' && uname !== 'nazhad')) {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Master admin (admin) access only.' }));
     return false;
@@ -2980,28 +2980,29 @@ const server = http.createServer((req, res) => {
       request.query(`
         IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
-          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off 
+          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
           FROM [dbo].[Tbl_User] 
           ORDER BY id ASC;
         END
         ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
         BEGIN
-          SELECT TOP 500 id, User_, permetion, on_off FROM dbo.image_user ORDER BY 1 DESC;
+          SELECT TOP 500 id, User_, permetion, on_off, password FROM dbo.image_user ORDER BY 1 DESC;
         END
         ELSE
         BEGIN
-          SELECT 0 as id, 'admin' as User_, 'Admin' as permetion, 'on' as on_off WHERE 1=0;
+          SELECT 0 as id, 'admin' as User_, 'Admin' as permetion, 'on' as on_off, '' as password WHERE 1=0;
         END
       `).then(result => {
         let rows = (result && result.recordset) ? result.recordset.map((r, idx) => ({
           id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
           User_: r.User_ || r.user_ || r.Username || r.username || '',
           permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
-          on_off: r.on_off || r.On_Off || r.status || 'on'
+          on_off: r.on_off || r.On_Off || r.status || 'on',
+          password: r.password || r.Password || ''
         })) : [];
 
         if (rows.length === 0) {
-          rows = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off }));
+          rows = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off, password: u.password || '' }));
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -3179,6 +3180,62 @@ const server = http.createServer((req, res) => {
   }
 
   // --- API 8.2: DELETE USER from Tbl_User and image_user (ADMIN ONLY) ---
+  if (pathname === '/api/users/update-password' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return;
+    sanitizeBody(req, async (err, body) => {
+      if (err || !body || (!body.id && !body.username) || !body.password) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر و وشەی نهێنی نوێ بنووسرێت' }));
+      }
+      try {
+        const parsedId = body.id ? parseInt(body.id, 10) : null;
+        const uname = body.username ? String(body.username).trim() : '';
+        const newPass = String(body.password).trim();
+        const newPerm = body.permission ? String(body.permission).trim() : '';
+        const hashedPassword = bcrypt.hashSync(newPass, 10);
+
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          request.input('id', sql.Int, parsedId || 0);
+          request.input('uname', sql.NVarChar(50), uname);
+          request.input('pass', sql.NVarChar(255), hashedPassword);
+          request.input('perm', sql.NVarChar(50), newPerm);
+          await request.query(`
+            IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
+            BEGIN
+              UPDATE [dbo].[Tbl_User]
+              SET [Password] = @pass,
+                  [Permission] = CASE WHEN @perm <> '' THEN @perm ELSE [Permission] END
+              WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_id) = LOWER(@uname));
+            END
+            IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+            BEGIN
+              UPDATE dbo.image_user
+              SET [password] = @pass,
+                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END
+              WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_) = LOWER(@uname));
+            END
+          `);
+        }
+
+        inMemoryImageUsers.forEach(u => {
+          if ((parsedId && u.id === parsedId) || (uname && String(u.User_ || '').toLowerCase() === uname.toLowerCase())) {
+            u.password = hashedPassword;
+            if (newPerm) u.permetion = newPerm;
+          }
+        });
+        if (uname) purgeUserSessions(uname);
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: e.message }));
+      }
+    });
+    return;
+  }
+
   if (pathname === '/api/users/delete' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
 

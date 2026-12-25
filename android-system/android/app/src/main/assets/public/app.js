@@ -2643,12 +2643,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const role = u.permetion || u.Permetion || u.Role || u.role || 'User';
         const status = String(u.on_off || u.On_Off || u.status || 'on').toLowerCase();
         const isOn = status === 'on' || status === '1' || status === 'true' || status === 'yes';
-        const passText = '••••••••';
+        const rawPass = u.password || u.Password || '';
+        const isHash = rawPass.startsWith('$2a$') || rawPass.startsWith('$2b$');
+        const revealText = rawPass ? (isHash ? '(پارێزراو / Hash — دەتوانیت نوێی بکەیتەوە)' : rawPass) : '(بەتاڵە)';
+        const passMasked = '••••••••';
         const rLow = role.toLowerCase();
         const badgeColor = (rLow === 'admin' || rLow === 'manager') ? 'var(--accent-amber)' : (rLow === 'data' || rLow === 'rr') ? 'var(--accent-cyan)' : 'var(--text-main)';
 
         return `
-          <tr>
+          <tr class="user-dgv-row" data-id="${id}" data-user="${escapeHtml(username)}" data-role="${escapeHtml(role)}" data-status="${escapeHtml(status)}">
             <td><span class="tag-badge">#${id}</span></td>
             <td><strong style="color:var(--accent-cyan); font-size:0.95rem;">${escapeHtml(username)}</strong></td>
             <td><span style="color: ${badgeColor}; font-weight: 700; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;">${escapeHtml(role)}</span></td>
@@ -2663,11 +2666,14 @@ document.addEventListener('DOMContentLoaded', () => {
               </button>
             </td>
             <td>
-              <span class="user-pass-display" data-pass="${escapeHtml(passText)}" style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight:600; color: #fff; background:rgba(0,0,0,0.3); padding:0.2rem 0.6rem; border-radius:4px; border:1px solid rgba(255,255,255,0.1); cursor:pointer;" title="کلیک بکە بۆ کۆپیکردنی وشەی نهێنی">
-                ${escapeHtml(passText)}
+              <span class="user-pass-display" data-pass="${escapeHtml(revealText)}" data-revealed="0" style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight:600; color: #fff; background:rgba(0,0,0,0.3); padding:0.2rem 0.6rem; border-radius:4px; border:1px solid rgba(255,255,255,0.1); cursor:pointer;" title="کلیک بکە بۆ بینینی وشەی نهێنی">
+                ${passMasked}
               </span>
             </td>
-            <td>
+            <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <button type="button" class="btn-edit-user-pass" data-id="${id}" data-user="${escapeHtml(username)}" data-role="${escapeHtml(role)}" data-status="${escapeHtml(status)}" style="
+                background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; cursor: pointer; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 700; border-radius:6px;
+              " title="هێنانەوەی بەکارهێنەر بۆ گۆڕینی پاسۆرد">🔑 گۆڕینی پاسۆرد</button>
               <button type="button" class="btn-delete-user" data-id="${id}" data-user="${escapeHtml(username)}" style="
                 background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: var(--accent-rose); cursor: pointer; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 700; border-radius:6px;
               " title="Delete user">🗑️ سڕینەوە</button>
@@ -2676,17 +2682,45 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }).join('');
 
-      // Add click handlers for toggle, delete, and copy password
+      // Click password cell to toggle reveal (never copies)
       tbody.querySelectorAll('.user-pass-display').forEach(el => {
         el.addEventListener('click', () => {
-          const pass = el.getAttribute('data-pass');
-          if (navigator.clipboard) {
-            navigator.clipboard.writeText(pass).then(() => {
-              const prev = el.innerText;
-              el.innerText = 'کۆپیکرا!';
-              setTimeout(() => el.innerText = prev, 1500);
-            });
+          const revealed = el.getAttribute('data-revealed') === '1';
+          if (revealed) {
+            el.setAttribute('data-revealed', '0');
+            el.textContent = '••••••••';
+            el.style.color = '#fff';
+          } else {
+            el.setAttribute('data-revealed', '1');
+            el.textContent = el.getAttribute('data-pass') || '(بەتاڵە)';
+            el.style.color = '#38bdf8';
           }
+        });
+      });
+
+      // Click Edit Password to load user into the form above
+      tbody.querySelectorAll('.btn-edit-user-pass').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const uid = parseInt(btn.getAttribute('data-id'), 10);
+          const uname = btn.getAttribute('data-user') || '';
+          const urole = btn.getAttribute('data-role') || 'User';
+          const ustatus = btn.getAttribute('data-status') || 'on';
+          window.__editingUserId = uid;
+          const nameEl = document.getElementById('new-user-name');
+          const passEl = document.getElementById('new-user-pass');
+          const roleEl = document.getElementById('new-user-role');
+          const statusEl = document.getElementById('new-user-status');
+          const btnAdd = document.getElementById('btn-submit-user-form');
+          const btnUpd = document.getElementById('btn-update-user-password');
+          const btnCancel = document.getElementById('btn-cancel-edit-user');
+          if (nameEl) { nameEl.value = uname; nameEl.readOnly = true; }
+          if (passEl) { passEl.value = ''; passEl.placeholder = `پاسۆردی نوێ بۆ ${uname} بنووسە...`; passEl.focus(); }
+          if (roleEl) roleEl.value = urole;
+          if (statusEl) statusEl.value = ustatus === 'off' ? 'off' : 'on';
+          if (btnAdd) btnAdd.style.display = 'none';
+          if (btnUpd) btnUpd.style.display = 'inline-flex';
+          if (btnCancel) btnCancel.style.display = 'inline-flex';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         });
       });
 
@@ -2733,6 +2767,51 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--accent-rose); padding:1rem;">❌ هەڵە لە هێنانی بەکارهێنەران: ${escapeHtml(e.message)}</td></tr>`;
     }
+  }
+
+  const btnUpdateUserPassword = document.getElementById('btn-update-user-password');
+  const btnCancelEditUser = document.getElementById('btn-cancel-edit-user');
+  function resetUserEditMode() {
+    window.__editingUserId = null;
+    const nameEl = document.getElementById('new-user-name');
+    const passEl = document.getElementById('new-user-pass');
+    const btnAdd = document.getElementById('btn-submit-user-form');
+    if (nameEl) { nameEl.value = ''; nameEl.readOnly = false; }
+    if (passEl) { passEl.value = ''; passEl.placeholder = 'Password'; }
+    if (btnAdd) btnAdd.style.display = '';
+    if (btnUpdateUserPassword) btnUpdateUserPassword.style.display = 'none';
+    if (btnCancelEditUser) btnCancelEditUser.style.display = 'none';
+  }
+  if (btnCancelEditUser) {
+    btnCancelEditUser.addEventListener('click', resetUserEditMode);
+  }
+  if (btnUpdateUserPassword) {
+    btnUpdateUserPassword.addEventListener('click', async () => {
+      const uname = (document.getElementById('new-user-name')?.value || '').trim();
+      const newPass = (document.getElementById('new-user-pass')?.value || '').trim();
+      const perm = (document.getElementById('new-user-role')?.value || '').trim();
+      if (!uname || !newPass) {
+        alert('⚠️ تکایە وشەی نهێنی نوێ بنووسە!');
+        return;
+      }
+      try {
+        const res = await authFetch('/api/users/update-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: window.__editingUserId || 0, username: uname, password: newPass, permission: perm })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          alert(`✅ وشەی نهێنی بۆ (${uname}) بە سەرکەوتوویی نوێکرایەوە!`);
+          resetUserEditMode();
+          loadUsersList();
+        } else {
+          alert('❌ هەڵە: ' + (data.error || 'نوێنەکرایەوە'));
+        }
+      } catch (e) {
+        alert('❌ هەڵە لە پەیوەندی: ' + e.message);
+      }
+    });
   }
 
   // --- 6. SEARCH RECORDS (Events wired up via initSearchEvents below) ---
@@ -7738,9 +7817,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isMasterAdminUser()) return;
     if (await tryAutoSwitchToHttpsIfNeeded()) return;
 
-    // If getUserMedia is blocked (e.g. plain HTTP), open native mobile camera capture silently with zero errors
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+      alert('⚠️ کامێرا لەسەر HTTP کار ناکات؛ تکایە بە HTTPS (:3443) یان ئەپی ئەندرۆید بیکەرەوە.');
       return;
     }
 
@@ -7749,12 +7827,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 خەریکی کردنەوەی کامێرای پشتەوەیە...';
 
     try {
-      if ('BarcodeDetector' in window) {
-        centralCamStream = await openRearCameraStream();
-        centralCameraVideo.srcObject = centralCamStream;
-        await centralCameraVideo.play();
-        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+      centralCamStream = await openRearCameraStream();
+      centralCameraVideo.srcObject = centralCamStream;
+      await centralCameraVideo.play();
+      if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
 
+      if ('BarcodeDetector' in window) {
         const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
         let lastScanTs = 0;
         const scanLoop = async (ts) => {
@@ -7773,35 +7851,35 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         centralCamRafId = requestAnimationFrame(scanLoop);
       } else {
-        const ZXingLib = await ensureZXingLoaded();
-        if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
-        centralZxingReader = new ZXingLib.BrowserMultiFormatReader();
         try {
-          await centralZxingReader.decodeFromConstraints(
-            { video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-            centralCameraVideo,
-            (result) => {
-              if (result && result.getText) {
-                handleDetectedCentralBarcode(result.getText());
-              }
+          const ZXingLib = await ensureZXingLoaded();
+          centralZxingReader = new ZXingLib.BrowserMultiFormatReader();
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          const zxingLoop = () => {
+            if (!centralCamStream) return;
+            if (centralCameraVideo.readyState >= 2 && centralCameraVideo.videoWidth > 0) {
+              canvas.width = centralCameraVideo.videoWidth;
+              canvas.height = centralCameraVideo.videoHeight;
+              ctx.drawImage(centralCameraVideo, 0, 0, canvas.width, canvas.height);
+              try {
+                const res = centralZxingReader.decodeFromCanvas ? centralZxingReader.decodeFromCanvas(canvas) : null;
+                if (res && res.getText) {
+                  handleDetectedCentralBarcode(res.getText());
+                  return;
+                }
+              } catch (_) {}
             }
-          );
+            centralCamRafId = setTimeout(zxingLoop, 250);
+          };
+          centralCamRafId = setTimeout(zxingLoop, 250);
         } catch (_) {
-          await centralZxingReader.decodeFromConstraints(
-            { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-            centralCameraVideo,
-            (result) => {
-              if (result && result.getText) {
-                handleDetectedCentralBarcode(result.getText());
-              }
-            }
-          );
+          if (centralCameraScanStatus) centralCameraScanStatus.textContent = '📷 کامێرای پشتەوە کراوەیە (تکایە بارکۆد لە خانەکە بنووسە یان سکەنەری USB بەکاربهێنە)';
         }
       }
-    } catch (_) {
-      // Zero-error fallback: open native mobile camera input
+    } catch (camErr) {
       stopCentralBarcodeCamera();
-      if (centralBarcodeFileInput) centralBarcodeFileInput.click();
+      alert('⚠️ نەتوانرا کامێرای پشتەوە بکرێتەوە: ' + (camErr && camErr.message ? camErr.message : 'ڕێگەپێدان نەدراوە'));
     }
   }
 
