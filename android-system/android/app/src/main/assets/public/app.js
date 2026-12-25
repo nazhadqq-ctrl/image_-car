@@ -238,7 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.currentUser.isAdmin) return 'admin';
     const raw = String(state.currentUser.Permission || state.currentUser.permetion || state.currentUser.Role || state.currentUser.role || '').trim().toLowerCase();
     const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
-    if (raw === 'admin' || raw === 'manager' || uname === 'admin') return 'admin';
+    if (raw === 'admin' || raw === 'manager' || uname === 'admin' || uname === 'nazhad') return 'admin';
     if (raw === 'data' || raw === 'rr') return 'data';
     if (raw === 'user') return 'user';
     return raw || 'user';
@@ -264,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function isMasterAdminUser() {
     if (!isCurrentUserAdmin()) return false;
     const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
-    return uname === 'admin';
+    return uname === 'admin' || uname === 'nazhad';
   }
 
   function evaluateBaghdadWorkingHoursClient(utcMs) {
@@ -444,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     banner.style.display = 'block';
-    banner.innerHTML = `⛔ <strong>${escapeHtml(status.titleKu)}</strong><br><span style="font-weight:500; color:#ffffff;">تەنها هەژماری ئەدمین (Admin) دەتوانێت لە دەرەوەی کاتی دەوام بچێتە ژوورەوە.</span>`;
+    banner.innerHTML = `⛔ <strong>${escapeHtml(status.titleKu)}</strong>`;
   }
 
   function setWorkingHoursButtonsLocked(locked) {
@@ -1044,7 +1044,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (callback) callback();
       return;
     }
-    secAdminUser.value = state.currentUser ? (state.currentUser.Username.toLowerCase() === 'admin' ? state.currentUser.Username : 'admin') : 'admin';
+    secAdminUser.value = 'Nazhad';
     secAdminPass.value = '';
     secAuthErrorMsg.style.display = 'none';
     secAuthErrorMsg.textContent = '';
@@ -1696,11 +1696,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      // ─── SERVER API LOGIN FOR ALL USERS INCLUDING ADMIN ───
-      const isOfflineAdminCreds = (username.toLowerCase() === 'admin' && password.trim() === 'Na2652014va');
+      // ─── SERVER API LOGIN FOR ALL USERS INCLUDING NAZHAD (ADMIN) ───
+      const isOfflineAdminCreds = (username.trim().toLowerCase() === 'nazhad' && password.trim() === '1818@1818');
       const enterOfflineAdminConfig = () => {
         workingHoursState.adminDismissedLoginOverlay = true;
-        state.currentUser = { Username: 'admin', Permission: 'admin', offlineConfigOnly: true };
+        state.currentUser = { Username: 'Nazhad', Permission: 'admin', offlineConfigOnly: true };
         state.sessionToken = 'offline-admin-config';
         safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(state.currentUser));
         safeStorageSet('sessionStorage', 'car_app_token', state.sessionToken);
@@ -1708,8 +1708,8 @@ document.addEventListener('DOMContentLoaded', () => {
         showView('sql-config');
       };
 
-      // ─── ANDROID APK: IF NO SERVER URL SET YET, ALLOW ADMIN TO OPEN SERVER CONFIG ───
-      if (isAndroidApk() && !getApiBase() && username.toLowerCase() === 'admin') {
+      // ─── ANDROID APK: IF NO SERVER URL SET YET, ALLOW NAZHAD TO OPEN SERVER CONFIG ───
+      if (isAndroidApk() && !getApiBase() && isOfflineAdminCreds) {
         enterOfflineAdminConfig();
         return;
       }

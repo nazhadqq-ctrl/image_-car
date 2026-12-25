@@ -7,8 +7,8 @@ android {
         applicationId "com.carmanagement.app"
         minSdkVersion 22
         targetSdkVersion 34
-        versionCode 15
-        versionName "1.8.76"
+        versionCode 16
+        versionName "1.8.77"
     }
     signingConfigs {
         release {
