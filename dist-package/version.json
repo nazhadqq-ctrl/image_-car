@@ -1,7 +1,7 @@
 {
-  "version": "1.8.74",
-  "build": 1409,
+  "version": "1.8.76",
+  "build": 1411,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.74: Central Update Hub (updates-repo/), branch_code search, locked lab name & RDLC header/footer, signed OTA Android APK",
-  "lastSha": "v1.8.74-central-update-hub-and-branch-search"
+  "description": "v1.8.76: Persistent Android SharedPreferences config, fullscreen working-hours modal on Android, updated lab banner",
+  "lastSha": "v1.8.76-android-persistent-config-fullscreen"
 }

@@ -10,15 +10,34 @@ document.addEventListener('DOMContentLoaded', () => {
   // Safe storage helpers for Safari (when cookies/storage are restricted over HTTP)
   const __memStorage = new Map();
   function safeStorageGet(storeName, key) {
-    try { return window[storeName].getItem(key); } catch (_) { return __memStorage.get(storeName + ':' + key) || null; }
+    let val = null;
+    try { val = window[storeName].getItem(key); } catch (_) { val = __memStorage.get(storeName + ':' + key) || null; }
+    if ((val === null || val === '') && storeName === 'localStorage' && window.AndroidBridge && typeof window.AndroidBridge.getPref === 'function') {
+      try {
+        const nativeVal = window.AndroidBridge.getPref(key);
+        if (nativeVal !== null && nativeVal !== '') {
+          val = String(nativeVal);
+          __memStorage.set(storeName + ':' + key, val);
+          try { window.localStorage.setItem(key, val); } catch (_) { }
+        }
+      } catch (_) { }
+    }
+    return val;
   }
   function safeStorageSet(storeName, key, val) {
-    __memStorage.set(storeName + ':' + key, String(val));
-    try { window[storeName].setItem(key, val); } catch (_) { }
+    const strVal = String(val);
+    __memStorage.set(storeName + ':' + key, strVal);
+    try { window[storeName].setItem(key, strVal); } catch (_) { }
+    if (storeName === 'localStorage' && window.AndroidBridge && typeof window.AndroidBridge.setPref === 'function') {
+      try { window.AndroidBridge.setPref(key, strVal); } catch (_) { }
+    }
   }
   function safeStorageRemove(storeName, key) {
     __memStorage.delete(storeName + ':' + key);
     try { window[storeName].removeItem(key); } catch (_) { }
+    if (storeName === 'localStorage' && window.AndroidBridge && typeof window.AndroidBridge.removePref === 'function') {
+      try { window.AndroidBridge.removePref(key); } catch (_) { }
+    }
   }
   // Professional Log Filtering for Production
   if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
@@ -45,8 +64,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) lucide.createIcons();
 
   // ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
-  function getLocalISODate(d = new Date()) {
-    const dateObj = (d instanceof Date) ? d : new Date(d);
+  function getLocalISODate(d) {
+    if (d === undefined && typeof workingHoursState !== 'undefined' && workingHoursState && workingHoursState.internetOffsetMs !== null) {
+      const utcMs = Date.now() + workingHoursState.internetOffsetMs;
+      const baghdad = new Date(utcMs + 3 * 3600000);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${baghdad.getUTCFullYear()}-${pad(baghdad.getUTCMonth() + 1)}-${pad(baghdad.getUTCDate())}`;
+    }
+    const dateObj = (d instanceof Date) ? d : (d !== undefined ? new Date(d) : new Date());
     const pad = (n) => String(n).padStart(2, '0');
     return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
   }
@@ -125,10 +150,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.APP_CONFIG && window.APP_CONFIG.lockServerUrl && window.APP_CONFIG.serverUrl) {
       return window.APP_CONFIG.serverUrl.trim().replace(/\/+$/, '');
     }
-    // Check if admin set custom override in localStorage
+    // Check if admin set custom override in localStorage or native AndroidBridge
     const override = safeStorageGet('localStorage', 'car_app_server_url');
     if (override && override.trim()) {
       return override.trim().replace(/\/+$/, '');
+    }
+    if (isAndroidApk() && window.AndroidBridge && typeof window.AndroidBridge.getLiveServerUrl === 'function') {
+      try {
+        const nativeUrl = String(window.AndroidBridge.getLiveServerUrl() || '').trim().replace(/\/+$/, '');
+        if (nativeUrl) {
+          safeStorageSet('localStorage', 'car_app_server_url', nativeUrl);
+          return nativeUrl;
+        }
+      } catch (_) { }
     }
     // Fallback to window.APP_CONFIG.serverUrl from config.js
     if (window.APP_CONFIG && window.APP_CONFIG.serverUrl) {
@@ -164,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
       headers['Authorization'] = `Bearer ${token}`;
     }
     const fullUrl = (url.startsWith('/') ? getApiBase() : '') + url;
-    const res = await fetch(fullUrl, { ...options, headers });
+    const res = await fetch(fullUrl, { cache: 'no-store', ...options, headers });
     if (res.status === 401 && state.currentUser && !String(url).includes('/api/login') && !String(url).includes('/api/verify-admin')) {
       state.currentUser = null;
       state.sessionToken = '';
@@ -359,6 +393,8 @@ document.addEventListener('DOMContentLoaded', () => {
             workingHoursState.internetOffsetMs = data.internetUtcMs - Date.now();
           }
           workingHoursState.lastStatus = data;
+          const dateIntoInput = document.getElementById('car-date_into');
+          if (dateIntoInput && data.dateStr) dateIntoInput.value = data.dateStr;
           return data;
         }
         serverFallbackData = data;
@@ -618,11 +654,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         @media (max-width: 640px) {
           #working-hours-red-modal {
-            align-items: flex-start !important;
+            padding: 0 !important;
+            align-items: stretch !important;
+            justify-content: stretch !important;
           }
           #working-hours-red-modal .wh-modal-card {
-            border-radius: 14px;
-            padding: 14px 12px;
+            width: 100% !important;
+            min-height: 100vh !important;
+            min-height: 100dvh !important;
+            max-width: none !important;
+            margin: 0 !important;
+            border-radius: 0 !important;
+            border-width: 2px !important;
+            padding: 18px 14px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: center !important;
+            box-sizing: border-box !important;
+            overflow-y: auto !important;
           }
         }
       </style>
@@ -1865,6 +1914,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
           if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
           safeStorageSet('localStorage', 'car_app_server_url', raw);
+          if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
+            window.AndroidBridge.setLiveServerUrl(raw);
+          }
           if (androidServerInput) androidServerInput.value = raw;
           if (sqlStatusBanner && sqlStatusText) {
             sqlStatusBanner.className = 'config-status-banner connected';
@@ -4311,7 +4363,12 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCustomCombobox('cd-inspectionResult', inspectionResultList);
   setupCustomCombobox('cd-inspector', window.inspectorList);
 
-  // Auto-generate unique 10-digit numeric Barcode when Chassis is inputted/changed
+  function isValidBranchBarcode(val) {
+    const s = String(val || '').trim();
+    return /^([A-Za-z0-9_-]{1,20}-)?\d{6,}$/.test(s);
+  }
+
+  // Auto-generate unique branch-prefixed 10-digit numeric Barcode when Chassis is inputted/changed
   let _lastBarcodeNum = 0;
   function generate10DigitBarcode() {
     let num = Math.floor(Date.now() / 1000);
@@ -4319,7 +4376,11 @@ document.addEventListener('DOMContentLoaded', () => {
       num = _lastBarcodeNum + 1;
     }
     _lastBarcodeNum = num;
-    return String(num);
+    const rawCode = (typeof getActiveBranchCode === 'function' ? getActiveBranchCode() : '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 15);
+    return rawCode ? `${rawCode}-${num}` : String(num);
   }
 
   const cdChassis = document.getElementById('cd-chassis');
@@ -4386,8 +4447,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const updateBarcodeFromChassis = () => {
       const chassisVal = cdChassis.value.trim();
       if (chassisVal.length > 0) {
-        // Generate a unique 10-digit numeric barcode if not already 10 digits
-        if (!/^\d{10}$/.test(String(cdBarcode.value).trim())) {
+        // Generate a unique branch-prefixed 10-digit numeric barcode if not already valid
+        if (!isValidBranchBarcode(cdBarcode.value)) {
           cdBarcode.value = generate10DigitBarcode();
         }
       } else {
@@ -5058,17 +5119,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const cdBarcodeEl = document.getElementById('cd-barcode');
     if (cdBarcodeEl) {
+      const rawBar = rec.bar_ ? String(rec.bar_).trim() : '';
+      const validBar = isValidBranchBarcode(rawBar) ? rawBar : '';
       if (preserveImmutable) {
-        cdBarcodeEl.value = rec.bar_ ? String(rec.bar_).trim() : '';
+        cdBarcodeEl.value = validBar || generate10DigitBarcode();
         cdBarcodeEl.readOnly = true;
       } else {
         cdBarcodeEl.readOnly = false;
-        if (rec.bar_ && /^\d{10}$/.test(String(rec.bar_).trim())) {
-          cdBarcodeEl.value = String(rec.bar_).trim();
+        if (validBar) {
+          cdBarcodeEl.value = validBar;
         } else if (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) {
           cdBarcodeEl.value = generate10DigitBarcode();
+        } else {
+          cdBarcodeEl.value = '';
         }
       }
+      renderCdBarcodeVisual(cdBarcodeEl.value);
     }
     if (document.getElementById('cd-notes')) document.getElementById('cd-notes').value = rec.Nnote || '';
     const cdExpiryEl = document.getElementById('cd-expiryDate');
@@ -5111,7 +5177,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const rec = await res.json();
       if (!rec || !rec.id) throw new Error('زانیاری تۆمار بەتاڵە');
 
-      switchView('car-details');
+      showView('car-details');
       populateCarDetailsForm(rec, 'لە ئەرشیفەوە (بەروار و بەسەرچوون و بارکۆد پارێزراون)', { preserveImmutable: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -5439,7 +5505,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bar_: preserveImmutable ? undefined : (function () {
           const bEl = document.getElementById('cd-barcode');
           let val = bEl ? bEl.value.trim() : '';
-          if (!/^\d{10}$/.test(val)) {
+          if (!isValidBranchBarcode(val)) {
             val = generate10DigitBarcode();
             if (bEl) bEl.value = val;
           }
@@ -5676,7 +5742,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbody = document.getElementById('car-records-tbody');
     if (!tbody) return;
     try {
-      const res = await authFetch('/api/car-records');
+      const res = await authFetch(`/api/car-records?_t=${Date.now()}`, { cache: 'no-store' });
       const records = await res.json();
       state.todayCarRecords = Array.isArray(records) ? records : [];
 
@@ -7174,7 +7240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const buildStr = buildRaw || 1407;
     if (appCurrentVersionLabel) appCurrentVersionLabel.textContent = `${verStr} (Build ${buildStr})`;
     if (updatePageVersionBadge) updatePageVersionBadge.textContent = verStr;
-    if (loginVersionBadge) loginVersionBadge.textContent = `✨ نوێکرایەوە بۆ وەشانی نوێ: ${verStr} (Build ${buildStr})`;
+    if (loginVersionBadge) loginVersionBadge.textContent = '✨ سیستمی پشکنین لە تاقیگەکان';
   }
 
   // Sync active server URL with AndroidBridge for live OTA web asset updates
@@ -7188,6 +7254,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // Immediately show local APP_CONFIG version before server responds
   if (window.APP_CONFIG) {
     applyVersionLabels(window.APP_CONFIG.appVersion, window.APP_CONFIG.appBuild);
+  }
+
+  function getActiveBranchCode() {
+    const profileCode = (window.__ACTIVE_BRANCH_PRINT_PROFILE && window.__ACTIVE_BRANCH_PRINT_PROFILE.branch_code)
+      ? String(window.__ACTIVE_BRANCH_PRINT_PROFILE.branch_code).trim()
+      : '';
+    if (profileCode) return profileCode;
+    const statusCode = (state.serverStatus && state.serverStatus.branchCode)
+      ? String(state.serverStatus.branchCode).trim()
+      : '';
+    if (statusCode) return statusCode;
+    const storedCode = safeStorageGet('localStorage', 'activeBranchCode');
+    if (storedCode && String(storedCode).trim()) return String(storedCode).trim();
+    return '';
   }
 
   function getActiveLabName() {

@@ -112,7 +112,7 @@
     const camUser = (r && r.uuser) ? String(r.uuser).trim() : 'کارمەند';
     const labOrPlace = (() => {
       if (r && r.gps_info) return String(r.gps_info).trim();
-      if (r && r.bar_ && !/^\d{6,}$/.test(String(r.bar_).trim())) {
+      if (r && r.bar_ && !/^([A-Za-z0-9_-]{1,20}-)?\d{6,}$/.test(String(r.bar_).trim())) {
         return String(r.bar_).trim();
       }
       try {
@@ -183,7 +183,10 @@
     const variant = forcedVariant || resolved.variant;
     const copies = variant === 'failed' ? 1 : 2;
 
-    const barcode = r.bar_ || (r.chassis ? String(r.chassis).slice(0, 10) : '1795886490');
+    const rawBar = r.bar_ ? String(r.bar_).trim() : '';
+    const barcode = /^([A-Za-z0-9_-]{1,20}-)?\d{6,}$/.test(rawBar)
+      ? rawBar
+      : (r.chassis ? String(r.chassis).slice(0, 10) : '1795886490');
     const autoNo = r.carNo || '';
     const bash = r.bash || '';
     const plet = r.plet || '';

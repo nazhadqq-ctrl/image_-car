@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
                     String clean = url == null ? "" : url.trim().replaceAll("/+$", "");
                     if (clean.startsWith("http://") || clean.startsWith("https://")) {
                         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                        prefs.edit().putString(KEY_LIVE_SERVER_URL, clean).apply();
+                        prefs.edit().putString(KEY_LIVE_SERVER_URL, clean).commit();
                     }
                 } catch (Exception ignored) { }
             }
@@ -137,6 +137,35 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     return "";
                 }
+            }
+
+            @JavascriptInterface
+            public void setPref(String key, String value) {
+                try {
+                    if (key == null || key.trim().isEmpty()) return;
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    prefs.edit().putString("cfg_" + key.trim(), value == null ? "" : value).commit();
+                } catch (Exception ignored) { }
+            }
+
+            @JavascriptInterface
+            public String getPref(String key) {
+                try {
+                    if (key == null || key.trim().isEmpty()) return "";
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    return prefs.getString("cfg_" + key.trim(), "");
+                } catch (Exception e) {
+                    return "";
+                }
+            }
+
+            @JavascriptInterface
+            public void removePref(String key) {
+                try {
+                    if (key == null || key.trim().isEmpty()) return;
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    prefs.edit().remove("cfg_" + key.trim()).commit();
+                } catch (Exception ignored) { }
             }
         }, "AndroidBridge");
         try {

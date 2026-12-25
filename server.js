@@ -536,6 +536,20 @@ async function getWorkingHoursStatus(forceSync = false) {
   };
 }
 
+function getBaghdadTodayStr() {
+  return getBaghdadTimeParts(getCurrentInternetUtcMs()).dateStr;
+}
+
+function normalizeBranchBarcode(rawBar) {
+  const s = rawBar ? String(rawBar).trim().slice(0, 255) : '';
+  if (!s) return null;
+  if (/^\d{6,}$/.test(s)) {
+    const bc = String(dbConfig.branchCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 15);
+    return bc ? `${bc}-${s}` : s;
+  }
+  return s;
+}
+
 function isSessionAdmin(session) {
   if (!session) return false;
   const r = String(session.role || '').toLowerCase();
@@ -833,7 +847,7 @@ async function initSqlServer(config) {
       database: finalDb,
       user: finalUser,
       password: finalPassword,
-      connectionTimeout: 15000,
+      connectionTimeout: 4000,
       requestTimeout: 30000,
       pool: {
         max: 30,
@@ -847,9 +861,39 @@ async function initSqlServer(config) {
       }
     };
 
-    await sql.connect(connConfig);
+    try {
+      await sql.connect(connConfig);
+    } catch (primaryErr) {
+      if (finalServer !== '127.0.0.1' && finalServer !== 'localhost') {
+        try {
+          await sql.connect({ ...connConfig, server: '127.0.0.1', connectionTimeout: 2000 });
+          console.log(`🔄 [SQL FALLBACK] Connected locally via 127.0.0.1 (NAT loopback bypass for ${finalServer})`);
+        } catch (_) {
+          throw primaryErr;
+        }
+      } else {
+        throw primaryErr;
+      }
+    }
     isSqlServerConnected = true;
     lastSqlError = null;
+
+    // Ensure SIMPLE recovery model so transaction log (.ldf) does not grow unbounded with 250GB+ image storage
+    try {
+      await sql.query`
+        IF EXISTS (SELECT 1 FROM sys.databases WHERE name = DB_NAME() AND recovery_model_desc <> 'SIMPLE')
+        BEGIN
+          DECLARE @recSql NVARCHAR(300) = N'ALTER DATABASE ' + QUOTENAME(DB_NAME()) + N' SET RECOVERY SIMPLE WITH NO_WAIT;';
+          EXEC sp_executesql @recSql;
+        END;
+        IF DB_ID(N'Car_Registraion') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.databases WHERE name = N'Car_Registraion' AND recovery_model_desc <> 'SIMPLE')
+          ALTER DATABASE [Car_Registraion] SET RECOVERY SIMPLE WITH NO_WAIT;
+        IF DB_ID(N'Car_Registration') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.databases WHERE name = N'Car_Registration' AND recovery_model_desc <> 'SIMPLE')
+          ALTER DATABASE [Car_Registration] SET RECOVERY SIMPLE WITH NO_WAIT;
+        IF DB_ID(N'Car_register') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.databases WHERE name = N'Car_register' AND recovery_model_desc <> 'SIMPLE')
+          ALTER DATABASE [Car_register] SET RECOVERY SIMPLE WITH NO_WAIT;
+      `;
+    } catch (_) { }
 
     // Verify / create CAR_ and image_user tables with secure schema (isolated per-table so legacy tables never block connection)
     try {
@@ -1155,7 +1199,7 @@ class AzTableService {
       user: process.env.AZ_USER || azCfg.user || '',
       password: process.env.AZ_PASSWORD || azCfg.password || '',
       port: parseInt(process.env.AZ_PORT || azCfg.port, 10) || 1433,
-      connectionTimeout: 15000,
+      connectionTimeout: 3500,
       requestTimeout: 30000,
       pool: {
         max: 20,
@@ -1170,11 +1214,13 @@ class AzTableService {
     this.pool = null;
     this.isConnected = false;
     this._connectingPromise = null;
+    this._lastFailAt = 0;
   }
 
   async getPool() {
     if (!sql || !this.config.server || !this.config.database || !this.config.user || !this.config.password) return null;
     if (this.pool && this.pool.connected) return this.pool;
+    if (this._lastFailAt && (Date.now() - this._lastFailAt) < 10000) return null;
     if (this._connectingPromise) return this._connectingPromise;
 
     this._connectingPromise = (async () => {
@@ -1182,15 +1228,54 @@ class AzTableService {
         if (this.pool) {
           try { await this.pool.close(); } catch (_) { }
         }
-        const nextPool = new sql.ConnectionPool(this.config);
-        await nextPool.connect();
-        this.pool = nextPool;
-        this.isConnected = true;
-        console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
-        return this.pool;
+        try {
+          const nextPool = new sql.ConnectionPool(this.config);
+          await nextPool.connect();
+          this.pool = nextPool;
+          this.isConnected = true;
+          this._lastFailAt = 0;
+          console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
+          try {
+            await new sql.Request(this.pool).query(`
+              IF EXISTS (SELECT 1 FROM sys.databases WHERE name = DB_NAME() AND recovery_model_desc <> 'SIMPLE')
+              BEGIN
+                DECLARE @recSql NVARCHAR(300) = N'ALTER DATABASE ' + QUOTENAME(DB_NAME()) + N' SET RECOVERY SIMPLE WITH NO_WAIT;';
+                EXEC sp_executesql @recSql;
+              END
+            `);
+          } catch (_) { }
+          return this.pool;
+        } catch (primaryErr) {
+          if (this.config.server !== '127.0.0.1' && this.config.server !== 'localhost') {
+            try {
+              const localCfg = { ...this.config, server: '127.0.0.1', connectionTimeout: 1500 };
+              const localPool = new sql.ConnectionPool(localCfg);
+              await localPool.connect();
+              this.config.server = '127.0.0.1';
+              this.pool = localPool;
+              this.isConnected = true;
+              this._lastFailAt = 0;
+              console.log(`🔄 [AZ SERVICE LOCAL FALLBACK] Connected via 127.0.0.1/${this.config.database} (NAT loopback bypass)`);
+              try {
+                await new sql.Request(this.pool).query(`
+                  IF EXISTS (SELECT 1 FROM sys.databases WHERE name = DB_NAME() AND recovery_model_desc <> 'SIMPLE')
+                  BEGIN
+                    DECLARE @recSql NVARCHAR(300) = N'ALTER DATABASE ' + QUOTENAME(DB_NAME()) + N' SET RECOVERY SIMPLE WITH NO_WAIT;';
+                    EXEC sp_executesql @recSql;
+                  END
+                `);
+              } catch (_) { }
+              return this.pool;
+            } catch (_) {
+              throw primaryErr;
+            }
+          }
+          throw primaryErr;
+        }
       } catch (err) {
         console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${this.config.server}]:`, err.message);
         this.isConnected = false;
+        this._lastFailAt = Date.now();
         return null;
       } finally {
         this._connectingPromise = null;
@@ -3520,27 +3605,35 @@ const server = http.createServer((req, res) => {
     if (!requireAuth(req, res, ['admin', 'data'])) return;
     (async () => {
       try {
+        if (!internetTimeCache.isInternetSynced) {
+          try { await syncInternetTime(false); } catch (_) {}
+        }
+        const todayStr = getBaghdadTodayStr();
         let records = [];
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
+          request.input('todayDate', sql.Date, todayStr);
           const queryStr = `
             SELECT TOP 500 id, Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE 
             FROM dbo.BB 
-            WHERE CAST(date_ AS DATE) = CAST(GETDATE() AS DATE)
+            WHERE CAST(date_ AS DATE) = @todayDate
             ORDER BY id DESC
           `;
           const result = await request.query(queryStr);
           records = result.recordset || [];
         } else {
           // Strict array filter for today's date only
-          const todayStr = getLocalISODate();
           records = defectsBBRecords.filter(r => {
             const d = r.date_ ? (typeof r.date_ === 'string' ? r.date_.slice(0, 10) : new Date(r.date_).toISOString().slice(0, 10)) : '';
             return d === todayStr;
           }).reverse();
         }
 
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'Pragma': 'no-cache'
+        });
         return res.end(JSON.stringify(records));
       } catch (err) {
         console.error('/api/defects-history SQL error:', err);
@@ -3609,7 +3702,7 @@ const server = http.createServer((req, res) => {
         const cleanBash = bash ? String(bash).trim().slice(0, 30) : '';
         const cleanPlet = plet ? String(plet).trim().slice(0, 30) : '';
         const cleanNPshknin = N_pshknin ? String(N_pshknin).trim().slice(0, 50) : '';
-        const dateToCheck = (date_into && String(date_into).trim()) ? String(date_into).trim().slice(0, 10) : getLocalISODate();
+        const dateToCheck = getBaghdadTodayStr();
         const cleanUserReg = (user_reg || reg_user) ? String(user_reg || reg_user).trim().slice(0, 30) : null;
         const cleanTimeReg = (time_reg || time_into) ? String(time_reg || time_into).trim().slice(0, 20) : new Date().toTimeString().split(' ')[0];
         const cleanKm = (km || kilometer) ? String(km || kilometer).trim().slice(0, 7) : null;
@@ -3712,7 +3805,8 @@ const server = http.createServer((req, res) => {
             updateReq.input('date_into', sql.Date, dateToCheck);
             updateReq.input('Nnote', sql.NChar(100), Nnote ? String(Nnote).trim().slice(0, 100) : null);
             updateReq.input('uuser', sql.NVarChar(50), uuser ? String(uuser).trim().slice(0, 50) : 'Operator');
-            updateReq.input('bar_', sql.NVarChar(255), bar_ ? String(bar_).trim().slice(0, 255) : null);
+            const normalizedBar = normalizeBranchBarcode(bar_);
+            updateReq.input('bar_', sql.NVarChar(255), normalizedBar);
             updateReq.input('N_pshknin', sql.NVarChar(50), cleanNPshknin);
             updateReq.input('driver_name', sql.NVarChar(100), driver_name ? String(driver_name).trim().slice(0, 100) : null);
             updateReq.input('mobile', sql.NVarChar(20), mobile ? String(mobile).trim().slice(0, 20) : null);
@@ -3794,7 +3888,8 @@ const server = http.createServer((req, res) => {
           request.input('date_into', sql.Date, dateToCheck);
           request.input('Nnote', sql.NChar(100), Nnote ? String(Nnote).trim().slice(0, 100) : null);
           request.input('uuser', sql.NVarChar(50), uuser ? String(uuser).trim().slice(0, 50) : 'Operator');
-          request.input('bar_', sql.NVarChar(255), bar_ ? String(bar_).trim().slice(0, 255) : null);
+          const normalizedBar = normalizeBranchBarcode(bar_);
+          request.input('bar_', sql.NVarChar(255), normalizedBar);
           request.input('N_pshknin', sql.NVarChar(50), cleanNPshknin);
 
           request.input('driver_name', sql.NVarChar(100), driver_name ? String(driver_name).trim().slice(0, 100) : null);
@@ -3945,7 +4040,7 @@ const server = http.createServer((req, res) => {
         const cleanInspector = inspector_name ? String(inspector_name).trim().slice(0, 100) : null;
         const cleanPrice = price ? String(price).trim().slice(0, 50) : null;
         const cleanResult = result ? String(result).trim().slice(0, 50) : null;
-        const cleanBarcode = bar_ ? String(bar_).trim().slice(0, 255) : null;
+        const cleanBarcode = normalizeBranchBarcode(bar_);
         const cleanNnote = Nnote ? String(Nnote).trim().slice(0, 100) : null;
         const cleanLabName = lab_name ? String(lab_name).trim().slice(0, 100) : null;
         const cleanCarType = car_type ? String(car_type).trim().slice(0, 100) : null;
@@ -4572,20 +4667,38 @@ const server = http.createServer((req, res) => {
   // --- API 10: GET CAR_ RECORDS (TODAY ONLY) ---
   if (pathname === '/api/car-records' && req.method === 'GET') {
     if (!requireAuth(req, res)) return;
-    if (isSqlServerConnected && sql) {
-      sql.query`SELECT id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg, time_reg, km, qurs FROM dbo.CAR_ WHERE date_into = CAST(GETDATE() AS DATE) ORDER BY id DESC`.then(result => {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(result.recordset));
-      }).catch(err => {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'An internal error occurred' }));
-      });
-    } else {
-      const todayStr = getLocalISODate();
-      const todaysRecords = carRecords.filter(r => r.date_into === todayStr);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(todaysRecords));
-    }
+    (async () => {
+      if (!internetTimeCache.isInternetSynced) {
+        try { await syncInternetTime(false); } catch (_) {}
+      }
+      const todayStr = getBaghdadTodayStr();
+      const noCacheHeaders = {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Pragma': 'no-cache'
+      };
+      if (isSqlServerConnected && sql) {
+        try {
+          const request = new sql.Request();
+          request.input('todayDate', sql.Date, todayStr);
+          const result = await request.query(`
+            SELECT id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg, time_reg, km, qurs
+            FROM dbo.CAR_
+            WHERE CAST(date_into AS DATE) = @todayDate
+            ORDER BY id DESC
+          `);
+          res.writeHead(200, noCacheHeaders);
+          res.end(JSON.stringify(result.recordset || []));
+        } catch (err) {
+          res.writeHead(500, noCacheHeaders);
+          res.end(JSON.stringify({ error: 'An internal error occurred' }));
+        }
+      } else {
+        const todaysRecords = carRecords.filter(r => String(r.date_into || '').slice(0, 10) === todayStr);
+        res.writeHead(200, noCacheHeaders);
+        res.end(JSON.stringify(todaysRecords));
+      }
+    })();
     return;
   }
 
@@ -4809,7 +4922,8 @@ const server = http.createServer((req, res) => {
       }
 
       if (todayOnly) {
-        whereParts.push("CAST(date_into AS DATE) = CAST(GETDATE() AS DATE)");
+        request.input('todayDate', sql.Date, getBaghdadTodayStr());
+        whereParts.push("CAST(date_into AS DATE) = @todayDate");
       }
       const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
       request.query(`
