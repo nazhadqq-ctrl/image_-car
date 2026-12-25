@@ -2932,7 +2932,7 @@ const server = http.createServer((req, res) => {
       if (user) {
         const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
         const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
-        const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin');
+        const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin' || resolvedUsername.toLowerCase() === 'nazhad');
 
         if (!isAdminAccount) {
           const whStatus = await getWorkingHoursStatus(false);

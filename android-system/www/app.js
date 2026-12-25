@@ -1920,15 +1920,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (androidServerInput) androidServerInput.value = raw;
           if (sqlStatusBanner && sqlStatusText) {
             sqlStatusBanner.className = 'config-status-banner connected';
-            sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا: ${raw}`;
+            sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا (${raw}) — ئێستا لە خوارەوە لق هەڵبژێرە`;
           }
-          alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
-          state.currentUser = null;
-          state.sessionToken = '';
-          safeStorageRemove('sessionStorage', 'car_app_user');
-          safeStorageRemove('sessionStorage', 'car_app_token');
-          updateSessionUI();
-          showView('login');
+          await loadBranchConfigs(false);
+          alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا لە لیستی لقەکاندا (خوارەوە) لق و داتابەیسی داواکراو هەڵبژێرە.`);
         } catch (err) {
           if (sqlStatusBanner && sqlStatusText) {
             sqlStatusBanner.className = 'config-status-banner error';
@@ -1949,12 +1944,31 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadBranchConfigs(silent = false) {
     if (!cfgBranchSelect) return;
     const isAndroidFile = isAndroidApk();
+    const activeBase = (getApiBase() || '').replace(/\/+$/, '');
     const centralHub = ((window.APP_CONFIG && window.APP_CONFIG.centralConfigServerUrl) || 'http://62.201.232.190:3002').replace(/\/+$/, '');
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
     try {
       let res;
       if (isAndroidFile) {
-        res = await fetch(`${centralHub}/api/branch-configs/public?t=${Date.now()}`, { cache: 'no-store' });
+        const candidates = Array.from(new Set([activeBase, centralHub].filter(Boolean)));
+        let lastErrText = '';
+        for (const base of candidates) {
+          try {
+            const tryRes = await fetch(`${base}/api/branch-configs/public?t=${Date.now()}`, { cache: 'no-store' });
+            if (tryRes.ok) {
+              res = tryRes;
+              break;
+            }
+            const errJson = await tryRes.json().catch(() => ({}));
+            lastErrText = errJson.error || `HTTP ${tryRes.status}`;
+          } catch (e) {
+            lastErrText = e.message;
+          }
+        }
+        if (!res) {
+          if (!silent) alert('⚠️ نەتوانرا لیستی لقەکان بهێنرێت: ' + (lastErrText || 'پەیوەندی نەکرا'));
+          return;
+        }
       } else {
         res = isCurrentUserAdmin()
           ? await authFetch('/api/branch-configs')
