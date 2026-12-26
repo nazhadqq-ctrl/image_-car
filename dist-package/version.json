@@ -1,7 +1,7 @@
 {
-  "version": "1.8.87",
-  "build": 1422,
+  "version": "1.8.88",
+  "build": 1423,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.87: Always run Desktop self-update against local 127.0.0.1:3002 instead of remote server override",
-  "lastSha": "v1.8.87-desktop-local-self-update"
+  "description": "v1.8.88: Update Car Group combobox options & prioritize first-letter C4KURD suggestions",
+  "lastSha": "v1.8.88-cargroup-c4kurd-suggest"
 }
