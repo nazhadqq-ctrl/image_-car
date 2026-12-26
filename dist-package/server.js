@@ -27,8 +27,10 @@ const url = require('url');
 const crypto = require('crypto');
 const os = require('os');
 const { execFile } = require('child_process');
+const { AsyncLocalStorage } = require('async_hooks');
 const bcrypt = require('bcryptjs');
 const centralSync = require('./central-sync');
+const branchContextStorage = new AsyncLocalStorage();
 
 // Prevent crash if stdout/stderr is detached or closed in GUI/background mode
 if (process.stdout && process.stdout.on) {
@@ -808,6 +810,17 @@ const defaultParzList = [
 let sql = null;
 try {
   sql = require('mssql');
+  const OrigSqlRequest = sql.Request;
+  sql.Request = function BranchAwareRequest(...args) {
+    if (args.length === 0) {
+      const store = branchContextStorage.getStore();
+      if (store && store.pool) {
+        return new OrigSqlRequest(store.pool);
+      }
+    }
+    return new OrigSqlRequest(...args);
+  };
+  sql.Request.prototype = OrigSqlRequest.prototype;
 } catch (e) {
   console.warn("MSSQL driver module load issue:", e.message);
 }
@@ -1919,6 +1932,51 @@ function isAllowedOrigin(origin) {
   return false;
 }
 
+const branchConfigCache = new Map();
+const branchPoolCache = new Map();
+
+async function getBranchContextForRequest(branchIdRaw) {
+  const id = parseInt(String(branchIdRaw || '').trim(), 10);
+  if (!Number.isFinite(id) || id <= 0 || !sql) return null;
+
+  let cached = branchConfigCache.get(id);
+  if (!cached || (Date.now() - cached.fetchedAt) > 60000) {
+    const branch = await azService.getBranchConfigById(id);
+    if (!branch || !branch.server_ip || !branch.database_name) return null;
+    cached = { branch, fetchedAt: Date.now() };
+    branchConfigCache.set(id, cached);
+  }
+  const branch = cached.branch;
+  const poolKey = `${branch.id}:${branch.server_ip}:${branch.database_name}:${branch.port || 1433}`;
+  let entry = branchPoolCache.get(poolKey);
+  if (entry && entry.pool && entry.pool.connected) {
+    return { branch, pool: entry.pool };
+  }
+  if (!entry || !entry.connectingPromise) {
+    const pool = new sql.ConnectionPool({
+      server: String(branch.server_ip).trim(),
+      database: String(branch.database_name).trim(),
+      user: String(branch.sql_user || '').trim(),
+      password: String(branch.sql_password || ''),
+      port: parseInt(branch.port, 10) || 1433,
+      connectionTimeout: 10000,
+      requestTimeout: 30000,
+      options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
+    });
+    const connectingPromise = pool.connect().then(() => {
+      branchPoolCache.set(poolKey, { pool, connectingPromise: null });
+      return pool;
+    }).catch((err) => {
+      branchPoolCache.delete(poolKey);
+      throw err;
+    });
+    branchPoolCache.set(poolKey, { pool, connectingPromise });
+    entry = branchPoolCache.get(poolKey);
+  }
+  const connectedPool = await entry.connectingPromise;
+  return { branch, pool: connectedPool };
+}
+
 const server = http.createServer((req, res) => {
   const clientIp = getClientIp(req);
 
@@ -1929,7 +1987,7 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', reqOrigin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
@@ -1941,6 +1999,30 @@ const server = http.createServer((req, res) => {
     res.writeHead(204);
     return res.end();
   }
+
+  const branchIdHeader = req.headers && req.headers['x-branch-id'];
+  if (branchIdHeader && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
+    getBranchContextForRequest(branchIdHeader)
+      .then((ctx) => {
+        if (ctx && ctx.pool) {
+          return branchContextStorage.run(ctx, () => handleHttpRequest(req, res, clientIp));
+        }
+        return handleHttpRequest(req, res, clientIp);
+      })
+      .catch((err) => {
+        console.warn('Branch context connection error:', err.message);
+        if (!res.headersSent) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Branch database connection failed: ' + err.message }));
+        }
+      });
+    return;
+  }
+
+  return handleHttpRequest(req, res, clientIp);
+});
+
+function handleHttpRequest(req, res, clientIp) {
 
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
@@ -2181,6 +2263,13 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/setup-status' && req.method === 'GET') {
     const session = verifySession(req);
     const isAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin' || session.username.toLowerCase() === 'nazhad');
+    const branchCtx = branchContextStorage.getStore();
+    const activeBranch = branchCtx && branchCtx.branch ? branchCtx.branch : null;
+    const effectiveConnected = activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected;
+    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (dbConfig.branchName || null);
+    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (dbConfig.branchCode || null);
+    const effectiveServer = activeBranch ? activeBranch.server_ip : dbConfig.server;
+    const effectiveDb = activeBranch ? activeBranch.database_name : dbConfig.database;
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
 
@@ -2188,12 +2277,12 @@ const server = http.createServer((req, res) => {
     if (!isAdmin) {
       return res.end(JSON.stringify({
         setupCompleted: true,
-        isSqlServerConnected,
-        lastSqlError: isSqlServerConnected ? null : 'Server connectivity requires administrator authentication.',
-        serverHost: isSqlServerConnected ? 'Protected-Server' : null,
-        dbName: isSqlServerConnected ? 'Protected-Database' : null,
-        branchName: dbConfig.branchName || null,
-        branchCode: dbConfig.branchCode || null,
+        isSqlServerConnected: effectiveConnected,
+        lastSqlError: effectiveConnected ? null : 'Server connectivity requires administrator authentication.',
+        serverHost: effectiveConnected ? 'Protected-Server' : null,
+        dbName: effectiveConnected ? 'Protected-Database' : null,
+        branchName: effectiveBranchName,
+        branchCode: effectiveBranchCode,
         savedServers: []
       }));
     }
@@ -2212,12 +2301,12 @@ const server = http.createServer((req, res) => {
 
     return res.end(JSON.stringify({
       setupCompleted: dbConfig.setupCompleted,
-      isSqlServerConnected,
-      lastSqlError: isSqlServerConnected ? null : (lastSqlError ? 'Connection failed' : null),
-      serverHost: dbConfig.server,
-      dbName: dbConfig.database,
-      branchName: dbConfig.branchName || null,
-      branchCode: dbConfig.branchCode || null,
+      isSqlServerConnected: effectiveConnected,
+      lastSqlError: effectiveConnected ? null : (lastSqlError ? 'Connection failed' : null),
+      serverHost: effectiveServer,
+      dbName: effectiveDb,
+      branchName: effectiveBranchName,
+      branchCode: effectiveBranchCode,
       port: dbConfig.port || 1433,
       user: dbConfig.user,
       windowsAuth: !!dbConfig.windowsAuth,
@@ -5656,7 +5745,7 @@ try {
       res.end(content);
     }
   });
-});
+}
 
 let centralSyncTimer = null;
 function startCentralSyncTimerIfConfigured() {

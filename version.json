@@ -1,7 +1,7 @@
 {
-  "version": "1.8.81",
-  "build": 1416,
+  "version": "1.8.82",
+  "build": 1417,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.81: Fix Desktop branch selection to connect directly to selected branch DB (e.g. SARA) and refresh users",
-  "lastSha": "v1.8.81-desktop-branch-users-fix"
+  "description": "v1.8.82: Per-request X-Branch-Id DB routing on central server so Android APK loads SARA & branch users/data",
+  "lastSha": "v1.8.82-android-branch-db-routing"
 }

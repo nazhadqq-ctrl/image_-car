@@ -193,6 +193,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
+    const activeBranchId = safeStorageGet('localStorage', 'activeBranchId');
+    if (activeBranchId && (isAndroidApk() || !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim())) {
+      headers['X-Branch-Id'] = String(activeBranchId).trim();
+    }
     const fullUrl = (url.startsWith('/') ? getApiBase() : '') + url;
     const res = await fetch(fullUrl, { cache: 'no-store', ...options, headers });
     if (res.status === 401 && state.currentUser && !String(url).includes('/api/login') && !String(url).includes('/api/verify-admin')) {
@@ -1932,6 +1936,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
           if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
           safeStorageSet('localStorage', 'car_app_server_url', raw);
+          safeStorageRemove('localStorage', 'activeBranchId');
           if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
             window.AndroidBridge.setLiveServerUrl(raw);
           }
@@ -2045,9 +2050,14 @@ document.addEventListener('DOMContentLoaded', () => {
           sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${targetUrl})...`;
         }
         try {
-          const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
+          const branchIdStr = String(picked.id);
+          const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, {
+            cache: 'no-store',
+            headers: { 'X-Branch-Id': branchIdStr }
+          });
           if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
           safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
+          safeStorageSet('localStorage', 'activeBranchId', branchIdStr);
           if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
             window.AndroidBridge.setLiveServerUrl(targetUrl);
           }
