@@ -918,13 +918,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.currentUser) {
       const perm = getEffectivePermission();
       if (perm === 'user') {
-        // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'about-me' + 'login'
-        if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
+        // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'system-update' + 'about-me' + 'login'
+        if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'system-update' && viewId !== 'about-me' && viewId !== 'login') {
           viewId = 'scanner';
         }
       } else if (perm === 'data') {
-        // [Permission]= 'Data': 'car-details' (ئەنجام و وردەکاری) + 'defects' (کەموکوڕی) + 'add-defect' (زیادکردنی کەم و کوڕیەکان) + 'search' (گەڕان) + 'about-me' + 'login'
-        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'add-defect' && viewId !== 'search' && viewId !== 'about-me' && viewId !== 'login') {
+        // [Permission]= 'Data': 'car-details' + 'defects' + 'add-defect' + 'search' + 'system-update' + 'about-me' + 'login'
+        if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'add-defect' && viewId !== 'search' && viewId !== 'system-update' && viewId !== 'about-me' && viewId !== 'login') {
           viewId = 'car-details';
         }
       }
@@ -1165,12 +1165,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const tabAboutBtn = document.getElementById('tab-about-btn');
 
       if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
-      if (tabUpdateBtn) tabUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
+      if (tabUpdateBtn) tabUpdateBtn.style.display = 'inline-flex';
       if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = isMasterAdminUser() ? 'inline-flex' : 'none';
 
       const headerUpdateBtn = document.getElementById('header-update-btn');
       if (headerUpdateBtn) {
-        headerUpdateBtn.style.display = (perm === 'admin') ? 'inline-flex' : 'none';
+        headerUpdateBtn.style.display = 'inline-flex';
         headerUpdateBtn.onclick = () => showView('system-update');
       }
 
@@ -1944,8 +1944,32 @@ document.addEventListener('DOMContentLoaded', () => {
           sqlStatusText.textContent = `⏳ تاقیکردنەوەی پەیوەندی بە ${raw}...`;
         }
         try {
-          const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store' });
-          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+          let connectedOk = false;
+          try {
+            const probeCtrl = new AbortController();
+            const probeTimer = setTimeout(() => probeCtrl.abort(), 4500);
+            const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store', signal: probeCtrl.signal });
+            clearTimeout(probeTimer);
+            if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+            connectedOk = true;
+          } catch (directErr) {
+            if (!isAndroidApk()) {
+              const proxyRes = await fetch('/api/central-hub/probe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: raw }),
+                cache: 'no-store'
+              });
+              const proxyData = await proxyRes.json().catch(() => ({}));
+              if (!proxyRes.ok || !proxyData.success) {
+                throw new Error(proxyData.error || directErr.message || 'Connection failed');
+              }
+              connectedOk = true;
+            } else {
+              throw directErr;
+            }
+          }
+          if (!connectedOk) throw new Error('Connection failed');
           safeStorageSet('localStorage', 'car_app_server_url', raw);
           safeStorageRemove('localStorage', 'activeBranchId');
           if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
@@ -1998,6 +2022,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const errJson = await tryRes.json().catch(() => ({}));
             lastErrText = errJson.error || `HTTP ${tryRes.status}`;
+          } catch (e) {
+            lastErrText = e.message;
+          }
+        }
+        if (!res && !isAndroidFile) {
+          try {
+            const proxyBranchesRes = await fetch(`/api/central-hub/branches?url=${encodeURIComponent(activeBase || centralHub)}&t=${Date.now()}`, { cache: 'no-store' });
+            if (proxyBranchesRes.ok) {
+              res = proxyBranchesRes;
+            }
           } catch (e) {
             lastErrText = e.message;
           }

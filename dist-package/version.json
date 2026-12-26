@@ -1,7 +1,7 @@
 {
-  "version": "1.8.85",
-  "build": 1420,
+  "version": "1.8.86",
+  "build": 1421,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.85: Preserve AsyncLocalStorage branch context across sanitizeBody() and pause/resume POST requests",
-  "lastSha": "v1.8.85-sanitizebody-branch-context"
+  "description": "v1.8.86: Enable Update tab for Data/User roles, fix Android Capture button visibility, add Desktop/Tablet central-hub proxy fallback",
+  "lastSha": "v1.8.86-update-capture-hub-proxy"
 }

@@ -2219,7 +2219,11 @@ function handleHttpRequest(req, res, clientIp) {
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
-    if (!requireAdmin(req, res)) return;
+    const session = verifySession(req);
+    if (!session) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: false, error: 'Authentication required' }));
+    }
 
     sanitizeBody(req, (err, parsed) => {
       if (err) {
@@ -2754,6 +2758,104 @@ function handleHttpRequest(req, res, clientIp) {
       const fallback = matchesPrintProfileKey(cachedBranchPrintProfile, key) ? cachedBranchPrintProfile : null;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: true, profile: fallback, cached: !!fallback }));
+    });
+    return;
+  }
+
+  // --- CENTRAL HUB PROXY FOR WINDOWS DESKTOP & TABLET (BYPASSES BROWSER CORS/CSP/HAIRPIN NAT) ---
+  if (pathname === '/api/central-hub/probe' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      const rawUrl = String((body && body.url) || '').trim().replace(/\/+$/, '');
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid server URL' }));
+      }
+      const candidates = [rawUrl];
+      if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(rawUrl)) {
+        candidates.push('http://127.0.0.1:3002');
+      }
+      const fetchWithTimeout = (target) => new Promise((resolve, reject) => {
+        const mod = target.startsWith('https:') ? https : http;
+        const r = mod.get(`${target}/api/setup-status?t=${Date.now()}`, { timeout: 4500 }, (resp) => {
+          let buf = '';
+          resp.on('data', c => { buf += c; });
+          resp.on('end', () => {
+            if (resp.statusCode >= 200 && resp.statusCode < 300) {
+              try { resolve({ url: target, data: JSON.parse(buf) }); } catch (_) { resolve({ url: target, data: {} }); }
+            } else {
+              reject(new Error(`HTTP ${resp.statusCode}`));
+            }
+          });
+        });
+        r.on('timeout', () => { r.destroy(); reject(new Error('Connection timeout')); });
+        r.on('error', reject);
+      });
+      let lastErr = null;
+      for (const candidate of candidates) {
+        try {
+          const ok = await fetchWithTimeout(candidate);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: true, resolvedUrl: ok.url, status: ok.data }));
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      // Final fallback: direct SQL check to Taqega.dbo.BranchConfigs if HTTP is blocked
+      try {
+        const branches = await azService.listBranchConfigs();
+        if (Array.isArray(branches)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: true, resolvedUrl: rawUrl, viaSql: true, branchCount: branches.length }));
+        }
+      } catch (_) {}
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: false, error: lastErr ? lastErr.message : 'Connection failed' }));
+    });
+    return;
+  }
+
+  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
+    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    const candidates = [rawUrl];
+    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(rawUrl)) {
+      candidates.push('http://127.0.0.1:3002');
+    }
+    const fetchBranches = (target) => new Promise((resolve, reject) => {
+      const mod = target.startsWith('https:') ? https : http;
+      const r = mod.get(`${target}/api/branch-configs/public?t=${Date.now()}`, { timeout: 5000 }, (resp) => {
+        let buf = '';
+        resp.on('data', c => { buf += c; });
+        resp.on('end', () => {
+          if (resp.statusCode >= 200 && resp.statusCode < 300) {
+            try {
+              const j = JSON.parse(buf);
+              if (j && Array.isArray(j.branches)) return resolve(j.branches);
+            } catch (_) {}
+          }
+          reject(new Error(`HTTP ${resp.statusCode}`));
+        });
+      });
+      r.on('timeout', () => { r.destroy(); reject(new Error('Timeout')); });
+      r.on('error', reject);
+    });
+    (async () => {
+      for (const candidate of candidates) {
+        try {
+          const branches = await fetchBranches(candidate);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: true, branches }));
+        } catch (_) {}
+      }
+      const branches = await azService.listBranchConfigs();
+      const safeList = (branches || []).map(b => ({
+        id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
+        server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: true, branches: safeList }));
+    })().catch((e) => {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, error: e.message }));
     });
     return;
   }
