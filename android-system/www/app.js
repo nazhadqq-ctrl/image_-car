@@ -142,14 +142,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── API BASE URL RESOLVER ───
   function getApiBase() {
-    // If running from a live web server (http/https) and not inside Android APK, use relative URLs
-    if (!isAndroidApk() && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-      return '';
-    }
-    // Check if admin set custom override in localStorage or native AndroidBridge FIRST
+    // Check if user/admin set custom server URL override (works on both Windows Desktop & Android APK)
     const override = safeStorageGet('localStorage', 'car_app_server_url');
     if (override && override.trim()) {
       return override.trim().replace(/\/+$/, '');
+    }
+    // If running from a live web server (http/https) and not inside Android APK, use relative URLs
+    if (!isAndroidApk() && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+      return '';
     }
     if (isAndroidApk() && window.AndroidBridge && typeof window.AndroidBridge.getLiveServerUrl === 'function') {
       try {
@@ -1881,14 +1881,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // ─── ANDROID APK SERVER URL BOX (file://) ───
+  // ─── MAIN / BRANCH SERVER URL BOX (Desktop & Android APK) ───
   const androidServerBox = document.getElementById('android-server-url-box');
   const androidServerInput = document.getElementById('android-api-server-ip');
   const btnSaveAndroidServer = document.getElementById('btn-save-android-server-url');
-  if (androidServerBox && isAndroidApk()) {
+  const btnResetServerUrl = document.getElementById('btn-reset-server-url');
+  function syncResetServerBtnVisibility() {
+    if (!btnResetServerUrl) return;
+    const hasOverride = !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
+    btnResetServerUrl.style.display = (!isAndroidApk() && hasOverride) ? 'inline-flex' : 'none';
+  }
+  if (androidServerBox) {
     androidServerBox.style.display = 'block';
     if (androidServerInput) {
       androidServerInput.value = safeStorageGet('localStorage', 'car_app_server_url') || '';
+    }
+    syncResetServerBtnVisibility();
+    if (btnResetServerUrl) {
+      btnResetServerUrl.addEventListener('click', async () => {
+        safeStorageRemove('localStorage', 'car_app_server_url');
+        if (androidServerInput) androidServerInput.value = '';
+        syncResetServerBtnVisibility();
+        await fetchServerStatus();
+        await loadBranchConfigs(true);
+        alert('✅ پەیوەندی گەڕایەوە سەر سێرڤەری ناوخۆیی (Local).');
+      });
     }
     if (btnSaveAndroidServer) {
       btnSaveAndroidServer.addEventListener('click', async () => {
@@ -1919,6 +1936,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.AndroidBridge.setLiveServerUrl(raw);
           }
           if (androidServerInput) androidServerInput.value = raw;
+          syncResetServerBtnVisibility();
           if (sqlStatusBanner && sqlStatusText) {
             sqlStatusBanner.className = 'config-status-banner connected';
             sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا (${raw}) — ئێستا لە خوارەوە لق هەڵبژێرە`;
@@ -1930,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
             sqlStatusBanner.className = 'config-status-banner error';
             sqlStatusText.textContent = `❌ نەتوانرا پەیوەندی بە ${raw} بکرێت`;
           }
-          alert(`⚠️ پەیوەندی بە ${raw} نەکرا: ${err.message}\nدڵنیابە سێرڤەرەکە کاردەکات و هەردووکیان لەسەر یەک تۆڕن.`);
+          alert(`⚠️ پەیوەندی بە ${raw} نەکرا: ${err.message}\nدڵنیابە سێرڤەرەکە کاردەکات و پەیوەندی ئینتەرنێت/تۆڕ هەیە.`);
         }
       });
     }
@@ -1945,12 +1963,14 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadBranchConfigs(silent = false) {
     if (!cfgBranchSelect) return;
     const isAndroidFile = isAndroidApk();
+    const savedServerOverride = (safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
+    const useRemotePublicEndpoint = isAndroidFile || !!savedServerOverride;
     const activeBase = (getApiBase() || '').replace(/\/+$/, '');
     const centralHub = ((window.APP_CONFIG && window.APP_CONFIG.centralConfigServerUrl) || 'http://62.201.232.190:3002').replace(/\/+$/, '');
     const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
     try {
       let res;
-      if (isAndroidFile) {
+      if (useRemotePublicEndpoint) {
         const candidates = Array.from(new Set([activeBase, centralHub].filter(Boolean)));
         let lastErrText = '';
         for (const base of candidates) {
@@ -2012,7 +2032,8 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
         return;
       }
-      if (isAndroidApk()) {
+      const hasRemoteServerOverride = !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
+      if (isAndroidApk() || hasRemoteServerOverride) {
         const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
         if (!picked || !picked.server_ip) {
           alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');

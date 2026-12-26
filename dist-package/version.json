@@ -1,7 +1,7 @@
 {
-  "version": "1.8.79",
-  "build": 1414,
+  "version": "1.8.80",
+  "build": 1415,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.78: Nazhad full Master Admin access, rear-camera barcode fix, remove Admin Setup tab, User Management password reveal & update",
-  "lastSha": "v1.8.78-master-admin-camera-users"
+  "description": "v1.8.80: Enable main/branch server IP:3002 input box & branch combobox on Windows Desktop",
+  "lastSha": "v1.8.80-desktop-server-url-box"
 }
