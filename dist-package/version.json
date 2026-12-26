@@ -1,7 +1,7 @@
 {
-  "version": "1.8.82",
-  "build": 1417,
+  "version": "1.8.83",
+  "build": 1418,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.82: Per-request X-Branch-Id DB routing on central server so Android APK loads SARA & branch users/data",
-  "lastSha": "v1.8.82-android-branch-db-routing"
+  "description": "v1.8.83: Fix hairpin NAT fallback to 127.0.0.1 for branch DB pooling on 62.201.232.190",
+  "lastSha": "v1.8.83-branch-pool-localhost-fallback"
 }

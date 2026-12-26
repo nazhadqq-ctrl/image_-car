@@ -1953,20 +1953,37 @@ async function getBranchContextForRequest(branchIdRaw) {
     return { branch, pool: entry.pool };
   }
   if (!entry || !entry.connectingPromise) {
-    const pool = new sql.ConnectionPool({
-      server: String(branch.server_ip).trim(),
+    const rawHost = String(branch.server_ip).trim();
+    const localDbHost = String(dbConfig.server || '').trim().toLowerCase();
+    const localAzHost = String(process.env.AZ_SERVER || '').trim().toLowerCase();
+    const isThisLocalCentralHost = (
+      rawHost === '62.201.232.190' &&
+      (['127.0.0.1', 'localhost', '.'].includes(localDbHost) || ['127.0.0.1', 'localhost', '.'].includes(localAzHost))
+    );
+    const primaryHost = isThisLocalCentralHost ? '127.0.0.1' : rawHost;
+    const makePool = (host, timeoutMs = 10000) => new sql.ConnectionPool({
+      server: host,
       database: String(branch.database_name).trim(),
       user: String(branch.sql_user || '').trim(),
       password: String(branch.sql_password || ''),
       port: parseInt(branch.port, 10) || 1433,
-      connectionTimeout: 10000,
+      connectionTimeout: timeoutMs,
       requestTimeout: 30000,
       options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
     });
+    const pool = makePool(primaryHost, isThisLocalCentralHost ? 5000 : 10000);
     const connectingPromise = pool.connect().then(() => {
       branchPoolCache.set(poolKey, { pool, connectingPromise: null });
       return pool;
-    }).catch((err) => {
+    }).catch(async (err) => {
+      if (primaryHost !== '127.0.0.1' && rawHost === '62.201.232.190') {
+        try {
+          const localPool = makePool('127.0.0.1', 5000);
+          await localPool.connect();
+          branchPoolCache.set(poolKey, { pool: localPool, connectingPromise: null });
+          return localPool;
+        } catch (_) {}
+      }
       branchPoolCache.delete(poolKey);
       throw err;
     });
