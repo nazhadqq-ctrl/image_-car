@@ -1,7 +1,7 @@
 {
-  "version": "1.8.84",
-  "build": 1419,
+  "version": "1.8.85",
+  "build": 1420,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.84: Route /api/login, /api/verify-admin, and X-Branch-Name fallback to selected branch DB (e.g. SARA)",
-  "lastSha": "v1.8.84-login-branch-routing"
+  "description": "v1.8.85: Preserve AsyncLocalStorage branch context across sanitizeBody() and pause/resume POST requests",
+  "lastSha": "v1.8.85-sanitizebody-branch-context"
 }

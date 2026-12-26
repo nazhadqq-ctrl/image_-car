@@ -1803,6 +1803,11 @@ const azService = new AzTableService();
 azService.getPool().catch(() => { });
 
 function sanitizeBody(req, callback) {
+  const branchCtx = (req && req._branchContext) || branchContextStorage.getStore();
+  const invokeCb = (err, parsed) => {
+    if (branchCtx) return branchContextStorage.run(branchCtx, () => callback(err, parsed));
+    return callback(err, parsed);
+  };
   let body = '';
   let size = 0;
   req.on('data', chunk => {
@@ -1816,12 +1821,12 @@ function sanitizeBody(req, callback) {
   req.on('end', () => {
     try {
       const parsed = body ? JSON.parse(body) : {};
-      callback(null, parsed);
+      invokeCb(null, parsed);
     } catch (e) {
-      callback(e, null);
+      invokeCb(e, null);
     }
   });
-  req.on('error', err => callback(err, null));
+  req.on('error', err => invokeCb(err, null));
 }
 
 async function verifyAdminPassword(adminPassword) {
@@ -2030,14 +2035,21 @@ const server = http.createServer((req, res) => {
   const branchIdHeader = req.headers && req.headers['x-branch-id'];
   const branchNameHeader = req.headers && req.headers['x-branch-name'];
   if ((branchIdHeader || branchNameHeader) && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
+    req.pause();
     getBranchContextForRequest(branchIdHeader, branchNameHeader)
       .then((ctx) => {
         if (ctx && ctx.pool) {
-          return branchContextStorage.run(ctx, () => handleHttpRequest(req, res, clientIp));
+          req._branchContext = ctx;
+          return branchContextStorage.run(ctx, () => {
+            req.resume();
+            return handleHttpRequest(req, res, clientIp);
+          });
         }
+        req.resume();
         return handleHttpRequest(req, res, clientIp);
       })
       .catch((err) => {
+        req.resume();
         console.warn('Branch context connection error:', err.message);
         if (!res.headersSent) {
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
