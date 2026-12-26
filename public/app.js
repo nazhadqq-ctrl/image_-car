@@ -2032,8 +2032,7 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('⚠️ تکایە سەرەتا لقێک لە لیستەکە هەڵبژێرە!');
         return;
       }
-      const hasRemoteServerOverride = !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
-      if (isAndroidApk() || hasRemoteServerOverride) {
+      if (isAndroidApk()) {
         const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
         if (!picked || !picked.server_ip) {
           alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
@@ -2080,6 +2079,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return;
       }
+      // On Windows Desktop, clear any remote :3002 hub override so the local server connects directly to the selected branch SQL Server & database
+      safeStorageRemove('localStorage', 'car_app_server_url');
+      if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
       const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
       if (sqlStatusBanner && sqlStatusText) {
         sqlStatusBanner.className = 'config-status-banner';
@@ -2104,6 +2106,7 @@ document.addEventListener('DOMContentLoaded', () => {
           applyActiveLabNameToForms();
           alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
           if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+          if (typeof loadUsersList === 'function') loadUsersList();
         } else {
           alert(data.error || '⚠️ هەڵە لە پەیوەندیکردن');
         }

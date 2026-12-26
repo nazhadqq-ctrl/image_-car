@@ -1,7 +1,7 @@
 {
-  "version": "1.8.80",
-  "build": 1415,
+  "version": "1.8.81",
+  "build": 1416,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.80: Enable main/branch server IP:3002 input box & branch combobox on Windows Desktop",
-  "lastSha": "v1.8.80-desktop-server-url-box"
+  "description": "v1.8.81: Fix Desktop branch selection to connect directly to selected branch DB (e.g. SARA) and refresh users",
+  "lastSha": "v1.8.81-desktop-branch-users-fix"
 }
