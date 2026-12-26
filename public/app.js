@@ -7563,10 +7563,14 @@ document.addEventListener('DOMContentLoaded', () => {
     showLoading(updateStatusMsg);
 
     try {
-      const res = await authFetch('/api/system/check-update', {
+      const updateUrl = isAndroidApk() ? `${getApiBase()}/api/system/check-update` : '/api/system/check-update';
+      const updateHeaders = { 'Content-Type': 'application/json', ...getBranchRoutingHeaders() };
+      if (state.sessionToken) updateHeaders['Authorization'] = `Bearer ${state.sessionToken}`;
+      const res = await fetch(updateUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force: isForce })
+        headers: updateHeaders,
+        body: JSON.stringify({ force: isForce }),
+        cache: 'no-store'
       });
 
       let data;

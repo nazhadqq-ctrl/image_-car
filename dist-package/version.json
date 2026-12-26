@@ -1,7 +1,7 @@
 {
-  "version": "1.8.86",
-  "build": 1421,
+  "version": "1.8.87",
+  "build": 1422,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.86: Enable Update tab for Data/User roles, fix Android Capture button visibility, add Desktop/Tablet central-hub proxy fallback",
-  "lastSha": "v1.8.86-update-capture-hub-proxy"
+  "description": "v1.8.87: Always run Desktop self-update against local 127.0.0.1:3002 instead of remote server override",
+  "lastSha": "v1.8.87-desktop-local-self-update"
 }
