@@ -1,7 +1,7 @@
 {
-  "version": "1.8.83",
-  "build": 1418,
+  "version": "1.8.84",
+  "build": 1419,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.83: Fix hairpin NAT fallback to 127.0.0.1 for branch DB pooling on 62.201.232.190",
-  "lastSha": "v1.8.83-branch-pool-localhost-fallback"
+  "description": "v1.8.84: Route /api/login, /api/verify-admin, and X-Branch-Name fallback to selected branch DB (e.g. SARA)",
+  "lastSha": "v1.8.84-login-branch-routing"
 }

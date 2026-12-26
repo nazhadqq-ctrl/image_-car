@@ -186,16 +186,27 @@ document.addEventListener('DOMContentLoaded', () => {
     lastCarRecord: null
   };
 
+  // Helper for branch-aware headers (Android APK & remote server mode)
+  function getBranchRoutingHeaders() {
+    const h = {};
+    if (isAndroidApk() || !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim()) {
+      const activeBranchId = safeStorageGet('localStorage', 'activeBranchId');
+      const activeBranchName = safeStorageGet('localStorage', 'activeBranchName');
+      if (activeBranchId && String(activeBranchId).trim()) {
+        h['X-Branch-Id'] = String(activeBranchId).trim();
+      } else if (activeBranchName && String(activeBranchName).trim()) {
+        h['X-Branch-Name'] = String(activeBranchName).trim();
+      }
+    }
+    return h;
+  }
+
   // Helper for securely authenticated API requests
   async function authFetch(url, options = {}) {
-    const headers = { ...(options.headers || {}) };
+    const headers = { ...getBranchRoutingHeaders(), ...(options.headers || {}) };
     const token = state.sessionToken;
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
-    }
-    const activeBranchId = safeStorageGet('localStorage', 'activeBranchId');
-    if (activeBranchId && (isAndroidApk() || !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim())) {
-      headers['X-Branch-Id'] = String(activeBranchId).trim();
     }
     const fullUrl = (url.startsWith('/') ? getApiBase() : '') + url;
     const res = await fetch(fullUrl, { cache: 'no-store', ...options, headers });
@@ -1061,7 +1072,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const res = await fetch(getApiBase() + '/api/verify-admin', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getBranchRoutingHeaders() },
           body: JSON.stringify({ username, password })
         });
         const data = await res.json();
@@ -1720,7 +1731,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const loginTimer = setTimeout(() => loginController.abort(), loginTimeoutMs);
         const res = await fetch(getApiBase() + '/api/login', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getBranchRoutingHeaders() },
           body: JSON.stringify({ username, password }),
           signal: loginController.signal
         });

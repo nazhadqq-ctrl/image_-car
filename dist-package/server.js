@@ -1935,16 +1935,26 @@ function isAllowedOrigin(origin) {
 const branchConfigCache = new Map();
 const branchPoolCache = new Map();
 
-async function getBranchContextForRequest(branchIdRaw) {
+async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
   const id = parseInt(String(branchIdRaw || '').trim(), 10);
-  if (!Number.isFinite(id) || id <= 0 || !sql) return null;
+  const nameKey = String(branchNameRaw || '').trim();
+  if ((!Number.isFinite(id) || id <= 0) && !nameKey) return null;
+  if (!sql) return null;
 
-  let cached = branchConfigCache.get(id);
+  const cacheKey = (Number.isFinite(id) && id > 0) ? `id:${id}` : `name:${nameKey.toLowerCase()}`;
+  let cached = branchConfigCache.get(cacheKey);
   if (!cached || (Date.now() - cached.fetchedAt) > 60000) {
-    const branch = await azService.getBranchConfigById(id);
+    let branch = null;
+    if (Number.isFinite(id) && id > 0) {
+      branch = await azService.getBranchConfigById(id);
+    } else if (nameKey) {
+      const all = await azService.listBranchConfigs();
+      const found = (all || []).find(b => String(b.branch_name || '').trim().toLowerCase() === nameKey.toLowerCase() || String(b.branch_code || '').trim().toLowerCase() === nameKey.toLowerCase());
+      if (found) branch = await azService.getBranchConfigById(found.id);
+    }
     if (!branch || !branch.server_ip || !branch.database_name) return null;
     cached = { branch, fetchedAt: Date.now() };
-    branchConfigCache.set(id, cached);
+    branchConfigCache.set(cacheKey, cached);
   }
   const branch = cached.branch;
   const poolKey = `${branch.id}:${branch.server_ip}:${branch.database_name}:${branch.port || 1433}`;
@@ -2004,7 +2014,7 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', reqOrigin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id, X-Branch-Name');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
@@ -2018,8 +2028,9 @@ const server = http.createServer((req, res) => {
   }
 
   const branchIdHeader = req.headers && req.headers['x-branch-id'];
-  if (branchIdHeader && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
-    getBranchContextForRequest(branchIdHeader)
+  const branchNameHeader = req.headers && req.headers['x-branch-name'];
+  if ((branchIdHeader || branchNameHeader) && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
+    getBranchContextForRequest(branchIdHeader, branchNameHeader)
       .then((ctx) => {
         if (ctx && ctx.pool) {
           return branchContextStorage.run(ctx, () => handleHttpRequest(req, res, clientIp));
