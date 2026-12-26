@@ -1,7 +1,7 @@
 {
-  "version": "1.8.88",
-  "build": 1423,
+  "version": "1.8.89",
+  "build": 1424,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.88: Update Car Group combobox options & prioritize first-letter C4KURD suggestions",
-  "lastSha": "v1.8.88-cargroup-c4kurd-suggest"
+  "description": "v1.8.89: Add persistent Ctrl+/- UI zoom and persistent background theme selector (Default, Royal Dark, Deep Sky, Soft White)",
+  "lastSha": "v1.8.89-zoom-and-themes"
 }

@@ -63,6 +63,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (window.lucide) lucide.createIcons();
 
+    // ─── PERSISTENT BACKGROUND THEME & CTRL+/- ZOOM ───
+    const themeBgSelect = document.getElementById('theme-bg-select');
+    function applySavedTheme(themeName) {
+      const val = ['default', 'royal-dark', 'deep-sky', 'soft-white'].includes(themeName) ? themeName : 'default';
+      if (val === 'default') {
+        document.documentElement.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', val);
+      }
+      if (themeBgSelect) themeBgSelect.value = val;
+      safeStorageSet('localStorage', 'car_app_theme_bg', val);
+    }
+    applySavedTheme(safeStorageGet('localStorage', 'car_app_theme_bg') || 'default');
+    if (themeBgSelect) {
+      themeBgSelect.addEventListener('change', () => applySavedTheme(themeBgSelect.value));
+    }
+
+    function applyUiZoom(zoomVal) {
+      const clamped = Math.min(1.6, Math.max(0.7, Math.round(zoomVal * 100) / 100));
+      document.documentElement.style.zoom = String(clamped);
+      safeStorageSet('localStorage', 'car_app_ui_zoom', String(clamped));
+      return clamped;
+    }
+    const savedZoom = parseFloat(safeStorageGet('localStorage', 'car_app_ui_zoom') || '1');
+    if (Number.isFinite(savedZoom) && savedZoom !== 1) {
+      applyUiZoom(savedZoom);
+    }
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd' || e.code === 'Equal') {
+        e.preventDefault();
+        const cur = parseFloat(document.documentElement.style.zoom || safeStorageGet('localStorage', 'car_app_ui_zoom') || '1') || 1;
+        applyUiZoom(cur + 0.05);
+      } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract' || e.code === 'Minus') {
+        e.preventDefault();
+        const cur = parseFloat(document.documentElement.style.zoom || safeStorageGet('localStorage', 'car_app_ui_zoom') || '1') || 1;
+        applyUiZoom(cur - 0.05);
+      } else if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0') {
+        e.preventDefault();
+        applyUiZoom(1);
+      }
+    });
+
     // ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
     function getLocalISODate(d) {
       if (d === undefined && typeof workingHoursState !== 'undefined' && workingHoursState && workingHoursState.internetOffsetMs !== null) {
