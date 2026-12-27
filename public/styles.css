@@ -1345,10 +1345,44 @@ svg, [data-lucide] {
   .top-bar { padding-top: calc(0.75rem + env(safe-area-inset-top)); }
 }
 
+/* ─── Compact Header Theme Select & Logout Button (Desktop + Android/Touch) ─── */
+#theme-bg-select {
+  width: auto !important;
+  min-width: 36px !important;
+  max-width: 44px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 0.3rem !important;
+  font-size: 0.9rem !important;
+  line-height: 1 !important;
+  border-radius: 7px !important;
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-hover);
+  cursor: pointer;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+#logout-btn {
+  width: auto !important;
+  min-width: 30px !important;
+  max-width: 36px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.85rem !important;
+  line-height: 1 !important;
+  border-radius: 7px !important;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 /* ─── Touch Optimization ─── */
 @media (hover: none) and (pointer: coarse) {
-  input, select, textarea { font-size: max(16px, 0.92rem) !important; min-height: 44px; }
-  .btn { min-height: 44px; }
+  input:not(#theme-bg-select), select:not(#theme-bg-select), textarea { font-size: max(16px, 0.92rem) !important; min-height: 44px; }
+  .btn:not(#logout-btn) { min-height: 44px; }
 }
 
 /* ─── Print ─── */
