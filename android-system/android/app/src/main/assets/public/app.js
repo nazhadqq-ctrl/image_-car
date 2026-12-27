@@ -1889,15 +1889,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Update Header Status
         if (data.isSqlServerConnected) {
-          headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected</span>`;
+          const matchedProfile = (data.savedServers || []).find(s => s.server === data.serverHost && s.database === data.dbName);
+          const labLabel = (data.branchName && String(data.branchName).trim())
+            ? String(data.branchName).trim()
+            : (matchedProfile && matchedProfile.name)
+              ? matchedProfile.name
+              : (typeof getActiveLabName === 'function' ? getActiveLabName() : (data.dbName || 'Server'));
+          headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected: ${escapeHtml(labLabel)}</span>`;
           if (sqlStatusBanner) {
             sqlStatusBanner.className = 'config-status-banner connected';
-            const matchedProfile = (data.savedServers || []).find(s => s.server === data.serverHost && s.database === data.dbName);
-            const labLabel = (data.branchName && String(data.branchName).trim())
-              ? String(data.branchName).trim()
-              : (matchedProfile && matchedProfile.name)
-                ? matchedProfile.name
-                : (data.dbName || 'Server');
             sqlStatusText.textContent = `Connected to: ${labLabel}`;
           }
         } else {
