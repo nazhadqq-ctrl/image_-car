@@ -1,7 +1,7 @@
 {
-  "version": "1.8.90",
-  "build": 1425,
+  "version": "1.8.91",
+  "build": 1426,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.90: Fix login IP throttling per-user/proxy and allow valid Nazhad admin login without lockout",
-  "lastSha": "v1.8.90-fix-login-throttle"
+  "description": "v1.8.91: Login-screen update button, 1-page failed RDLC print, lab name on header status, search/defects/car-details UX & shortened theme labels",
+  "lastSha": "v1.8.91-ui-print-ux"
 }
