@@ -5428,16 +5428,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // پڕکردنەوەی فۆرمی تۆمارکردنی کەموکوڕی ئۆتۆمبێل بە مەرجی ئەوەی داتای ئەمڕۆ بێت
         const recDateStr = formatDateDisplay(rec.date_into || rec.date_);
+        const dfAAEl = document.getElementById('df-AA');
+        const dfBBBEl = document.getElementById('df-BBB');
+        const dfCCCEl = document.getElementById('df-CCC');
+        const dfDDDEl = document.getElementById('df-DDD');
+        const dfDateEl = document.getElementById('df-date_');
         if (recDateStr === getLocalISODate()) {
-          const dfAAEl = document.getElementById('df-AA');
-          const dfBBBEl = document.getElementById('df-BBB');
-          const dfCCCEl = document.getElementById('df-CCC');
-          const dfDDDEl = document.getElementById('df-DDD');
-          const dfDateEl = document.getElementById('df-date_');
           if (dfAAEl) dfAAEl.value = String(rec.carNo || '').trim().toUpperCase();
           if (dfBBBEl) dfBBBEl.value = String(rec.bash || '').trim();
           if (dfCCCEl) dfCCCEl.value = String(rec.plet || '').trim();
           if (dfDDDEl) dfDDDEl.value = String(rec.N_pshknin || '').trim();
+          if (dfDateEl) dfDateEl.value = getLocalISODate();
+        } else {
+          if (dfAAEl) dfAAEl.value = '';
+          if (dfBBBEl) dfBBBEl.value = '';
+          if (dfCCCEl) dfCCCEl.value = '';
+          if (dfDDDEl) dfDDDEl.value = '';
           if (dfDateEl) dfDateEl.value = getLocalISODate();
         }
 

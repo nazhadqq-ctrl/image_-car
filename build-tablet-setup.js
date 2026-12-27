@@ -33,10 +33,6 @@ fs.copyFileSync(path.join(rootDir, 'auto-updater.js'), path.join(distDir, 'auto-
 fs.copyFileSync(path.join(rootDir, 'version.json'), path.join(distDir, 'version.json'));
 fs.copyFileSync(path.join(rootDir, 'github-sync.js'), path.join(distDir, 'github-sync.js'));
 if (fs.existsSync(path.join(rootDir, 'README.md'))) fs.copyFileSync(path.join(rootDir, 'README.md'), path.join(distDir, 'README.md'));
-if (fs.existsSync(path.join(rootDir, 'CONVERSATION_HISTORY.md'))) fs.copyFileSync(path.join(rootDir, 'CONVERSATION_HISTORY.md'), path.join(distDir, 'CONVERSATION_HISTORY.md'));
-if (fs.existsSync(path.join(rootDir, 'config.json'))) fs.copyFileSync(path.join(rootDir, 'config.json'), path.join(distDir, 'config.json'));
-if (fs.existsSync(path.join(rootDir, 'server-cert.pfx'))) fs.copyFileSync(path.join(rootDir, 'server-cert.pfx'), path.join(distDir, 'server-cert.pfx'));
-if (fs.existsSync(path.join(rootDir, '.env'))) fs.copyFileSync(path.join(rootDir, '.env'), path.join(distDir, '.env'));
 if (fs.existsSync(path.join(rootDir, '.env.example'))) fs.copyFileSync(path.join(rootDir, '.env.example'), path.join(distDir, '.env.example'));
 fs.copyFileSync(path.join(rootDir, 'package.json'), path.join(distDir, 'package.json'));
 
