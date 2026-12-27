@@ -191,6 +191,16 @@ async function checkForUpdates(force = false) {
     }
   }
 
+  if (remoteVer && remoteVer.build && localVer && localVer.build && remoteVer.build < localVer.build) {
+    return {
+      success: true,
+      hasUpdate: false,
+      currentVersion: localVer.version,
+      latestVersion: localVer.version,
+      message: `سیستەمەکەت نوێترین وەشانە (v${localVer.version} - Build ${localVer.build}).`
+    };
+  }
+
   if (force) {
     hasUpdate = true;
     if (!remoteVer) remoteVer = localVer;

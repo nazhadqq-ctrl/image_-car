@@ -197,9 +197,16 @@ function requireMasterAdmin(req, res) {
 }
 
 function getClientIp(req) {
-  const remoteAddr = (req.socket && req.socket.remoteAddress) ? String(req.socket.remoteAddress) : '127.0.0.1';
-  const isLoopbackProxy = (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
-  if (isLoopbackProxy && req.headers) {
+  const rawAddr = (req.socket && req.socket.remoteAddress) ? String(req.socket.remoteAddress) : '127.0.0.1';
+  const remoteAddr = rawAddr.startsWith('::ffff:') ? rawAddr.slice(7) : rawAddr;
+  const isTrustedProxy = (
+    remoteAddr === '127.0.0.1' ||
+    remoteAddr === '::1' ||
+    remoteAddr.startsWith('10.') ||
+    remoteAddr.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(remoteAddr)
+  );
+  if (isTrustedProxy && req.headers) {
     const cfIp = req.headers['cf-connecting-ip'];
     if (cfIp && typeof cfIp === 'string') return cfIp.split(',')[0].trim();
     const xff = req.headers['x-forwarded-for'];
@@ -208,31 +215,39 @@ function getClientIp(req) {
   return remoteAddr;
 }
 
-// Brute-force protection store: { [ip]: { attempts: number, lockUntil: number } }
+// Brute-force protection store: { [ipOrKey]: { attempts: number, lockUntil: number } }
 const loginAttempts = new Map();
 
-function isIpThrottled(clientIp) {
-  const record = loginAttempts.get(clientIp);
+function getThrottleKey(clientIp, username) {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  return cleanUser ? `${clientIp}::${cleanUser}` : clientIp;
+}
+
+function isIpThrottled(key) {
+  const record = loginAttempts.get(key);
   if (!record) return false;
   if (record.lockUntil && Date.now() < record.lockUntil) return true;
   if (record.lockUntil && Date.now() >= record.lockUntil) {
-    loginAttempts.delete(clientIp);
+    loginAttempts.delete(key);
     return false;
   }
   return false;
 }
 
-function recordFailedLogin(clientIp) {
-  const record = loginAttempts.get(clientIp) || { attempts: 0, lockUntil: 0 };
-  record.attempts += 1;
-  if (record.attempts >= 5) {
-    record.lockUntil = Date.now() + 3 * 60 * 1000; // Lock for 3 minutes
+function recordFailedLogin(key) {
+  let record = loginAttempts.get(key);
+  if (!record || (record.lockUntil && Date.now() >= record.lockUntil)) {
+    record = { attempts: 0, lockUntil: 0 };
   }
-  loginAttempts.set(clientIp, record);
+  record.attempts += 1;
+  if (record.attempts >= 10) {
+    record.lockUntil = Date.now() + 60 * 1000; // Lock for 1 minute
+  }
+  loginAttempts.set(key, record);
 }
 
-function clearFailedLogin(clientIp) {
-  loginAttempts.delete(clientIp);
+function clearFailedLogin(key) {
+  loginAttempts.delete(key);
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -2219,12 +2234,6 @@ function handleHttpRequest(req, res, clientIp) {
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
-    const session = verifySession(req);
-    if (!session) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: false, error: 'Authentication required' }));
-    }
-
     sanitizeBody(req, (err, parsed) => {
       if (err) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -3050,11 +3059,6 @@ function handleHttpRequest(req, res, clientIp) {
 
   // --- API 6: LOGIN (ISSUES CRYPTOGRAPHIC SESSION TOKEN & PROTECTS FROM BRUTE-FORCE) ---
   if (pathname === '/api/login' && req.method === 'POST') {
-    if (isIpThrottled(clientIp)) {
-      res.writeHead(429, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 3 minutes.' }));
-    }
-
     sanitizeBody(req, async (err, body) => {
       if (err || !body) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -3067,13 +3071,18 @@ function handleHttpRequest(req, res, clientIp) {
         return res.end(JSON.stringify({ error: 'Username and password required' }));
       }
 
+      const throttleKey = getThrottleKey(clientIp, username);
       let user = null;
 
-      // 1. Check Nazhad master admin credentials (always allowed, even outside working hours or before SQL config)
+      // 1. Check Nazhad master admin credentials (always allowed, even outside working hours, before SQL config, or if throttled)
       const isUsernameAdmin = String(username).trim().toLowerCase() === 'nazhad';
       if (isUsernameAdmin && verifyEnvAdminPassword(String(password))) {
         user = { id: 1, User_: 'Nazhad', Username: 'Nazhad', Role: 'Admin', Role_: 'Admin', permetion: 'Admin' };
       } else {
+        if (isIpThrottled(throttleKey)) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 1 minute.' }));
+        }
         const masterAdmin = inMemoryImageUsers.find(u => {
           if (String(u.User_ || '').toLowerCase() !== String(username).trim().toLowerCase()) return false;
           if (u.on_off !== 'on' && u.on_off !== 'yes') return false;
@@ -3178,6 +3187,7 @@ function handleHttpRequest(req, res, clientIp) {
           }
         }
 
+        clearFailedLogin(throttleKey);
         clearFailedLogin(clientIp);
         const token = createSession(user);
 
@@ -3194,7 +3204,7 @@ function handleHttpRequest(req, res, clientIp) {
           }
         }));
       } else {
-        recordFailedLogin(clientIp);
+        recordFailedLogin(throttleKey);
         res.writeHead(401, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Invalid username or password, or account is deactivated' }));
       }
@@ -5264,8 +5274,8 @@ function handleHttpRequest(req, res, clientIp) {
         return res.end(JSON.stringify({ success: false, error: 'چاپی ڕاستەوخۆ تەنها لەسەر سیستەمی ویندۆز بەردەستە' }));
       }
 
-      const isFailed = String(body.result || '').includes('دەرنەچووە');
-      const copies = (body.copies === 1 || body.copies === 2) ? body.copies : (isFailed ? 1 : 2);
+      const isFailed = String(body.result || '').includes('دەرنەچوو') || String(body.result || '').includes('نەچوو');
+      const copies = isFailed ? 1 : ((body.copies === 1 || body.copies === 2) ? body.copies : 2);
       const carNo = String(body.carNo || 'CarReport').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || 'CarReport';
 
       const browserCandidates = [

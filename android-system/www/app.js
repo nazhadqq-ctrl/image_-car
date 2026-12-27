@@ -3272,6 +3272,8 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         });
 
+        clearSearchInputs(false);
+
       } catch (err) {
         tbody.innerHTML = `
         <tr>
@@ -3287,6 +3289,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (window.lucide) lucide.createIcons();
       }
+    }
+
+    function clearSearchInputs(shouldFocus = true) {
+      const c = document.getElementById('search-car-no');
+      const p = document.getElementById('search-car-plet');
+      const b = document.getElementById('search-car-bash');
+      const pMenu = document.getElementById('search-plet-dropdown-menu');
+      if (c) c.value = '';
+      if (p) p.value = '';
+      if (b) b.value = '';
+      if (pMenu) pMenu.style.display = 'none';
+      if (shouldFocus && c) c.focus();
     }
 
     function initSearchEvents() {
@@ -3308,14 +3322,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const btnSearchClear = document.getElementById('btn-search-clear');
       if (btnSearchClear) {
         btnSearchClear.addEventListener('click', () => {
-          const c = document.getElementById('search-car-no');
-          const p = document.getElementById('search-car-plet');
-          const b = document.getElementById('search-car-bash');
+          clearSearchInputs(true);
           const cnt = document.getElementById('search-count-badge');
           const tb = document.getElementById('search-results-tbody');
-          if (c) c.value = '';
-          if (p) p.value = '';
-          if (b) b.value = '';
           if (cnt) cnt.style.display = 'none';
           if (tb) {
             tb.innerHTML = `
@@ -5417,6 +5426,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
         showView('car-details');
         populateCarDetailsForm(rec, 'لە ئەرشیفەوە (بەروار و بەسەرچوون و بارکۆد پارێزراون)', { preserveImmutable: true });
+
+        // پڕکردنەوەی فۆرمی تۆمارکردنی کەموکوڕی ئۆتۆمبێل بە مەرجی ئەوەی داتای ئەمڕۆ بێت
+        const recDateStr = formatDateDisplay(rec.date_into || rec.date_);
+        if (recDateStr === getLocalISODate()) {
+          const dfAAEl = document.getElementById('df-AA');
+          const dfBBBEl = document.getElementById('df-BBB');
+          const dfCCCEl = document.getElementById('df-CCC');
+          const dfDDDEl = document.getElementById('df-DDD');
+          const dfDateEl = document.getElementById('df-date_');
+          if (dfAAEl) dfAAEl.value = String(rec.carNo || '').trim().toUpperCase();
+          if (dfBBBEl) dfBBBEl.value = String(rec.bash || '').trim();
+          if (dfCCCEl) dfCCCEl.value = String(rec.plet || '').trim();
+          if (dfDDDEl) dfDDDEl.value = String(rec.N_pshknin || '').trim();
+          if (dfDateEl) dfDateEl.value = getLocalISODate();
+        }
+
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
         alert('⚠️ هەڵە لە کردنەوەی تۆمار: ' + (err.message || err));
@@ -6115,6 +6140,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (cdBar) cdBar.readOnly = false;
       const fields = [
         'cd-carNo',
+        'cd-bash',
+        'cd-plet',
+        'cd-N_pshknin',
         'cd-carGroup',
         'cd-carType',
         'cd-model',
@@ -6139,6 +6167,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      const barVis = document.getElementById('cd-barcode-visual');
+      if (barVis) barVis.innerHTML = '';
 
       applyActiveLabNameToForms();
       const cdUserEl = document.getElementById('cd-username');
@@ -7029,8 +7059,17 @@ document.addEventListener('DOMContentLoaded', () => {
           alert(`✅ کەموکوڕییەکان بە سەرکەوتوویی پاشەکەوتکران (وەسڵ #${data.Psulla})`);
           state.queuedDefects = [];
           renderDefectsGrid();
+          if (dfAA) dfAA.value = '';
+          if (dfBBB) dfBBB.value = '';
+          if (dfCCC) dfCCC.value = '';
+          if (dfDDD) dfDDD.value = '';
           if (dfPsulla) dfPsulla.value = '';
+          if (dfXxInput) dfXxInput.value = '';
+          if (dfXxSelect) dfXxSelect.value = '';
+          if (dfXxMenu) dfXxMenu.style.display = 'none';
+          if (dfDate) dfDate.value = getLocalISODate();
           loadDefectsBBHistory();
+          if (dfAA) dfAA.focus();
         } else {
           alert('هەڵە لە پاشەکەوتکردن: ' + (data.error || 'کێشە لە پەیوەندی سێرڤەر'));
         }
@@ -7472,6 +7511,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnStartSystemUpdate = document.getElementById('btn-start-system-update');
     const btnForceSystemUpdate = document.getElementById('btn-force-system-update');
     const btnCheckUpdate = document.getElementById('btn-check-update');
+    const btnLoginUpdate = document.getElementById('btn-login-update');
 
     function applyVersionLabels(verRaw, buildRaw) {
       const verStr = verRaw ? (String(verRaw).startsWith('v') ? String(verRaw) : `v${verRaw}`) : 'v1.8.72';
@@ -7597,6 +7637,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function performSystemUpdate(isForce = false) {
       const feedbackBox = document.getElementById('update-feedback-box');
       const updateStatusMsg = document.getElementById('update-status-msg');
+      const loginUpdateFeedback = document.getElementById('login-update-feedback');
       const centerIcon = document.getElementById('update-center-icon');
       const titleEl = document.getElementById('update-main-status-title');
       const descEl = document.getElementById('update-main-status-desc');
@@ -7605,6 +7646,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnStartSystemUpdate) btnStartSystemUpdate.disabled = true;
       if (btnForceSystemUpdate) btnForceSystemUpdate.disabled = true;
       if (btnCheckUpdate) btnCheckUpdate.disabled = true;
+      if (btnLoginUpdate) btnLoginUpdate.disabled = true;
 
       if (centerIcon) {
         centerIcon.style.animation = 'spin 1s linear infinite';
@@ -7626,6 +7668,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       showLoading(feedbackBox);
       showLoading(updateStatusMsg);
+      showLoading(loginUpdateFeedback);
 
       try {
         const updateUrl = isAndroidApk() ? `${getApiBase()}/api/system/check-update` : '/api/system/check-update';
@@ -7673,6 +7716,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           applySuccess(feedbackBox);
           applySuccess(updateStatusMsg);
+          applySuccess(loginUpdateFeedback);
 
           if (titleEl) titleEl.textContent = '✅ نوێکاری بە سەرکەوتوویی تەواو بوو!';
           if (descEl) descEl.textContent = 'سیستەمەکە گەیشتە نوێترین وەشان.';
@@ -7719,6 +7763,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           applyLatest(feedbackBox);
           applyLatest(updateStatusMsg);
+          applyLatest(loginUpdateFeedback);
 
           if (titleEl) titleEl.textContent = '✅ سیستەمەکەت نوێترین وەشانە';
         } else {
@@ -7744,6 +7789,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           applyErr(feedbackBox);
           applyErr(updateStatusMsg);
+          applyErr(loginUpdateFeedback);
         }
       } catch (err) {
         const netErrHtml = `
@@ -7766,10 +7812,17 @@ document.addEventListener('DOMContentLoaded', () => {
           updateStatusMsg.style.border = '1.5px solid rgba(239, 68, 68, 0.5)';
           updateStatusMsg.innerHTML = netErrHtml;
         }
+        if (loginUpdateFeedback) {
+          loginUpdateFeedback.style.display = 'block';
+          loginUpdateFeedback.style.background = 'rgba(239, 68, 68, 0.15)';
+          loginUpdateFeedback.style.border = '1.5px solid rgba(239, 68, 68, 0.5)';
+          loginUpdateFeedback.innerHTML = netErrHtml;
+        }
       } finally {
         if (btnStartSystemUpdate) btnStartSystemUpdate.disabled = false;
         if (btnForceSystemUpdate) btnForceSystemUpdate.disabled = false;
         if (btnCheckUpdate) btnCheckUpdate.disabled = false;
+        if (btnLoginUpdate) btnLoginUpdate.disabled = false;
         if (centerIcon) centerIcon.style.animation = '';
         safeCreateIcons();
       }
@@ -7783,6 +7836,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (btnCheckUpdate) {
       btnCheckUpdate.addEventListener('click', () => performSystemUpdate(false));
+    }
+    if (btnLoginUpdate) {
+      btnLoginUpdate.addEventListener('click', () => performSystemUpdate(false));
     }
 
     // Copy About Phone Number Listener

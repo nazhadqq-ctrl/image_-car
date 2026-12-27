@@ -140,7 +140,7 @@
     if (r === 'دەرچووە + تێبینی' || r === 'دەرچووە+ تێبینی' || (r.includes('دەرچووە') && r.includes('تێبینی'))) {
       return { variant: 'passed-notes', copies: 2 };
     }
-    if (r.includes('دەرنەچووە')) {
+    if (r.includes('دەرنەچوو') || r.includes('نەچوو')) {
       return { variant: 'failed', copies: 1 };
     }
     return { variant: 'passed', copies: 2 };
@@ -933,7 +933,7 @@
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4mm 8mm 20mm 8mm;
+        margin: 4mm 8mm 14mm 8mm;
       }
       html, body {
         width: 100% !important;
@@ -942,17 +942,26 @@
         padding: 0 !important;
         background: #ffffff !important;
       }
+      body.single-page-print {
+        height: 262mm !important;
+        max-height: 262mm !important;
+        overflow: hidden !important;
+      }
       .cert-container {
         width: 194mm !important;
         max-width: 194mm !important;
-        height: 268mm !important;
-        max-height: 268mm !important;
+        height: 262mm !important;
+        max-height: 262mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
         overflow: hidden !important;
         box-shadow: none !important;
         border-radius: 0 !important;
         page-break-inside: avoid !important;
+      }
+      body.single-page-print .cert-container {
+        page-break-after: avoid !important;
+        break-after: avoid !important;
       }
       .print-copy-2 {
         display: flex !important;
@@ -961,7 +970,7 @@
     }
   </style>
 </head>
-<body>
+<body${copies === 1 ? ' class="single-page-print"' : ''}>
   <div class="cert-container">${singlePageInnerHtml}</div>
   ${copy2Html}
 </body>
