@@ -1,4 +1,6 @@
 
+const zlib = require('zlib');
+
 // ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
 function getLocalISODate(d = new Date()) {
   const dateObj = (d instanceof Date) ? d : new Date(d);
@@ -1044,6 +1046,13 @@ async function initSqlServer(config) {
         IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_carNo_id')
             CREATE NONCLUSTERED INDEX IX_CAR_carNo_id ON dbo.CAR_ (carNo, id DESC)
             INCLUDE (bash, plet, date_into, N_pshknin, result, uuser, user_reg, driver_name, chassis);
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_bar_id')
+            CREATE NONCLUSTERED INDEX IX_CAR_bar_id ON dbo.CAR_ (bar_, id DESC)
+            INCLUDE (carNo, bash, plet, date_into, N_pshknin, result);
+        IF OBJECT_ID(N'dbo.BB', N'U') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.BB') AND name = N'IX_BB_date_id')
+            CREATE NONCLUSTERED INDEX IX_BB_date_id ON dbo.BB (date_ DESC, id DESC)
+            INCLUDE (Psulla, Xx_, user_, AA, BBB, CCC, DDD, EEE);
       `;
     } catch (idxErr) {
       console.warn(`⚠️ [SCHEMA WARNING] CAR_ index check skipped:`, idxErr.message);
@@ -2050,6 +2059,81 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
 const server = http.createServer((req, res) => {
   const clientIp = getClientIp(req);
 
+  // --- AUTOMATIC GZIP COMPRESSION FOR TEXT/JSON/JS/CSS (>= 1KB) ---
+  const acceptEnc = String((req.headers && req.headers['accept-encoding']) || '');
+  if (acceptEnc.includes('gzip') && req.method !== 'HEAD') {
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    const origWriteHead = res.writeHead.bind(res);
+    let wroteChunks = false;
+    let pendingStatus = null;
+    let pendingHeaders = null;
+
+    res.writeHead = (statusCode, reasonOrHeaders, maybeHeaders) => {
+      if (typeof reasonOrHeaders === 'string') {
+        pendingStatus = statusCode;
+        pendingHeaders = maybeHeaders || null;
+      } else {
+        pendingStatus = statusCode;
+        pendingHeaders = reasonOrHeaders || null;
+      }
+      if (pendingHeaders && typeof pendingHeaders === 'object') {
+        for (const [k, v] of Object.entries(pendingHeaders)) {
+          res.setHeader(k, v);
+        }
+      }
+      return res;
+    };
+
+    res.write = (...args) => {
+      wroteChunks = true;
+      if (pendingStatus !== null) {
+        origWriteHead(pendingStatus);
+        pendingStatus = null;
+      }
+      return origWrite(...args);
+    };
+
+    res.end = (chunk, encoding, cb) => {
+      if (typeof encoding === 'function') {
+        cb = encoding;
+        encoding = undefined;
+      }
+      const cType = String(res.getHeader('Content-Type') || '').toLowerCase();
+      const hasEnc = !!res.getHeader('Content-Encoding');
+      const isCompressible = cType.startsWith('text/') || cType.includes('application/json') || cType.includes('application/javascript') || cType.includes('image/svg+xml');
+      const buf = chunk ? (Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), encoding || 'utf8')) : null;
+
+      if (!wroteChunks && !hasEnc && isCompressible && buf && buf.length >= 1024) {
+        zlib.gzip(buf, { level: 6 }, (gzErr, gzBuf) => {
+          if (gzErr || !gzBuf || gzBuf.length >= buf.length) {
+            if (pendingStatus !== null) {
+              origWriteHead(pendingStatus);
+              pendingStatus = null;
+            }
+            return origEnd(buf, cb);
+          }
+          res.removeHeader('Content-Length');
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Content-Length', gzBuf.length);
+          const varyVal = String(res.getHeader('Vary') || '');
+          if (!varyVal.toLowerCase().includes('accept-encoding')) {
+            res.setHeader('Vary', varyVal ? `${varyVal}, Accept-Encoding` : 'Accept-Encoding');
+          }
+          origWriteHead(pendingStatus !== null ? pendingStatus : (res.statusCode || 200));
+          pendingStatus = null;
+          return origEnd(gzBuf, cb);
+        });
+        return res;
+      }
+      if (pendingStatus !== null) {
+        origWriteHead(pendingStatus);
+        pendingStatus = null;
+      }
+      return origEnd(chunk, encoding, cb);
+    };
+  }
+
   // --- HARDENED SECURITY HEADERS & ALLOWLISTED CORS ---
   const reqOrigin = req.headers && req.headers.origin;
   res.setHeader('Vary', 'Origin');
@@ -2062,7 +2146,9 @@ const server = http.createServer((req, res) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (req.socket && req.socket.encrypted) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: http: https:; font-src 'self' data:; frame-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' http: https:");
 
   if (req.method === 'OPTIONS') {
@@ -5245,50 +5331,88 @@ function handleHttpRequest(req, res, clientIp) {
     }
 
     if (isSqlServerConnected && sql) {
-      const request = new sql.Request();
-      const whereParts = [];
-      if (barcode) {
-        request.input('barcode', sql.NVarChar(255), barcode);
-        whereParts.push("LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode");
-      }
-      if (carNo) {
-        request.input('carNo', sql.NVarChar(50), carNo);
-        whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
-      }
-      if (bash) {
-        request.input('bash', sql.NVarChar(50), bash);
-        whereParts.push("(bash = @bash OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
-      }
-      if (plet) {
-        request.input('plet', sql.NVarChar(50), plet);
-        whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
-      }
-      if (q) {
-        const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
-        request.input('q', sql.NVarChar(100), escapedQ);
-        whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
-      }
-
-      if (todayOnly) {
-        request.input('todayDate', sql.Date, getBaghdadTodayStr());
-        whereParts.push("CAST(date_into AS DATE) = @todayDate");
-      }
-      const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
-      request.query(`
+      const selectCols = `
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
                inspector_name, price, result, expire_date, lab_name
-        FROM dbo.CAR_
-        ${whereSql}
-        ORDER BY id DESC
-      `).then(result => {
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(result.recordset || []));
-      }).catch(err => {
-        console.error('/api/search error:', err);
-        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: 'Database search failed' }));
-      });
+        FROM dbo.CAR_`;
+
+      const runNormalizedSearch = () => {
+        const request = new sql.Request();
+        const whereParts = [];
+        if (barcode) {
+          request.input('barcode', sql.NVarChar(255), barcode);
+          whereParts.push("LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode");
+        }
+        if (carNo) {
+          request.input('carNo', sql.NVarChar(50), carNo);
+          whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
+        }
+        if (bash) {
+          request.input('bash', sql.NVarChar(50), bash);
+          whereParts.push("(bash = @bash OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
+        }
+        if (plet) {
+          request.input('plet', sql.NVarChar(50), plet);
+          whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
+        }
+        if (q) {
+          const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
+          request.input('q', sql.NVarChar(100), escapedQ);
+          whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
+        }
+        if (todayOnly) {
+          request.input('todayDate', sql.Date, getBaghdadTodayStr());
+          whereParts.push("CAST(date_into AS DATE) = @todayDate");
+        }
+        const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+        return request.query(`${selectCols} ${whereSql} ORDER BY id DESC`);
+      };
+
+      (async () => {
+        try {
+          let rows = null;
+          // Fast SARGable index-seek path when searching by exact carNo or barcode without wildcard q
+          if ((carNo || barcode) && !q) {
+            const fastReq = new sql.Request();
+            const fastParts = [];
+            if (barcode) {
+              fastReq.input('barcode', sql.NVarChar(255), barcode);
+              fastParts.push('bar_ = @barcode');
+            }
+            if (carNo) {
+              fastReq.input('carNo', sql.NVarChar(50), carNo.toUpperCase());
+              fastParts.push('carNo = @carNo');
+            }
+            if (bash) {
+              fastReq.input('bash', sql.NVarChar(50), bash);
+              fastParts.push('bash = @bash');
+            }
+            if (plet) {
+              fastReq.input('plet', sql.NVarChar(50), plet);
+              fastParts.push('plet = @plet');
+            }
+            if (todayOnly) {
+              fastReq.input('todayDate', sql.Date, getBaghdadTodayStr());
+              fastParts.push('date_into = @todayDate');
+            }
+            const fastRes = await fastReq.query(`${selectCols} WHERE ${fastParts.join(' AND ')} ORDER BY id DESC`);
+            if (fastRes && fastRes.recordset && fastRes.recordset.length > 0) {
+              rows = fastRes.recordset;
+            }
+          }
+          if (!rows) {
+            const fallbackRes = await runNormalizedSearch();
+            rows = (fallbackRes && fallbackRes.recordset) ? fallbackRes.recordset : [];
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(rows));
+        } catch (err) {
+          console.error('/api/search error:', err);
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Database search failed' }));
+        }
+      })();
     } else {
       const cleanCarNo = carNo.toLowerCase();
       const cleanBash = bash.toLowerCase();
