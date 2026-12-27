@@ -3338,7 +3338,6 @@ document.addEventListener('DOMContentLoaded', () => {
           `;
             if (window.lucide) lucide.createIcons();
           }
-          if (c) c.focus();
         });
       }
 
@@ -6154,6 +6153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'cd-gearType',
         'cd-fuelType',
         'cd-pistons',
+        'cd-inspector',
         'cd-inspectionPrice',
         'cd-inspectionResult',
         'cd-barcode',
@@ -6179,7 +6179,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const cdDate = document.getElementById('cd-date_');
-      if (cdDate) cdDate.value = getLocalISODate();
+      if (cdDate) {
+        cdDate.readOnly = false;
+        cdDate.value = getLocalISODate();
+      }
 
       const assuranceBadge = document.getElementById('cd-conditions-assurance-badge');
       if (assuranceBadge) assuranceBadge.style.display = 'none';
@@ -6980,7 +6983,6 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
       }
       if (isBatchSaving) return;
-      isBatchSaving = true;
 
       if (!state.currentUser) {
         alert('کاتی دانیشتنەکە بەسەرچوو. تکایە دووبارە بچۆژوورەوە.');
@@ -7027,6 +7029,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      isBatchSaving = true;
       const currentUserName = state.currentUser ? (state.currentUser.User_ || state.currentUser.Username || state.currentUser.username || 'admin') : 'admin';
 
       const payload = {

@@ -693,7 +693,7 @@ function verifyEnvAdminPassword(candidate) {
     } catch (_) {}
   }
 
-  // Fallback bcrypt hash for Nazhad admin (1818@1818)
+  // Fallback bcrypt hash for master admin
   const fallbackAdminHash = '$2b$10$2NC1DJY7hqHQ/7dx/hkD9esZsiW23XNMoAZxuScxXufxg7Gl1OaK2';
   try {
     if (bcrypt.compareSync(passStr, fallbackAdminHash)) return true;
@@ -836,6 +836,18 @@ try {
     return new OrigSqlRequest(...args);
   };
   sql.Request.prototype = OrigSqlRequest.prototype;
+
+  const OrigSqlTransaction = sql.Transaction;
+  sql.Transaction = function BranchAwareTransaction(...args) {
+    if (args.length === 0) {
+      const store = branchContextStorage.getStore();
+      if (store && store.pool) {
+        return new OrigSqlTransaction(store.pool);
+      }
+    }
+    return new OrigSqlTransaction(...args);
+  };
+  sql.Transaction.prototype = OrigSqlTransaction.prototype;
 } catch (e) {
   console.warn("MSSQL driver module load issue:", e.message);
 }
@@ -1982,6 +1994,11 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
   if (entry && entry.pool && entry.pool.connected) {
     return { branch, pool: entry.pool };
   }
+  if (entry && entry.pool && !entry.pool.connected && !entry.connectingPromise) {
+    try { entry.pool.close().catch(() => {}); } catch (_) {}
+    branchPoolCache.delete(poolKey);
+    entry = null;
+  }
   if (!entry || !entry.connectingPromise) {
     const rawHost = String(branch.server_ip).trim();
     const localDbHost = String(dbConfig.server || '').trim().toLowerCase();
@@ -1991,16 +2008,22 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
       (['127.0.0.1', 'localhost', '.'].includes(localDbHost) || ['127.0.0.1', 'localhost', '.'].includes(localAzHost))
     );
     const primaryHost = isThisLocalCentralHost ? '127.0.0.1' : rawHost;
-    const makePool = (host, timeoutMs = 10000) => new sql.ConnectionPool({
-      server: host,
-      database: String(branch.database_name).trim(),
-      user: String(branch.sql_user || '').trim(),
-      password: String(branch.sql_password || ''),
-      port: parseInt(branch.port, 10) || 1433,
-      connectionTimeout: timeoutMs,
-      requestTimeout: 30000,
-      options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
-    });
+    const makePool = (host, timeoutMs = 10000) => {
+      const p = new sql.ConnectionPool({
+        server: host,
+        database: String(branch.database_name).trim(),
+        user: String(branch.sql_user || '').trim(),
+        password: String(branch.sql_password || ''),
+        port: parseInt(branch.port, 10) || 1433,
+        connectionTimeout: timeoutMs,
+        requestTimeout: 30000,
+        options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
+      });
+      p.on('error', (poolErr) => {
+        console.warn(`Branch pool error (${poolKey}):`, poolErr && poolErr.message ? poolErr.message : poolErr);
+      });
+      return p;
+    };
     const pool = makePool(primaryHost, isThisLocalCentralHost ? 5000 : 10000);
     const connectingPromise = pool.connect().then(() => {
       branchPoolCache.set(poolKey, { pool, connectingPromise: null });
@@ -2128,9 +2151,34 @@ function handleHttpRequest(req, res, clientIp) {
 
   // --- CENTRAL UPDATE HUB (FOLDER-BASED: updates-repo/) ---
   if (pathname.startsWith('/updates/') && req.method === 'GET') {
-    const rawRel = decodeURIComponent(pathname.slice('/updates/'.length)).replace(/^\/+/, '');
-    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) ||
-        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx)$/i.test(rawRel)) {
+    const rawRel = decodeURIComponent(pathname.slice('/updates/'.length)).replace(/^\/+/, '').replace(/\\/g, '/');
+    const isAllowedUpdatePath = (
+      rawRel === 'version.json' ||
+      rawRel === 'package.json' ||
+      rawRel === 'server.js' ||
+      rawRel === 'auto-updater.js' ||
+      rawRel === 'github-sync.js' ||
+      rawRel === 'central-sync.js' ||
+      rawRel === 'app-release.apk' ||
+      rawRel === 'CarManagement.exe' ||
+      rawRel === 'Start-App.exe' ||
+      rawRel === 'Setup.exe' ||
+      rawRel === 'CreateAppShortcuts.exe' ||
+      rawRel === 'MakeShortcut.exe' ||
+      rawRel === 'Microsoft.Web.WebView2.Core.dll' ||
+      rawRel === 'Microsoft.Web.WebView2.WinForms.dll' ||
+      rawRel === 'Start-App-Silent.vbs' ||
+      rawRel === 'Start-Desktop-App-Silent.vbs' ||
+      rawRel === 'start-background-silent.vbs' ||
+      rawRel === 'Start-App.bat' ||
+      rawRel === 'Start-Desktop-App.bat' ||
+      rawRel.startsWith('public/') ||
+      rawRel.startsWith('android-system/www/') ||
+      rawRel.startsWith('android-system/android/app/src/main/assets/public/') ||
+      rawRel.startsWith('runtimes/')
+    );
+    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) || !isAllowedUpdatePath ||
+        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx|.*\.log)$/i.test(rawRel)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'Forbidden update path' }));
     }
@@ -2240,6 +2288,7 @@ function handleHttpRequest(req, res, clientIp) {
         return res.end(JSON.stringify({ success: false, error: 'Invalid payload' }));
       }
       const isForce = !!(parsed && parsed.force);
+      if (isForce && !requireAdmin(req, res)) return;
 
       try {
         try {
@@ -3072,17 +3121,18 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       const throttleKey = getThrottleKey(clientIp, username);
+      if (isIpThrottled(throttleKey)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 1 minute.' }));
+      }
+
       let user = null;
 
-      // 1. Check Nazhad master admin credentials (always allowed, even outside working hours, before SQL config, or if throttled)
+      // 1. Check Nazhad master admin credentials (always allowed, even outside working hours or before SQL config)
       const isUsernameAdmin = String(username).trim().toLowerCase() === 'nazhad';
       if (isUsernameAdmin && verifyEnvAdminPassword(String(password))) {
         user = { id: 1, User_: 'Nazhad', Username: 'Nazhad', Role: 'Admin', Role_: 'Admin', permetion: 'Admin' };
       } else {
-        if (isIpThrottled(throttleKey)) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 1 minute.' }));
-        }
         const masterAdmin = inMemoryImageUsers.find(u => {
           if (String(u.User_ || '').toLowerCase() !== String(username).trim().toLowerCase()) return false;
           if (u.on_off !== 'on' && u.on_off !== 'yes') return false;
@@ -3832,7 +3882,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       const Psulla = parsedPsulla;
-      const date_ = body.date_ || getLocalISODate();
+      const date_ = toValidDateOrNull(body.date_) || getBaghdadTodayStr();
       const user_ = session.username || 'user';
       const AA = String(body.AA || '').trim();
       const BBB = alignWithAATable(String(body.BBB || '').trim());
@@ -3846,23 +3896,31 @@ function handleHttpRequest(req, res, clientIp) {
         let insertedCount = 0;
 
         if (isSqlServerConnected && sql) {
-          for (const defectText of defects) {
-            const request = new sql.Request();
-            request.input('Psulla', sql.Int, Psulla);
-            request.input('Xx_', sql.NVarChar(250), defectText);
-            request.input('date_', sql.Date, date_);
-            request.input('user_', sql.NVarChar(50), user_);
-            request.input('AA', sql.NVarChar(50), AA);
-            request.input('BBB', sql.NVarChar(50), BBB);
-            request.input('CCC', sql.NVarChar(50), CCC);
-            request.input('DDD', sql.NVarChar(50), DDD);
-            request.input('EEE', sql.NVarChar(50), EEE);
+          const tx = new sql.Transaction();
+          await tx.begin();
+          try {
+            for (const defectText of defects) {
+              const request = new sql.Request(tx);
+              request.input('Psulla', sql.Int, Psulla);
+              request.input('Xx_', sql.NVarChar(250), defectText);
+              request.input('date_', sql.Date, date_);
+              request.input('user_', sql.NVarChar(50), user_);
+              request.input('AA', sql.NVarChar(50), AA);
+              request.input('BBB', sql.NVarChar(50), BBB);
+              request.input('CCC', sql.NVarChar(50), CCC);
+              request.input('DDD', sql.NVarChar(50), DDD);
+              request.input('EEE', sql.NVarChar(50), EEE);
 
-            await request.query(`
-              INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
-              VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
-            `);
-            insertedCount++;
+              await request.query(`
+                INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
+                VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
+              `);
+              insertedCount++;
+            }
+            await tx.commit();
+          } catch (txErr) {
+            try { await tx.rollback(); } catch (_) {}
+            throw txErr;
           }
         } else {
           for (const defectText of defects) {
@@ -4095,7 +4153,7 @@ function handleHttpRequest(req, res, clientIp) {
           if (existingRecord) {
             const updateReq = new sql.Request();
             updateReq.input('targetId', sql.Int, existingRecord.id);
-            updateReq.input('carNo', sql.NVarChar(50), cleanCarNo);
+            updateReq.input('carNo', sql.NVarChar(8), cleanCarNo.slice(0, 8));
             updateReq.input('bash', sql.NVarChar(30), cleanBash);
             updateReq.input('plet', sql.NVarChar(30), cleanPlet);
             updateReq.input('pic', sql.Image, picBuffer || null);
@@ -4117,7 +4175,7 @@ function handleHttpRequest(req, res, clientIp) {
             updateReq.input('inspector_name', sql.NVarChar(100), inspector_name ? String(inspector_name).trim().slice(0, 100) : null);
             updateReq.input('price', sql.NVarChar(50), price ? String(price).trim().slice(0, 50) : null);
             updateReq.input('result', sql.NVarChar(50), result ? String(result).trim().slice(0, 50) : null);
-            updateReq.input('expire_date', sql.Date, expire_date ? expire_date : null);
+            updateReq.input('expire_date', sql.Date, toValidDateOrNull(expire_date));
             updateReq.input('lab_name', sql.NVarChar(100), lab_name ? String(lab_name).trim().slice(0, 100) : null);
             updateReq.input('car_type', sql.NVarChar(100), car_type ? String(car_type).trim().slice(0, 100) : null);
             updateReq.input('Car_group', sql.NVarChar(40), (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null);
@@ -4459,14 +4517,6 @@ function handleHttpRequest(req, res, clientIp) {
             BEGIN
               SELECT NULL AS updatedId, 0 AS found;
             END
-          `;
-
-          // دڵنیابوون لە بوونی کۆڵۆمەکانی شوێنپێهەڵگرتنی VA و AZ لە خشتەی CAR_
-          await sql.query`
-            IF COL_LENGTH('dbo.CAR_', 'va_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'va_id') IS NULL ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'az_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'az_id') IS NULL ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
           `;
 
           const result = await request.query(updateQuery);
