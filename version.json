@@ -1,7 +1,7 @@
 {
-  "version": "1.8.99",
-  "build": 1434,
+  "version": "1.9.0",
+  "build": 1435,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.99: Move inspection & expiry dates under Lab/User header and place km/qurs before notes with updated Tab order",
-  "lastSha": "v1.8.99-cd-layout"
+  "description": "v1.9.0: Align Car Details Lab/User/Date 2x2 grid with equal sizing, lifted header & centered username",
+  "lastSha": "v1.9.0-cd-header-grid"
 }

@@ -939,19 +939,15 @@
             </div>
 
             <div class="cd-header-meta-fields">
-              <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
-                <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled readonly tabindex="-1" title="ناوی تاقیگە (جێگیر لە BranchConfigs)">
-                <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input cd-meta-pill-input cd-user-red" placeholder="کارمەند" disabled tabindex="-1" title="ناوی بەکارهێنەری تۆمارکردن">
+              <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled readonly tabindex="-1" title="ناوی تاقیگە (جێگیر لە BranchConfigs)">
+              <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input cd-meta-pill-input cd-user-red" placeholder="کارمەند" disabled tabindex="-1" title="ناوی بەکارهێنەری تۆمارکردن" style="text-align:center !important;">
+              <div class="cd-meta-date-cell">
+                <label class="cd-meta-date-label">بەرواری پشکنین</label>
+                <input type="date" id="cd-date_" readonly tabindex="-1" class="cd-meta-pill-input cd-meta-date-input">
               </div>
-              <div class="cd-header-dates-row" style="display:flex; gap:0.4rem; align-items:flex-end; flex-wrap:wrap;">
-                <div style="display:flex; flex-direction:column; gap:1px;">
-                  <label style="font-size:0.68rem; color:var(--text-muted); margin:0;">بەرواری پشکنین</label>
-                  <input type="date" id="cd-date_" readonly tabindex="-1" style="width:128px; font-size:0.78rem; font-weight:600; opacity:0.85; cursor:not-allowed; background:rgba(0,0,0,0.22); padding:0.2rem 0.35rem; height:28px; min-height:28px; text-align:center; border-radius:6px;">
-                </div>
-                <div style="display:flex; flex-direction:column; gap:1px;">
-                  <label style="font-size:0.68rem; color:var(--text-muted); margin:0;">بەسەرچوون</label>
-                  <input type="text" id="cd-expiryDate" required readonly tabindex="-1" style="width:105px; font-size:0.78rem; font-weight:600; opacity:0.85; cursor:not-allowed; background:rgba(0,0,0,0.22); padding:0.2rem 0.35rem; height:28px; min-height:28px; text-align:center; direction:ltr; border-radius:6px;">
-                </div>
+              <div class="cd-meta-date-cell">
+                <label class="cd-meta-date-label">بەسەرچوون</label>
+                <input type="text" id="cd-expiryDate" required readonly tabindex="-1" class="cd-meta-pill-input cd-meta-date-input" style="direction:ltr;">
               </div>
             </div>
           </div>
