@@ -1738,6 +1738,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Login Form — Strict Server-Side Authentication (No Client-Side Password Bypass)
+    let sessionAdminPasswordMem = '';
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
       loginForm.addEventListener('submit', async (e) => {
@@ -1753,6 +1754,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // ─── SERVER API LOGIN FOR ALL USERS INCLUDING NAZHAD (ADMIN) ───
         const isOfflineAdminCreds = (username.trim().toLowerCase() === 'nazhad' && password.trim() === '1818@1818');
         const enterOfflineAdminConfig = () => {
+          sessionAdminPasswordMem = password;
           workingHoursState.adminDismissedLoginOverlay = true;
           state.currentUser = { Username: 'Nazhad', Permission: 'admin', offlineConfigOnly: true };
           state.sessionToken = 'offline-admin-config';
@@ -1783,6 +1785,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
           if (data.success && data.token) {
             workingHoursState.adminDismissedLoginOverlay = false;
+            if (username.trim().toLowerCase() === 'nazhad' || String((data.user && (data.user.Role || data.user.Permission)) || '').toLowerCase() === 'admin') {
+              sessionAdminPasswordMem = password;
+            }
             state.currentUser = data.user;
             state.sessionToken = data.token;
             safeStorageSet('sessionStorage', 'car_app_user', JSON.stringify(data.user));
@@ -1821,6 +1826,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Logout
     logoutBtn.addEventListener('click', () => {
+      sessionAdminPasswordMem = '';
       state.currentUser = null;
       state.sessionToken = '';
       safeStorageRemove('sessionStorage', 'car_app_user');
@@ -2180,18 +2186,34 @@ document.addEventListener('DOMContentLoaded', () => {
         // On Windows Desktop, clear any remote :3002 hub override so the local server connects directly to the selected branch SQL Server & database
         safeStorageRemove('localStorage', 'car_app_server_url');
         if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
-        const adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+        let adminPassword = document.getElementById('cfg-admin-password') ? document.getElementById('cfg-admin-password').value.trim() : '';
+        if (!adminPassword && sessionAdminPasswordMem) {
+          adminPassword = sessionAdminPasswordMem;
+        }
         if (sqlStatusBanner && sqlStatusText) {
           sqlStatusBanner.className = 'config-status-banner';
           sqlStatusText.textContent = '⏳ وەرگرتنی کۆنفیگرەیشن لە تەیبڵی ناوەندی و پەیوەندیکردن...';
         }
         try {
-          const res = await authFetch('/api/apply-branch-config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ branchId, adminPassword })
-          });
-          const data = await res.json();
+          const sendApplyBranch = async (passToSend) => {
+            const r = await authFetch('/api/apply-branch-config', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ branchId, adminPassword: passToSend })
+            });
+            return { res: r, data: await r.json() };
+          };
+          let { res, data } = await sendApplyBranch(adminPassword);
+          if (res.status === 403 && !adminPassword) {
+            const prompted = window.prompt('🔐 تێپەڕەوشەی ئەدمین بنووسە بۆ گۆڕینی سێرڤەر:');
+            if (prompted && prompted.trim()) {
+              adminPassword = prompted.trim();
+              sessionAdminPasswordMem = adminPassword;
+              const retryResult = await sendApplyBranch(adminPassword);
+              res = retryResult.res;
+              data = retryResult.data;
+            }
+          }
           if (res.ok && data.success) {
             if (data.branchName) {
               safeStorageSet('localStorage', 'activeBranchName', String(data.branchName).trim());
