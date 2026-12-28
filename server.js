@@ -1145,6 +1145,28 @@ async function initSqlServer(config) {
 
     try {
       await sql.query`
+        IF OBJECT_ID(N'dbo.Address', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.Address (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [address_name] [nvarchar](50) NULL
+            );
+        END
+
+        IF OBJECT_ID(N'dbo.CarGroup', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.CarGroup (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [group_name] [nvarchar](50) NULL
+            );
+        END
+      `;
+    } catch (addrGrpErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] Address/CarGroup check skipped:`, addrGrpErr.message);
+    }
+
+    try {
+      await sql.query`
         IF OBJECT_ID(N'dbo.XXX', N'U') IS NULL
         BEGIN
             CREATE TABLE dbo.XXX (
