@@ -1254,6 +1254,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
         if ((perm === 'admin' || perm === 'data') && typeof loadDefectsSuggestions === 'function') {
           loadDefectsSuggestions();
         }
@@ -2229,6 +2230,7 @@ document.addEventListener('DOMContentLoaded', () => {
             applyActiveLabNameToForms();
             alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
             if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
             if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
             if (typeof loadUsersList === 'function') loadUsersList();
           } else {
@@ -2576,6 +2578,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (result.success && result.connected) {
             alert(`Successfully switched to: ${selected.server} (${selected.database})`);
             if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
           } else {
             alert(result.error ? result.error : `Saved profile, but connection warning: ${result.lastSqlError || 'Check IP/Credentials'}`);
           }
@@ -2681,6 +2684,7 @@ document.addEventListener('DOMContentLoaded', () => {
           alert(data.message || '✅ ڕێکخستنەکان بە سەرکەوتوویی پاشەکەوتکران');
           await fetchServerStatus();
           if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+        if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
         } else {
           alert('✅ ڕێکخستنەکان پاشەکەوتکران: ' + (data.message || 'پاشەکەوتکراوە'));
         }
@@ -4292,32 +4296,14 @@ document.addEventListener('DOMContentLoaded', () => {
         ]);
         if (cgRes && cgRes.ok) {
           const cgData = await cgRes.json();
-          if (cgData && cgData.success && Array.isArray(cgData.groups) && cgData.groups.length > 0 && Array.isArray(window.carGroupList)) {
-            const seen = new Set();
-            const merged = [];
-            for (const item of [...cgData.groups, ...window.carGroupList]) {
-              const v = String(item || '').trim();
-              if (v && !seen.has(v)) {
-                seen.add(v);
-                merged.push(v);
-              }
-            }
-            window.carGroupList.splice(0, window.carGroupList.length, ...merged);
+          if (cgData && cgData.success && Array.isArray(cgData.groups) && Array.isArray(window.carGroupList)) {
+            window.carGroupList.splice(0, window.carGroupList.length, ...cgData.groups);
           }
         }
         if (addrRes && addrRes.ok) {
           const addrData = await addrRes.json();
-          if (addrData && addrData.success && Array.isArray(addrData.addresses) && addrData.addresses.length > 0 && Array.isArray(window.addressList)) {
-            const seen = new Set();
-            const merged = [];
-            for (const item of [...addrData.addresses, ...window.addressList]) {
-              const v = String(item || '').trim();
-              if (v && !seen.has(v)) {
-                seen.add(v);
-                merged.push(v);
-              }
-            }
-            window.addressList.splice(0, window.addressList.length, ...merged);
+          if (addrData && addrData.success && Array.isArray(addrData.addresses) && Array.isArray(window.addressList)) {
+            window.addressList.splice(0, window.addressList.length, ...addrData.addresses);
           }
         }
       } catch (err) {
