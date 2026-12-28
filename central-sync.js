@@ -284,7 +284,7 @@ async function syncBranchToCentral(sql, dbConfig, options = {}) {
     while (true) {
       const result = await sql.query(`
         SELECT TOP (${batchSize})
-          id, sync_uuid, carNo, bash, plet, pic, date_into, Nnote, uuser, bar_, N_pshknin,
+          id, sync_uuid, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
           driver_name, mobile, address, chassis, color, gear, fuel, pistons,
           inspector_name, price, result, expire_date, lab_name,
           car_type, Car_group, Model, qamara, user_reg, time_reg, time_into, km, qurs
@@ -302,7 +302,7 @@ async function syncBranchToCentral(sql, dbConfig, options = {}) {
         carNo: r.carNo,
         bash: r.bash,
         plet: r.plet,
-        picBase64: r.pic ? Buffer.from(r.pic).toString('base64') : null,
+        picBase64: null,
         date_into: r.date_into,
         Nnote: r.Nnote ? String(r.Nnote).trim() : null,
         uuser: r.uuser,
