@@ -1,7 +1,7 @@
 {
-  "version": "1.9.1",
-  "build": 1436,
+  "version": "1.9.2",
+  "build": 1437,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.1: Format inspection date (#cd-date_) strictly as yyyy-MM-dd",
-  "lastSha": "v1.9.1-date-format"
+  "description": "v1.9.2: Reload every tab fresh on click while keeping unified carNo/bash/plet/N_pshknin across forms",
+  "lastSha": "v1.9.2-fresh-tabs-unified-car"
 }

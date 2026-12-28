@@ -226,8 +226,104 @@ document.addEventListener('DOMContentLoaded', () => {
       savedServers: [],
       queuedDefects: [],
       defectsList: [],
-      lastCarRecord: null
+      lastCarRecord: null,
+      sharedVehicleContext: { carNo: '', bash: '', plet: '', nPshknin: '' }
     };
+
+    function normalizeSharedCarNo(val) {
+      return String(val || '')
+        .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+        .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+        .trim().toUpperCase();
+    }
+
+    function setSharedVehicleContext(carNo, bash, plet, nPshknin) {
+      const cleanCarNo = normalizeSharedCarNo(carNo);
+      const cleanBash = String(bash || '').trim();
+      const cleanPlet = String(plet || '').trim();
+      const prevNPshknin = (state.sharedVehicleContext && state.sharedVehicleContext.nPshknin) || '';
+      const cleanNPshknin = nPshknin !== undefined ? String(nPshknin || '').trim() : prevNPshknin;
+      state.sharedVehicleContext = {
+        carNo: cleanCarNo,
+        bash: cleanBash,
+        plet: cleanPlet,
+        nPshknin: cleanNPshknin
+      };
+    }
+
+    function clearSharedVehicleContext() {
+      state.sharedVehicleContext = { carNo: '', bash: '', plet: '', nPshknin: '' };
+    }
+
+    function applySharedVehicleContextTo(viewId) {
+      const ctx = state.sharedVehicleContext || {};
+      if (!ctx.carNo && !ctx.bash && !ctx.plet && !ctx.nPshknin) return;
+
+      if (viewId === 'scanner') {
+        const carEl = document.getElementById('car-carNo');
+        const bashEl = document.getElementById('car-bash');
+        const pletEl = document.getElementById('car-plet');
+        const nPshkninEl = document.getElementById('car-N_pshknin');
+        if (carEl && ctx.carNo) carEl.value = ctx.carNo;
+        if (bashEl && ctx.bash) bashEl.value = ctx.bash;
+        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
+        if (nPshkninEl && ctx.nPshknin) nPshkninEl.value = ctx.nPshknin;
+      } else if (viewId === 'car-details') {
+        const carEl = document.getElementById('cd-carNo');
+        const bashEl = document.getElementById('cd-bash');
+        const pletEl = document.getElementById('cd-plet');
+        const nPshkninEl = document.getElementById('cd-N_pshknin');
+        if (carEl && ctx.carNo) carEl.value = ctx.carNo;
+        if (bashEl && ctx.bash) bashEl.value = ctx.bash;
+        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
+        if (nPshkninEl && ctx.nPshknin) nPshkninEl.value = ctx.nPshknin;
+      } else if (viewId === 'defects') {
+        const carEl = document.getElementById('df-AA');
+        const bashEl = document.getElementById('df-BBB');
+        const pletEl = document.getElementById('df-CCC');
+        const nPshkninEl = document.getElementById('df-DDD');
+        if (carEl && ctx.carNo) carEl.value = ctx.carNo;
+        if (bashEl && ctx.bash) bashEl.value = ctx.bash;
+        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
+        if (nPshkninEl && ctx.nPshknin) nPshkninEl.value = ctx.nPshknin;
+      } else if (viewId === 'search') {
+        const carEl = document.getElementById('search-car-no');
+        const bashEl = document.getElementById('search-car-bash');
+        const pletEl = document.getElementById('search-car-plet');
+        if (carEl && ctx.carNo) carEl.value = ctx.carNo;
+        if (bashEl && ctx.bash) bashEl.value = ctx.bash;
+        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
+      }
+    }
+
+    function bindSharedVehicleContextInputs() {
+      const formGroups = [
+        { carId: 'car-carNo', bashId: 'car-bash', pletId: 'car-plet', nPshkninId: 'car-N_pshknin' },
+        { carId: 'cd-carNo', bashId: 'cd-bash', pletId: 'cd-plet', nPshkninId: 'cd-N_pshknin' },
+        { carId: 'df-AA', bashId: 'df-BBB', pletId: 'df-CCC', nPshkninId: 'df-DDD' },
+        { carId: 'search-car-no', bashId: 'search-car-bash', pletId: 'search-car-plet', nPshkninId: null }
+      ];
+      formGroups.forEach(group => {
+        const carEl = document.getElementById(group.carId);
+        const bashEl = document.getElementById(group.bashId);
+        const pletEl = document.getElementById(group.pletId);
+        const nPshkninEl = group.nPshkninId ? document.getElementById(group.nPshkninId) : null;
+        const syncFromGroup = () => {
+          setSharedVehicleContext(
+            carEl ? carEl.value : '',
+            bashEl ? bashEl.value : '',
+            pletEl ? pletEl.value : '',
+            nPshkninEl ? nPshkninEl.value : undefined
+          );
+        };
+        [carEl, bashEl, pletEl, nPshkninEl].forEach(el => {
+          if (!el || el.dataset.sharedCtxBound === '1') return;
+          el.dataset.sharedCtxBound = '1';
+          el.addEventListener('input', syncFromGroup);
+          el.addEventListener('change', syncFromGroup);
+        });
+      });
+    }
 
     // Helper for branch-aware headers (Android APK & remote server mode)
     function getBranchRoutingHeaders() {
@@ -1166,13 +1262,91 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (target === 'sql-config') {
           promptAdminAuthForSqlConfig(() => {
-            showView('sql-config');
+            reloadTabAsFreshLogin('sql-config');
           });
         } else {
-          showView(target);
+          reloadTabAsFreshLogin(target);
         }
       });
     });
+
+    function resetSearchViewFresh() {
+      if (typeof clearSearchInputs === 'function') clearSearchInputs(false);
+      const cnt = document.getElementById('search-count-badge');
+      const tb = document.getElementById('search-results-tbody');
+      if (cnt) cnt.style.display = 'none';
+      if (tb) {
+        tb.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem 1rem;">
+              <i data-lucide="search" style="width: 32px; height: 32px; stroke-width: 1.5; margin-bottom: 0.5rem; display: inline-block; opacity: 0.6;"></i>
+              <div style="font-size: 0.95rem; font-weight: 600;">تکایە زانیارییەکانی گەڕان (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) پڕبکەرەوە و دوگمەی گەڕان دابگرە</div>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">گەڕان بۆ سەرجەم بەروارەکان بەبێ سنووردارکردن ئەنجام دەدرێت</div>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    function resetDefectsViewFresh() {
+      state.queuedDefects = [];
+      if (typeof renderDefectsGrid === 'function') renderDefectsGrid();
+      const ids = ['df-AA', 'df-BBB', 'df-CCC', 'df-DDD', 'df-Psulla', 'df-group-input', 'df-code-input', 'df-Xx_', 'df-Xx_-select'];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      ['df-plet-dropdown-menu', 'df-group-dropdown-menu', 'df-xx-dropdown-menu'].forEach(id => {
+        const menu = document.getElementById(id);
+        if (menu) menu.style.display = 'none';
+      });
+      const dfDateEl = document.getElementById('df-date_');
+      if (dfDateEl && typeof getLocalISODate === 'function') dfDateEl.value = getLocalISODate();
+    }
+
+    function resetAddDefectViewFresh() {
+      ['xxx-defect-id-input', 'xxx-defect-group-input', 'xxx-defect-input'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const menu = document.getElementById('xxx-defect-group-dropdown-menu');
+      if (menu) menu.style.display = 'none';
+      const fb = document.getElementById('xxx-defect-feedback');
+      if (fb) fb.style.display = 'none';
+    }
+
+    function reloadTabAsFreshLogin(viewId) {
+      if (typeof applyActiveLabNameToForms === 'function') applyActiveLabNameToForms();
+      if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+      if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
+
+      if (viewId === 'scanner') {
+        if (typeof resetScannerForm === 'function') resetScannerForm();
+      } else if (viewId === 'car-details') {
+        if (typeof window.clearCarDetailsAllFields === 'function') window.clearCarDetailsAllFields(true);
+      } else if (viewId === 'defects') {
+        resetDefectsViewFresh();
+      } else if (viewId === 'search') {
+        resetSearchViewFresh();
+      } else if (viewId === 'add-defect') {
+        resetAddDefectViewFresh();
+      } else if (viewId === 'users') {
+        if (typeof resetUserEditMode === 'function') resetUserEditMode();
+      } else if (viewId === 'admin-setup') {
+        if (typeof loadActiveBranchPrintProfile === 'function') loadActiveBranchPrintProfile(true);
+        if (typeof fetchServerStatus === 'function') fetchServerStatus();
+      } else if (viewId === 'system-update') {
+        if (typeof loadSystemVersion === 'function') loadSystemVersion();
+      } else if (viewId === 'central-barcode') {
+        if (typeof resetBcForm === 'function') resetBcForm();
+        const cbInput = document.getElementById('central-barcode-input');
+        if (cbInput) cbInput.value = '';
+      }
+
+      showView(viewId);
+      applySharedVehicleContextTo(viewId);
+      bindSharedVehicleContextInputs();
+    }
 
     // --- 2. AUTHENTICATION & UI STATE ---
     function updateSessionUI() {
@@ -1713,6 +1887,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         disableAllBrowserAutofill();
         bindEnterNavigationToAllInputs();
+        bindSharedVehicleContextInputs();
       } catch (initErr) {
         console.warn('Init helper error:', initErr);
       }
@@ -1833,6 +2008,7 @@ document.addEventListener('DOMContentLoaded', () => {
       sessionAdminPasswordMem = '';
       state.currentUser = null;
       state.sessionToken = '';
+      clearSharedVehicleContext();
       safeStorageRemove('sessionStorage', 'car_app_user');
       safeStorageRemove('sessionStorage', 'car_app_token');
       safeStorageRemove('localStorage', 'car_app_user');
@@ -3352,6 +3528,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const btnSearchClear = document.getElementById('btn-search-clear');
       if (btnSearchClear) {
         btnSearchClear.addEventListener('click', () => {
+          clearSharedVehicleContext();
           clearSearchInputs(true);
           const cnt = document.getElementById('search-count-badge');
           const tb = document.getElementById('search-results-tbody');
@@ -4957,6 +5134,7 @@ document.addEventListener('DOMContentLoaded', () => {
             alert('✅ زانیاری و وێنەی ئۆتۆمبێل بە سەرکەوتوویی لە سیستەم پاشەکەوت کرا!');
           }
           state.lastCarRecord = payload;
+          setSharedVehicleContext(payload.carNo, payload.bash, payload.plet, payload.N_pshknin);
           resetScannerForm();
           loadCarRecords();
         } else {
@@ -5518,6 +5696,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         showView('car-details');
         populateCarDetailsForm(rec, 'لە ئەرشیفەوە (بەروار و بەسەرچوون و بارکۆد پارێزراون)', { preserveImmutable: true });
+        setSharedVehicleContext(rec.carNo, rec.bash, rec.plet, rec.N_pshknin);
 
         // پڕکردنەوەی فۆرمی تۆمارکردنی کەموکوڕی ئۆتۆمبێل بە مەرجی ئەوەی داتای ئەمڕۆ بێت
         const recDateStr = formatDateDisplay(rec.date_into || rec.date_);
@@ -6232,7 +6411,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ─── پاککردنەوەی تەواوی خانەکانی فۆرمی وردەکاری ئۆتۆمبێل پاش تەواوبوونی چاپ ───
-    window.clearCarDetailsAllFields = function () {
+    window.clearCarDetailsAllFields = function (preserveSharedContext = false) {
+      if (!preserveSharedContext) {
+        clearSharedVehicleContext();
+      }
       window.__preserveArchiveImmutableFields = false;
       window.__archiveOriginalVaId = null;
       window.__archiveOriginalCarNo = '';
