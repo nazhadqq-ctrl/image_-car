@@ -5041,6 +5041,30 @@ function handleHttpRequest(req, res, clientIp) {
       }));
     }
 
+    const normalizeRrText = (str) => {
+      if (!str) return '';
+      return String(str)
+        .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
+        .replace(/ـ/g, '')
+        .replace(/[ەھه]/g, 'ه')
+        .replace(/[ییيىێ]/g, 'ی')
+        .replace(/[ۆوؤ]/g, 'و')
+        .replace(/[کك]/g, 'ک')
+        .replace(/[ڵل]/g, 'ل')
+        .replace(/[ڕر]/g, 'ر')
+        .toLowerCase()
+        .trim();
+    };
+    const targetBash = normalizeRrText(qBash);
+    const targetPlet = normalizeRrText(qPlet);
+    const rrCacheKey = `${qCarNo}|${targetBash}|${targetPlet}`;
+    global.__rrLookupCache = global.__rrLookupCache || new Map();
+    const cachedRr = global.__rrLookupCache.get(rrCacheKey);
+    if (cachedRr && (Date.now() - cachedRr.ts) < 5 * 60 * 1000) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: true, cached: true, record: cachedRr.record }));
+    }
+
     (async () => {
       try {
         let taqegaPool = await azService.getPool();
@@ -5081,27 +5105,9 @@ function handleHttpRequest(req, res, clientIp) {
           return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک بەم ژمارەیە لە خشتەی RR نەدۆزرایەوە' }));
         }
 
-        const normalizeText = (str) => {
-          if (!str) return '';
-          return String(str)
-            .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
-            .replace(/ـ/g, '')
-            .replace(/[ەھه]/g, 'ه')
-            .replace(/[ییيىێ]/g, 'ی')
-            .replace(/[ۆوؤ]/g, 'و')
-            .replace(/[کك]/g, 'ک')
-            .replace(/[ڵل]/g, 'ل')
-            .replace(/[ڕر]/g, 'ر')
-            .toLowerCase()
-            .trim();
-        };
-
-        const targetBash = normalizeText(qBash);
-        const targetPlet = normalizeText(qPlet);
-
         const matched = result.recordset.find(row => {
-          const rBash = normalizeText(row.bash);
-          const rPlet = normalizeText(row.plet);
+          const rBash = normalizeRrText(row.bash);
+          const rPlet = normalizeRrText(row.plet);
           const bMatch = !targetBash || rBash === targetBash;
           const pMatch = !targetPlet || rPlet === targetPlet;
           return bMatch && pMatch;
@@ -5113,25 +5119,32 @@ function handleHttpRequest(req, res, clientIp) {
         }
 
         const rawShassy = matched.shassy ? String(matched.shassy).trim() : (matched.qamara ? String(matched.qamara).trim() : '');
+        const rrRecord = {
+          id: matched.id,
+          CarNo: matched.Auto_no ? String(matched.Auto_no).trim() : qCarNo,
+          bash: matched.bash,
+          plet: matched.plet,
+          SashiNo: rawShassy || null,
+          CarClass: matched.car_type ? String(matched.car_type).trim() : null,
+          CelenderNo: (matched.Celender !== null && matched.Celender !== undefined && String(matched.Celender).trim() !== '') ? matched.Celender : null,
+          Color: matched.Color ? String(matched.Color).trim() : null,
+          fuelType: matched.Feul ? String(matched.Feul).trim() : null,
+          GroupCar: matched.Group ? String(matched.Group).trim() : null,
+          CarModul: matched.model ? String(matched.model).trim() : null,
+          GerType: matched.Gear ? String(matched.Gear).trim() : null,
+          OwnerName: matched.Name_ ? String(matched.Name_).trim() : null,
+          Mobile: matched.Mobile ? String(matched.Mobile).trim() : null
+        };
+        if (global.__rrLookupCache.size >= 500) {
+          const firstKey = global.__rrLookupCache.keys().next().value;
+          if (firstKey) global.__rrLookupCache.delete(firstKey);
+        }
+        global.__rrLookupCache.set(rrCacheKey, { ts: Date.now(), record: rrRecord });
+
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
           success: true,
-          record: {
-            id: matched.id,
-            CarNo: matched.Auto_no ? String(matched.Auto_no).trim() : qCarNo,
-            bash: matched.bash,
-            plet: matched.plet,
-            SashiNo: rawShassy || null,
-            CarClass: matched.car_type ? String(matched.car_type).trim() : null,
-            CelenderNo: (matched.Celender !== null && matched.Celender !== undefined && String(matched.Celender).trim() !== '') ? matched.Celender : null,
-            Color: matched.Color ? String(matched.Color).trim() : null,
-            fuelType: matched.Feul ? String(matched.Feul).trim() : null,
-            GroupCar: matched.Group ? String(matched.Group).trim() : null,
-            CarModul: matched.model ? String(matched.model).trim() : null,
-            GerType: matched.Gear ? String(matched.Gear).trim() : null,
-            OwnerName: matched.Name_ ? String(matched.Name_).trim() : null,
-            Mobile: matched.Mobile ? String(matched.Mobile).trim() : null
-          }
+          record: rrRecord
         }));
       } catch (err) {
         console.error('/api/find-car-rr error:', err);

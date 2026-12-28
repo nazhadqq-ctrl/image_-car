@@ -5612,6 +5612,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       try {
         const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}&todayOnly=1`;
+        const rrPromise = fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick).catch(() => null);
         const res = await authFetch(qUrl);
         const data = await res.json();
 
@@ -5644,16 +5645,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                    <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#34d399;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>`;
           }
 
-          // ══════════════════════════════════════════════════════════════════════════════
-          // 🚗 دوای دڵنیایی دان لەسەر تۆماربوونی وێنە، بانگکردنی ڤۆیدی هێنانەوەی زانیارییەکانی تر لە (T_2023.dbo.RR)
-          // بە مەرجی: (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
-          // ══════════════════════════════════════════════════════════════════════════════
-          let rrRecord = null;
-          try {
-            rrRecord = await fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick);
-          } catch (rrErr) {
-            console.warn('RR fetch error:', rrErr);
-          }
+          const rrRecord = await rrPromise;
 
           if (statusBadge && rrRecord) {
             statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${Number(rec.id) || 0}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${escapeHtml(rrRecord.SashiNo || '—')}، مۆدێل: ${escapeHtml(rrRecord.CarModul || '—')}، جۆر: ${escapeHtml(rrRecord.CarClass || '—')}، ڕەنگ: ${escapeHtml(rrRecord.Color || '—')}) بە سەرکەوتوویی هێنرانەوە</span>
