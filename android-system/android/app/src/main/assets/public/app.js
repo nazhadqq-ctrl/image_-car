@@ -4907,6 +4907,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       try {
+        // پشکنینی پێشوەختە: ئایا ئەم (ژمارەی ئۆتۆمبێل + بەش + پارێزگا)یە پێشتر لە هەمان ڕۆژدا تۆمار کراوە؟
+        if (bash && plet && typeof window.checkSameDayRegisteredWarning === 'function') {
+          await window.checkSameDayRegisteredWarning(carNo, bash, plet, true);
+        }
         const res = await authFetch('/api/car-records', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -5004,8 +5008,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const sizeBadge = document.getElementById('image-size-badge');
         const gpsOvl = document.getElementById('gps-overlay-label');
 
-        if (!bash || !plet || !nPshknin) {
+        if (!bash || !plet) {
           if (badge) badge.style.display = 'none';
+          return;
+        }
+
+        // ١. پشکنینی هەمان ڕۆژ بە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا)
+        if (!nPshknin) {
+          if (typeof window.checkSameDayRegisteredWarning === 'function') {
+            await window.checkSameDayRegisteredWarning(cleanNo, bash, plet, false);
+          }
           return;
         }
 
@@ -5047,6 +5059,43 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch (_) { }
     }
+
+    // ─── ڤۆیدی پشکنینی تۆماربوونی پێشوەختە لە هەمان ڕۆژدا بە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) ───
+    window.checkSameDayRegisteredWarning = async function (carNo, bash, plet, isBeforeSave = false) {
+      const cleanNo = String(carNo || '').trim().toUpperCase();
+      const cleanBash = String(bash || '').trim();
+      const cleanPlet = String(plet || '').trim();
+      const badge = document.getElementById('car-search-status-badge');
+      if (!cleanNo || !cleanBash || !cleanPlet) return null;
+
+      try {
+        const url = `${getApiBase()}/api/search?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(cleanBash)}&plet=${encodeURIComponent(cleanPlet)}&todayOnly=1`;
+        const res = await authFetch(url);
+        if (!res.ok) return null;
+        const list = await res.json();
+        if (Array.isArray(list) && list.length > 0) {
+          const existing = list[0];
+          if (badge) {
+            badge.style.display = 'flex';
+            badge.style.background = 'rgba(245, 158, 11, 0.18)';
+            badge.style.border = '1.5px solid #f59e0b';
+            badge.style.color = '#fbbf24';
+            badge.innerHTML = `
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <span style="font-size:1.2rem;">⚠️</span>
+                <span><strong>ئاگاداری:</strong> ئەم ژمارەیە (${escapeHtml(cleanNo)} — ${escapeHtml(cleanPlet)} / ${escapeHtml(cleanBash)}) پێشتر لە هەمان ڕۆژدا تۆمار کراوە (تۆماری #${Number(existing.id) || 0}، پشکنین: ${escapeHtml(existing.N_pshknin || '-')}).</span>
+              </div>
+              <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;color:#fbbf24;cursor:pointer;font-weight:bold;margin-right:auto;">✕</button>
+            `;
+          }
+          if (isBeforeSave) {
+            console.warn(`Same-day duplicate notice: ${cleanNo} (${cleanPlet}/${cleanBash}) already exists (#${existing.id})`);
+          }
+          return existing;
+        }
+      } catch (_) {}
+      return null;
+    };
 
     const btnSaveScanner = document.getElementById('btn-save-scanner');
     if (btnSaveScanner) {
@@ -6286,8 +6335,13 @@ document.addEventListener('DOMContentLoaded', () => {
           record = await res.json();
         }
 
-        if (!record || (!record.id && !record.carNo)) {
-          alert(`⚠️ هیچ تۆمارێکی وێنە و پشکنین بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${plet} + ${bash} + ${N_pshknin}) بۆ بەرواری ئەمڕۆ (${dateInto}) نەدۆزرایەوە!\n\nدڵنیایی ڕاکێشان نادرێت تاوەکو تۆمار لە سیستەمدا بوونی نەبێت.`);
+        if (!record || !record.id) {
+          alert(`⛔ چاپکردن ڕێگەپێدراو نییە:\n\nهیچ تۆمارێکی پاشەکەوتکراو لە خشتەی CAR_ بۆ ئۆتۆمبێلی (${carNo}) بە مەرجەکانی (${plet} + ${bash} + ${N_pshknin}) بۆ ئەمڕۆ (${dateInto}) نەدۆزرایەوە!`);
+          return;
+        }
+
+        if (!record.result || !String(record.result).trim()) {
+          alert(`⛔ چاپکردن ڕێگەپێدراو نییە:\n\nداتای ئەنجامی پشکنین هێشتا لە خشتەی (CAR_) پاشەکەوت نەکراوە. تکایە سەرەتا دوگمەی (پاشەکەوتکردن) دابگرە، پاشان پسووڵەکە چاپ بکە.`);
           return;
         }
 
@@ -6301,44 +6355,16 @@ document.addEventListener('DOMContentLoaded', () => {
           assuranceBadge.innerHTML = `
           <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
             <span style="font-size:1.2rem;">✅</span>
-            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> زانیاری و وێنەی ئۆتۆمبێلی (${escapeHtml(carNo)}) بە سەرکەوتوویی ڕاکێشرا بۆ ئەمڕۆ (${escapeHtml(dateInto)}). سەرجەم ٥ مەرجەکە تەواون و زانیارییەکان تێکەڵاو نین.</span>
-            <span style="background:rgba(16,185,129,0.25); border:1px solid #10b981; padding:2px 8px; border-radius:4px; font-size:0.75rem;">تۆماری #${Number(record.id) || 0}</span>
+            <span><strong>دڵنیایی درا بە ڕاکێشان:</strong> داتای ڕاستەوخۆ لە خشتەی CAR_ بۆ ئۆتۆمبێلی (${escapeHtml(record.carNo || carNo)}) ڕاکێشرا (تۆماری #${Number(record.id)}).</span>
           </div>
           <span style="color:#6ee7b7; font-size:0.82rem; font-weight:bold; white-space:nowrap;">چاپ دەکرێت 🖨️</span>
         `;
         }
 
-        record.carNo = carNo || record.carNo;
-        record.bash = bash || record.bash;
-        record.plet = plet || record.plet;
-        record.N_pshknin = N_pshknin || record.N_pshknin;
-        record.Car_group = (document.getElementById('cd-carGroup') && document.getElementById('cd-carGroup').value.trim()) || record.Car_group;
-        record.car_type = (document.getElementById('cd-carType') && document.getElementById('cd-carType').value.trim()) || record.car_type;
-        record.Model = (document.getElementById('cd-model') && document.getElementById('cd-model').value.trim()) || record.Model;
-        record.driver_name = (document.getElementById('cd-driverName') && document.getElementById('cd-driverName').value.trim()) || record.driver_name;
-        record.mobile = (document.getElementById('cd-mobile') && document.getElementById('cd-mobile').value.trim()) || record.mobile;
-        record.address = (document.getElementById('cd-address') && document.getElementById('cd-address').value.trim()) || record.address;
-        record.chassis = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.chassis;
-        record.qamara = (document.getElementById('cd-chassis') && document.getElementById('cd-chassis').value.trim()) || record.qamara || record.chassis;
-        record.color = (document.getElementById('cd-color') && document.getElementById('cd-color').value.trim()) || record.color;
-        record.gear = (document.getElementById('cd-gearType') && document.getElementById('cd-gearType').value.trim()) || record.gear;
-        record.fuel = (document.getElementById('cd-fuelType') && document.getElementById('cd-fuelType').value.trim()) || record.fuel;
-        record.pistons = (document.getElementById('cd-pistons') && document.getElementById('cd-pistons').value.trim()) || record.pistons;
-        record.price = (document.getElementById('cd-inspectionPrice') && document.getElementById('cd-inspectionPrice').value.trim()) || record.price;
-        record.result = result || record.result || 'دەرچووە';
-        record.bar_ = (document.getElementById('cd-barcode') && document.getElementById('cd-barcode').value.trim()) || record.bar_;
-        record.Nnote = (document.getElementById('cd-notes') && document.getElementById('cd-notes').value.trim()) || record.Nnote;
-        record.date_into = (document.getElementById('cd-date_') && document.getElementById('cd-date_').value.trim()) || record.date_into;
-        record.expire_date = (document.getElementById('cd-expiryDate') && document.getElementById('cd-expiryDate').value.trim()) || record.expire_date;
-        record.lab_name = (document.getElementById('cd-labName') && document.getElementById('cd-labName').value.trim()) || record.lab_name;
-        const formUser = (document.getElementById('cd-username') && document.getElementById('cd-username').value.trim()) || (state.currentUser && state.currentUser.Username) || record.user_reg || 'کارمەند';
-        record.user_reg = formUser;
-        record.km = (document.getElementById('cd-km') && document.getElementById('cd-km').value.trim()) || record.km || null;
-        record.qurs = (document.getElementById('cd-qurs') && document.getElementById('cd-qurs').value.trim()) || record.qurs || null;
+        // داتای RDLC تەنها لە تەیبڵی CAR_ـەوە ڕاستەوخۆ چاپ دەکرێت (بەبێ تێکەڵکردنی داتای پاشەکەوت-نەکراو)
         record.time_reg = record.time_reg || record.time_into || new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
 
-        // Branch printing based on inspection result (3 RDLC templates):
-        const finalResult = String(record.result || '').trim();
+        const finalResult = String(record.result).trim();
         const printCertificateFn = getPrintCertificateFunction(finalResult);
         await printCertificateFn(record);
 

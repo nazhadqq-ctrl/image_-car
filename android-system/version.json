@@ -1,7 +1,7 @@
 {
-  "version": "1.8.93",
-  "build": 1428,
+  "version": "1.8.94",
+  "build": 1429,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.93: Fallback to [Taqega].[dbo].[RR] on active SQL pool for Windows Desktop & Tablet",
-  "lastSha": "v1.8.93-rr-desktop-fallback"
+  "description": "v1.8.94: Same-day duplicate check, strict DB-only RDLC print guard, and high-concurrency SQL/HTTP pool tuning",
+  "lastSha": "v1.8.94-perf-guard"
 }

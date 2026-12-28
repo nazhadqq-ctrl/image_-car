@@ -892,8 +892,8 @@ async function initSqlServer(config) {
       connectionTimeout: 4000,
       requestTimeout: 30000,
       pool: {
-        max: 30,
-        min: 3,
+        max: 80,
+        min: 5,
         idleTimeoutMillis: 30000
       },
       options: {
@@ -1251,8 +1251,8 @@ class AzTableService {
       connectionTimeout: 3500,
       requestTimeout: 30000,
       pool: {
-        max: 20,
-        min: 2,
+        max: 50,
+        min: 3,
         idleTimeoutMillis: 30000
       },
       options: {
@@ -2026,6 +2026,7 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
         port: parseInt(branch.port, 10) || 1433,
         connectionTimeout: timeoutMs,
         requestTimeout: 30000,
+        pool: { max: 50, min: 2, idleTimeoutMillis: 30000 },
         options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
       });
       p.on('error', (poolErr) => {
@@ -6144,6 +6145,11 @@ server.on('error', (err) => {
     process.exit(1);
   }
 });
+
+http.globalAgent.maxSockets = 256;
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.maxRequestsPerSocket = 0;
 
 server.listen(PORT, '0.0.0.0', () => {
   listenRetries = 0;
