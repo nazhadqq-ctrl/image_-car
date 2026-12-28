@@ -5339,7 +5339,50 @@ document.addEventListener('DOMContentLoaded', () => {
     // بە مەرجی (ژمارەی ئۆتۆمبێل + پارێزگا + بەش)
     // پڕکردنەوەی: (شاسی، جۆری ئۆتۆمبێل، بستۆن، ڕەنگ، سوتەمەنی، گرووپ، مۆدێل، گێڕ، شۆفێر، مۆبایل)
     // ══════════════════════════════════════════════════════════════════════════════
-    async function fetchCarMasterDetailsFromRR(carNo, bash, plet, isExplicitClick = false) {
+    function applyRrRecordToForm(rr) {
+      if (!rr) return;
+      // ١. ( ژمارەی شاسی = SashiNo )
+      if (rr.SashiNo && document.getElementById('cd-chassis')) {
+        document.getElementById('cd-chassis').value = rr.SashiNo;
+        const barcodeEl = document.getElementById('cd-barcode');
+        if (barcodeEl && (!barcodeEl.value || !/^\d{10}$/.test(barcodeEl.value.trim()))) {
+          barcodeEl.value = generate10DigitBarcode();
+        }
+      }
+      // ٢. ( جۆری ئوتومبیل = CarClass )
+      if (rr.CarClass && document.getElementById('cd-carType')) {
+        document.getElementById('cd-carType').value = rr.CarClass;
+      }
+      // ٣. ( بستۆن = CelenderNo )
+      if (rr.CelenderNo !== null && rr.CelenderNo !== undefined && document.getElementById('cd-pistons')) {
+        document.getElementById('cd-pistons').value = String(rr.CelenderNo).trim().slice(0, 2);
+      }
+      // ٤. ( ڕەنگ = Color )
+      if (rr.Color && document.getElementById('cd-color')) {
+        document.getElementById('cd-color').value = rr.Color;
+      }
+      // ٥. ( سوتەمەنی = fuelType )
+      if (rr.fuelType && document.getElementById('cd-fuelType')) {
+        document.getElementById('cd-fuelType').value = rr.fuelType;
+      }
+      // ٦. ( گرووپی ئوتومبیل = GroupCar )
+      if (rr.GroupCar && document.getElementById('cd-carGroup')) {
+        document.getElementById('cd-carGroup').value = rr.GroupCar;
+      }
+      // ٧. ( مۆدێل = CarModul )
+      if (rr.CarModul && document.getElementById('cd-model')) {
+        document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
+      }
+      // ٨. گێڕ + ناوی شۆفێر/خاوەن (بەبێ پڕکردنەوەی مۆبایل چونکە قابیلی گۆڕانە)
+      if (rr.GerType && document.getElementById('cd-gearType')) {
+        document.getElementById('cd-gearType').value = rr.GerType;
+      }
+      if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
+        document.getElementById('cd-driverName').value = rr.OwnerName;
+      }
+    }
+
+    async function fetchCarMasterDetailsFromRR(carNo, bash, plet, isExplicitClick = false, autoApply = true) {
       const cleanNo = String(carNo || '')
         .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
         .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
@@ -5359,55 +5402,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (data.success && data.record) {
           const rr = data.record;
-
-          // ١. ( ژمارەی شاسی = SashiNo )
-          if (rr.SashiNo && document.getElementById('cd-chassis')) {
-            document.getElementById('cd-chassis').value = rr.SashiNo;
-            // ئەگەر خانەی بارکۆد بەتاڵ بوو، بارکۆدێکی ١٠ ژمارەیی نوێ لەسەر بنەمای شاسی دروست بکە
-            const barcodeEl = document.getElementById('cd-barcode');
-            if (barcodeEl && (!barcodeEl.value || !/^\d{10}$/.test(barcodeEl.value.trim()))) {
-              barcodeEl.value = generate10DigitBarcode();
-            }
+          if (autoApply) {
+            applyRrRecordToForm(rr);
           }
-
-          // ٢. ( جۆری ئوتومبیل = CarClass )
-          if (rr.CarClass && document.getElementById('cd-carType')) {
-            document.getElementById('cd-carType').value = rr.CarClass;
-          }
-
-          // ٣. ( بستۆن = CelenderNo )
-          if (rr.CelenderNo !== null && rr.CelenderNo !== undefined && document.getElementById('cd-pistons')) {
-            document.getElementById('cd-pistons').value = String(rr.CelenderNo).trim().slice(0, 2);
-          }
-
-          // ٤. ( ڕەنگ = Color )
-          if (rr.Color && document.getElementById('cd-color')) {
-            document.getElementById('cd-color').value = rr.Color;
-          }
-
-          // ٥. ( سوتەمەنی = fuelType )
-          if (rr.fuelType && document.getElementById('cd-fuelType')) {
-            document.getElementById('cd-fuelType').value = rr.fuelType;
-          }
-
-          // ٦. ( گرووپی ئوتومبیل = GroupCar )
-          if (rr.GroupCar && document.getElementById('cd-carGroup')) {
-            document.getElementById('cd-carGroup').value = rr.GroupCar;
-          }
-
-          // ٧. ( مۆدێل = CarModul )
-          if (rr.CarModul && document.getElementById('cd-model')) {
-            document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
-          }
-
-          // ٨. گێڕ + ناوی شۆفێر/خاوەن (بەبێ پڕکردنەوەی مۆبایل چونکە قابیلی گۆڕانە)
-          if (rr.GerType && document.getElementById('cd-gearType')) {
-            document.getElementById('cd-gearType').value = rr.GerType;
-          }
-          if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
-            document.getElementById('cd-driverName').value = rr.OwnerName;
-          }
-
           return rr;
         } else {
           console.log('Notice: Car was not found in [Taqega].[dbo].[RR]');
@@ -5641,7 +5638,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       try {
         const qUrl = `${getApiBase()}/api/find-car?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(bash)}&plet=${encodeURIComponent(plet)}&date_into=${encodeURIComponent(dateInto)}&N_pshknin=${encodeURIComponent(nPshknin)}&todayOnly=1`;
-        const rrPromise = fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick).catch(() => null);
+        const rrPromise = fetchCarMasterDetailsFromRR(cleanNo, bash, plet, isExplicitClick, false).catch(() => null);
         const res = await authFetch(qUrl);
         const data = await res.json();
 
@@ -5675,6 +5672,9 @@ document.addEventListener('DOMContentLoaded', () => {
           }
 
           const rrRecord = await rrPromise;
+          if (rrRecord) {
+            applyRrRecordToForm(rrRecord);
+          }
 
           if (statusBadge && rrRecord) {
             statusBadge.innerHTML = `<span>📷 وێنەی ئەم ئۆتۆمبێلە لە سیستەمدا تۆمار کراوە (تۆماری #${Number(rec.id) || 0}) • ✅ زانیارییەکانی ئۆتۆمبێل (شاسی: ${escapeHtml(rrRecord.SashiNo || '—')}، مۆدێل: ${escapeHtml(rrRecord.CarModul || '—')}، جۆر: ${escapeHtml(rrRecord.CarClass || '—')}، ڕەنگ: ${escapeHtml(rrRecord.Color || '—')}) بە سەرکەوتوویی هێنرانەوە</span>

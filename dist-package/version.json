@@ -1,7 +1,7 @@
 {
-  "version": "1.8.96",
-  "build": 1431,
+  "version": "1.8.97",
+  "build": 1432,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.96: Strictly bind CarGroup & Address comboboxes to DB tables on login",
-  "lastSha": "v1.8.96-strict-db-combos"
+  "description": "v1.8.97: Fix RR parallel race condition overwriting fields & ensure strict DB CarGroup/Address lists",
+  "lastSha": "v1.8.97-fix-rr-race"
 }
