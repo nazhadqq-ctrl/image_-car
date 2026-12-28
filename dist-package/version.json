@@ -1,7 +1,7 @@
 {
-  "version": "1.8.92",
-  "build": 1427,
+  "version": "1.8.93",
+  "build": 1428,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.92: Taqega.dbo.RR auto-fill, SARA dbo.BB non-IDENTITY fix, desktop branch-switch admin prompt, gzip & SQL optimizations",
-  "lastSha": "v1.8.92-rr-taqega-sync"
+  "description": "v1.8.93: Fallback to [Taqega].[dbo].[RR] on active SQL pool for Windows Desktop & Tablet",
+  "lastSha": "v1.8.93-rr-desktop-fallback"
 }

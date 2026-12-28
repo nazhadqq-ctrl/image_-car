@@ -5042,18 +5042,24 @@ function handleHttpRequest(req, res, clientIp) {
 
     (async () => {
       try {
-        const taqegaPool = await azService.getPool();
+        let taqegaPool = await azService.getPool();
+        let useCrossDb = false;
         if (!taqegaPool) {
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: false, notFound: true, error: 'پەیوەندی بە داتابەیسی تاقیگە (Taqega) نەکرا' }));
+          if (isSqlServerConnected && sql) {
+            useCrossDb = true;
+          } else {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, notFound: true, error: 'پەیوەندی بە داتابەیسی تاقیگە (Taqega) نەکرا' }));
+          }
         }
 
-        const request = taqegaPool.request();
+        const request = useCrossDb ? new sql.Request() : taqegaPool.request();
         request.input('carNo', sql.NVarChar(50), qCarNo);
+        const rrTable = useCrossDb ? '[Taqega].[dbo].[RR]' : 'dbo.RR';
 
         const result = await request.query(`
           SELECT TOP 50 id, model, Mobile, Name_, car_type, Auto_no, Gear, shassy, qamara, Celender, Color, Feul, [Group], bash, plet
-          FROM dbo.RR
+          FROM ${rrTable}
           WHERE Auto_no = @carNo
              OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(Auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
           ORDER BY id DESC;
