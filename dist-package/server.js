@@ -4802,14 +4802,8 @@ function handleHttpRequest(req, res, clientIp) {
               }
             }
 
-            // خەزنکردنی خۆکاری گرووپی ئۆتۆمبێل و ناونیشانی نوێ لە dbo.CarGroup و dbo.Address (بێ دواخستنی وەڵام)
-            const cgVal = (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 50) : '';
+            // خەزنکردنی خۆکاری ناونیشانی نوێ لە dbo.Address (بێ دواخستنی وەڵام)
             const addrVal = address ? String(address).trim().slice(0, 50) : '';
-            if (cgVal) {
-              const cgReq = new sql.Request();
-              cgReq.input('gName', sql.NVarChar(50), cgVal);
-              cgReq.query(`IF NOT EXISTS (SELECT 1 FROM dbo.CarGroup WHERE LOWER(LTRIM(RTRIM(group_name))) = LOWER(@gName)) INSERT INTO dbo.CarGroup (group_name) VALUES (@gName);`).catch(() => {});
-            }
             if (addrVal) {
               const adReq = new sql.Request();
               adReq.input('aName', sql.NVarChar(50), addrVal);

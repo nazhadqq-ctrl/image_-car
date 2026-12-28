@@ -1,7 +1,7 @@
 {
-  "version": "1.8.97",
-  "build": 1432,
+  "version": "1.8.98",
+  "build": 1433,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.97: Fix RR parallel race condition overwriting fields & ensure strict DB CarGroup/Address lists",
-  "lastSha": "v1.8.97-fix-rr-race"
+  "description": "v1.8.98: Strict CarGroup combobox from dbo.CarGroup only & exclude CarGroup from RR auto-fill",
+  "lastSha": "v1.8.98-strict-cargroup"
 }

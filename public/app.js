@@ -4654,7 +4654,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupCustomCombobox({ inputId: 'cd-bash', menuId: 'cd-bash-dropdown-menu', arrowId: 'cd-bash-arrow-btn', wrapId: 'cd-bash-combobox-wrap', strict: true }, bashList);
     setupCustomCombobox({ inputId: 'cd-plet', menuId: 'cd-plet-dropdown-menu', arrowId: 'cd-plet-arrow-btn', wrapId: 'cd-plet-combobox-wrap', strict: true }, pletList);
     setupCustomCombobox({ inputId: 'cd-N_pshknin', menuId: 'cd-N_pshknin-dropdown-menu', arrowId: 'cd-N_pshknin-arrow-btn', wrapId: 'cd-N_pshknin-combobox-wrap', strict: true }, nPshkninList);
-    setupCustomCombobox('cd-carGroup', window.carGroupList);
+    setupCustomCombobox({ inputId: 'cd-carGroup', menuId: 'cd-carGroup-dropdown-menu', arrowId: 'cd-carGroup-arrow-btn', wrapId: 'cd-carGroup-combobox-wrap', strict: true, allowEmpty: true }, window.carGroupList);
     setupCustomCombobox('cd-address', window.addressList);
     setupCustomCombobox('cd-color', window.colorList);
     setupCustomCombobox('cd-gearType', gearList);
@@ -5365,11 +5365,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rr.fuelType && document.getElementById('cd-fuelType')) {
         document.getElementById('cd-fuelType').value = rr.fuelType;
       }
-      // ٦. ( گرووپی ئوتومبیل = GroupCar )
-      if (rr.GroupCar && document.getElementById('cd-carGroup')) {
-        document.getElementById('cd-carGroup').value = rr.GroupCar;
-      }
-      // ٧. ( مۆدێل = CarModul )
+      // ٦. ( مۆدێل = CarModul )
       if (rr.CarModul && document.getElementById('cd-model')) {
         document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
       }
@@ -5784,6 +5780,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (window.__isCarBlockedByAZ) {
         alert('🛑 ئەم ئۆتۆمبێلە لەبەر نەبوونی مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان ڕاگیراوە و تۆمارکردنی قەدەغەیە!');
+        return;
+      }
+
+      const cdCarGroupEl = document.getElementById('cd-carGroup');
+      const cdCarGroupVal = cdCarGroupEl ? cdCarGroupEl.value.trim() : '';
+      if (cdCarGroupVal && Array.isArray(window.carGroupList) && window.carGroupList.length > 0 && !window.carGroupList.includes(cdCarGroupVal)) {
+        alert('⚠️ تکایە گرووپی ئۆتۆمبێل تەنها لە لیستی تەیبڵی CarGroup هەڵبژێرە! نووسینی جیاواز یان هەڕەمەکی ڕێگەپێدراو نییە.');
+        if (cdCarGroupEl) cdCarGroupEl.focus();
         return;
       }
 
