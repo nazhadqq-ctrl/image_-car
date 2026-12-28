@@ -402,6 +402,71 @@ document.addEventListener('DOMContentLoaded', () => {
       return uname === 'nazhad';
     }
 
+    const BASE_FORM_PERMISSIONS_CATALOG = [
+      { key: 'search', col: 'گەڕان', label: 'گەڕان لە داتابەیس' },
+      { key: 'scanner', col: 'تۆمارکردنی زانیاری و وێنە', label: 'تۆمارکردنی زانیاری و وێنە' },
+      { key: 'defects', col: 'کەموکوڕی ئۆتۆمبێل', label: 'کەموکوڕی ئۆتۆمبێل' },
+      { key: 'add-defect', col: 'زیادکردنی کەم و کوڕیەکان', label: 'زیادکردنی کەم و کوڕیەکان' },
+      { key: 'car-details', col: 'ئەنجام و وردەکاری ئۆتۆمبێل', label: 'ئەنجام و وردەکاری ئۆتۆمبێل' },
+      { key: 'statistics', col: 'ئامار و داهات', label: 'ئامار و داهات' },
+      { key: 'users', col: 'بەڕێوەبردنی یوزەر', label: 'بەڕێوەبردنی یوزەر (User Management)' },
+      { key: 'system-update', col: 'نوێکردنەوەی سیستەم', label: 'نوێکردنەوەی سیستەم' },
+      { key: 'about-me', col: 'دەربارەی من', label: 'دەربارەی من' }
+    ];
+
+    function getDynamicFormCatalog() {
+      const catalog = BASE_FORM_PERMISSIONS_CATALOG.map(x => ({ ...x }));
+      document.querySelectorAll('.nav-tab-btn[data-tab]').forEach(btn => {
+        const key = String(btn.getAttribute('data-tab') || '').trim();
+        if (!key || key === 'sql-config' || key === 'central-barcode') return;
+        if (!catalog.some(x => x.key === key)) {
+          const span = btn.querySelector('span');
+          const lbl = span ? span.textContent.trim() : key;
+          catalog.push({ key, col: lbl, label: lbl });
+        }
+      });
+      return catalog;
+    }
+
+    function getDefaultFormPermissionsForRole(roleRaw) {
+      const r = String(roleRaw || '').trim().toLowerCase();
+      const catalog = getDynamicFormCatalog();
+      const map = {};
+      catalog.forEach(item => {
+        if (r === 'admin' || r === 'manager' || r === 'rr') {
+          map[item.key] = true;
+        } else if (r === 'data') {
+          map[item.key] = ['car-details', 'defects', 'add-defect', 'search', 'system-update', 'about-me'].includes(item.key);
+        } else {
+          map[item.key] = ['scanner', 'search', 'system-update', 'about-me'].includes(item.key);
+        }
+      });
+      return map;
+    }
+
+    function canAccessTab(tabId) {
+      if (!state.currentUser) return tabId === 'login';
+      if (tabId === 'login') return true;
+      if (tabId === 'sql-config') return isNazhadUser();
+      if (tabId === 'central-barcode') return isMasterAdminUser();
+      const perm = getEffectivePermission();
+      const fp = (state.currentUser && state.currentUser.formPermissions && typeof state.currentUser.formPermissions === 'object')
+        ? state.currentUser.formPermissions
+        : {};
+      if (fp[tabId] === true) return true;
+      if (fp[tabId] === false) return false;
+      const defaults = getDefaultFormPermissionsForRole(perm);
+      return !!defaults[tabId];
+    }
+
+    function getFirstAllowedTab() {
+      const order = ['scanner', 'car-details', 'search', 'statistics', 'defects', 'add-defect', 'users', 'system-update', 'about-me'];
+      for (const t of order) {
+        if (canAccessTab(t)) return t;
+      }
+      return 'about-me';
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════
     // INTERNET CLOCK & OFFICIAL WORKING HOURS LOCK (قفڵکردنی سیستەم بە کاتژمێری ئینتەرنێت)
     // هەینی: پشوو | شەممە و پێنجشەممە: 08:00-14:00 | یەکشەممە-چوارشەممە: 08:00-15:00
@@ -1056,20 +1121,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (state.currentUser) {
         const perm = getEffectivePermission();
         if (viewId === 'sql-config' && !isNazhadUser()) {
-          viewId = (perm === 'data') ? 'car-details' : 'scanner';
+          viewId = getFirstAllowedTab();
+        } else if (!canAccessTab(viewId)) {
+          viewId = getFirstAllowedTab();
         }
-        if (perm === 'user') {
-          // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'system-update' + 'about-me' + 'login'
-          if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'system-update' && viewId !== 'about-me' && viewId !== 'login') {
-            viewId = 'scanner';
-          }
-        } else if (perm === 'data') {
-          // [Permission]= 'Data': 'car-details' + 'defects' + 'add-defect' + 'search' + 'system-update' + 'about-me' + 'login'
-          if (viewId !== 'car-details' && viewId !== 'defects' && viewId !== 'add-defect' && viewId !== 'search' && viewId !== 'system-update' && viewId !== 'about-me' && viewId !== 'login') {
-            viewId = 'car-details';
-          }
-        }
-        // [Permission]= 'Admin' & 'RR': Full dashboard access (SQL Server Config is restricted to Nazhad above)
       }
 
       // Prevent Memory Leak: Stop camera when navigating away from scanner
@@ -1275,6 +1330,10 @@ document.addEventListener('DOMContentLoaded', () => {
             reloadTabAsFreshLogin('sql-config');
           });
         } else {
+          if (!canAccessTab(target)) {
+            alert('⛔ تۆ دەسەڵاتی کردنەوەی ئەم فۆڕمەت نییە!');
+            return;
+          }
           reloadTabAsFreshLogin(target);
         }
       });
@@ -1405,61 +1464,25 @@ document.addEventListener('DOMContentLoaded', () => {
         const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
         const tabAboutBtn = document.getElementById('tab-about-btn');
 
-        if (tabAboutBtn) tabAboutBtn.style.display = 'inline-flex';
-        if (tabUpdateBtn) tabUpdateBtn.style.display = 'inline-flex';
+        if (tabAboutBtn) tabAboutBtn.style.display = canAccessTab('about-me') ? 'inline-flex' : 'none';
+        if (tabUpdateBtn) tabUpdateBtn.style.display = canAccessTab('system-update') ? 'inline-flex' : 'none';
         if (tabCentralBarcodeBtn) tabCentralBarcodeBtn.style.display = isMasterAdminUser() ? 'inline-flex' : 'none';
 
         const headerUpdateBtn = document.getElementById('header-update-btn');
         if (headerUpdateBtn) {
-          headerUpdateBtn.style.display = 'inline-flex';
+          headerUpdateBtn.style.display = canAccessTab('system-update') ? 'inline-flex' : 'none';
           headerUpdateBtn.onclick = () => showView('system-update');
         }
 
-        if (perm === 'admin') {
-          // [Permission]= 'Admin': All forms open (SQL Server Config exclusive to Nazhad)
-          if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
-          if (tabSqlBtn) tabSqlBtn.style.display = isNazhadUser() ? '' : 'none';
-          if (tabSetupBtn) tabSetupBtn.style.display = '';
-          if (tabUsersBtn) tabUsersBtn.style.display = '';
-          if (tabScannerBtn) tabScannerBtn.style.display = '';
-          if (tabDefectsBtn) tabDefectsBtn.style.display = '';
-          if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
-          if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
-          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'inline-flex';
-        } else if (perm === 'rr') {
-          // [Permission]= 'RR' (Supervisor / سەرپەرشتیار): All dashboard tabs open + Statistics, except SQL Server Config
-          if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
-          if (tabSqlBtn) tabSqlBtn.style.display = 'none';
-          if (tabSetupBtn) tabSetupBtn.style.display = '';
-          if (tabUsersBtn) tabUsersBtn.style.display = '';
-          if (tabScannerBtn) tabScannerBtn.style.display = '';
-          if (tabDefectsBtn) tabDefectsBtn.style.display = '';
-          if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
-          if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
-          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'inline-flex';
-        } else if (perm === 'data') {
-          // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل) + (زیادکردنی کەم و کوڕیەکان)
-          if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
-          if (tabSqlBtn) tabSqlBtn.style.display = 'none';
-          if (tabSetupBtn) tabSetupBtn.style.display = 'none';
-          if (tabUsersBtn) tabUsersBtn.style.display = 'none';
-          if (tabScannerBtn) tabScannerBtn.style.display = 'none';
-          if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
-          if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
-          if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
-          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'none';
-        } else {
-          // [Permission]= 'User': Search + (زانیاری ئوتومبێل)
-          if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
-          if (tabSqlBtn) tabSqlBtn.style.display = 'none';
-          if (tabSetupBtn) tabSetupBtn.style.display = 'none';
-          if (tabUsersBtn) tabUsersBtn.style.display = 'none';
-          if (tabScannerBtn) tabScannerBtn.style.display = 'inline-flex';
-          if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
-          if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'none';
-          if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
-          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'none';
-        }
+        if (tabSearchBtn) tabSearchBtn.style.display = canAccessTab('search') ? 'inline-flex' : 'none';
+        if (tabSqlBtn) tabSqlBtn.style.display = isNazhadUser() ? '' : 'none';
+        if (tabSetupBtn) tabSetupBtn.style.display = (perm === 'admin' || perm === 'rr') ? '' : 'none';
+        if (tabUsersBtn) tabUsersBtn.style.display = canAccessTab('users') ? '' : 'none';
+        if (tabScannerBtn) tabScannerBtn.style.display = canAccessTab('scanner') ? '' : 'none';
+        if (tabDefectsBtn) tabDefectsBtn.style.display = canAccessTab('defects') ? '' : 'none';
+        if (tabAddDefectBtn) tabAddDefectBtn.style.display = canAccessTab('add-defect') ? 'inline-flex' : 'none';
+        if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = canAccessTab('car-details') ? '' : 'none';
+        if (tabStatisticsBtn) tabStatisticsBtn.style.display = canAccessTab('statistics') ? 'inline-flex' : 'none';
 
         if (perm === 'admin') {
           dismissWorkingHoursRedModal(true);
@@ -2931,7 +2954,113 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // --- 5. USER MANAGEMENT ([image_coart].[dbo].[Tbl_User]) ---
+    // --- 5. USER MANAGEMENT ([image_coart].[dbo].[Tbl_User] & [dbo].[image_user]) ---
+    function renderUserFormPermissionsCheckboxes(permsMap = null, fallbackRole = null) {
+      const grid = document.getElementById('user-form-permissions-grid');
+      if (!grid) return;
+      const roleVal = fallbackRole || (document.getElementById('new-user-role')?.value || 'User');
+      const defaults = getDefaultFormPermissionsForRole(roleVal);
+      const catalog = getDynamicFormCatalog();
+      grid.innerHTML = catalog.map(item => {
+        const explicit = permsMap && Object.prototype.hasOwnProperty.call(permsMap, item.key) ? permsMap[item.key] : null;
+        const checked = (explicit === true || explicit === false) ? explicit : !!defaults[item.key];
+        return `
+          <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--text-main); background:rgba(255,255,255,0.04); padding:0.35rem 0.55rem; border-radius:7px; border:1px solid rgba(148,163,184,0.2);">
+            <input type="checkbox" class="user-form-perm-cb" data-tab-key="${escapeHtml(item.key)}" data-col-name="${escapeHtml(item.col)}" ${checked ? 'checked' : ''} style="width:16px; height:16px; accent-color: var(--accent-cyan); cursor:pointer;">
+            <span>${escapeHtml(item.label)}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function collectUserFormPermissionsFromUI() {
+      const perms = {};
+      document.querySelectorAll('.user-form-perm-cb').forEach(cb => {
+        const key = cb.getAttribute('data-tab-key');
+        const col = cb.getAttribute('data-col-name') || key;
+        if (key) {
+          perms[key] = { allowed: !!cb.checked, col };
+        }
+      });
+      return perms;
+    }
+
+    const userRoleSelectEl = document.getElementById('new-user-role');
+    if (userRoleSelectEl) {
+      userRoleSelectEl.addEventListener('change', () => {
+        if (!window.__editingUserId) {
+          renderUserFormPermissionsCheckboxes(null, userRoleSelectEl.value);
+        }
+      });
+    }
+    const btnSelectAllUserPerms = document.getElementById('btn-user-perms-select-all');
+    if (btnSelectAllUserPerms) {
+      btnSelectAllUserPerms.addEventListener('click', () => {
+        document.querySelectorAll('.user-form-perm-cb').forEach(cb => { cb.checked = true; });
+      });
+    }
+    const btnClearAllUserPerms = document.getElementById('btn-user-perms-clear-all');
+    if (btnClearAllUserPerms) {
+      btnClearAllUserPerms.addEventListener('click', () => {
+        document.querySelectorAll('.user-form-perm-cb').forEach(cb => { cb.checked = false; });
+      });
+    }
+    const userPermsSelectUserEl = document.getElementById('user-perms-select-user');
+    if (userPermsSelectUserEl) {
+      userPermsSelectUserEl.addEventListener('change', () => {
+        const selectedUsername = userPermsSelectUserEl.value;
+        if (!selectedUsername) {
+          const roleVal = document.getElementById('new-user-role')?.value || 'User';
+          renderUserFormPermissionsCheckboxes(null, roleVal);
+          return;
+        }
+        const userMeta = (window.__usersMetaByName && window.__usersMetaByName[selectedUsername.toLowerCase()]) || null;
+        const userPerms = userMeta ? userMeta.formPermissions : null;
+        const userRole = userMeta ? userMeta.role : 'User';
+        renderUserFormPermissionsCheckboxes(userPerms, userRole);
+      });
+    }
+    const btnSaveUserFormPerms = document.getElementById('btn-save-user-form-perms');
+    if (btnSaveUserFormPerms) {
+      btnSaveUserFormPerms.addEventListener('click', async () => {
+        const selectedUsername = (document.getElementById('user-perms-select-user')?.value || '').trim();
+        const targetUsername = selectedUsername || (window.__editingUserId ? (document.getElementById('new-user-name')?.value || '').trim() : '');
+        if (!targetUsername) {
+          alert('⚠️ تکایە سەرەتا یوزەرێک لە کۆمبۆبۆکسەکە هەڵبژێرە!');
+          return;
+        }
+        const userMeta = (window.__usersMetaByName && window.__usersMetaByName[targetUsername.toLowerCase()]) || null;
+        const formPermissions = collectUserFormPermissionsFromUI();
+        btnSaveUserFormPerms.disabled = true;
+        try {
+          const res = await authFetch('/api/users/update-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: (userMeta && userMeta.id) || window.__editingUserId || 0,
+              username: targetUsername,
+              password: '',
+              formPermissions
+            })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            alert(`✅ دەسەڵاتی کردنەوەی فۆڕمەکان بۆ (${targetUsername}) بە سەرکەوتوویی ئەپدەیت کرا!`);
+            await loadUsersList();
+            const sel = document.getElementById('user-perms-select-user');
+            if (sel) sel.value = targetUsername;
+          } else {
+            alert('❌ هەڵە: ' + (data.error || 'ئەپدەیت نەکرا'));
+          }
+        } catch (err) {
+          alert('❌ هەڵە لە پەیوەندی: ' + err.message);
+        } finally {
+          btnSaveUserFormPerms.disabled = false;
+        }
+      });
+    }
+    renderUserFormPermissionsCheckboxes(null, 'User');
+
     const addUserForm = document.getElementById('add-user-form');
     if (addUserForm) {
       addUserForm.addEventListener('submit', async (e) => {
@@ -2946,6 +3075,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const password = passInput ? passInput.value.trim() : '';
         const permetion = roleSelect ? roleSelect.value : 'User';
         const on_off = statusSelect ? statusSelect.value : 'on';
+        const formPermissions = collectUserFormPermissionsFromUI();
 
         if (!User_ || !password) {
           alert('تکایە ناوی بەکارهێنەر و وشەی نهێنی بنووسە!');
@@ -2962,12 +3092,13 @@ document.addEventListener('DOMContentLoaded', () => {
           const res = await authFetch('/api/users', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ User_, password, permetion, on_off })
+            body: JSON.stringify({ User_, password, permetion, on_off, formPermissions })
           });
           const data = await res.json();
           if (data.success) {
             alert(`✅ بەکارهێنەری '${User_}' بە سەرکەوتوویی زیادکرا / نوێکرایەوە!`);
             addUserForm.reset();
+            renderUserFormPermissionsCheckboxes(null, 'User');
             loadUsersList();
           } else {
             alert('هەڵە لە زیادکردنی بەکارهێنەر: ' + (data.error || 'Unknown error'));
@@ -2985,29 +3116,62 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadUsersList() {
       const tbody = document.getElementById('users-table-tbody');
+      const theadRow = document.getElementById('users-table-thead-row');
       if (!tbody) return;
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران</td></tr>`;
+      const catalog = getDynamicFormCatalog();
+      const totalCols = 6 + catalog.length;
+      if (theadRow) {
+        theadRow.innerHTML = `
+          <th>ID</th>
+          <th>Username</th>
+          <th>Permission</th>
+          <th>Status</th>
+          <th>Password</th>
+          ${catalog.map(item => `<th style="font-size:0.74rem; white-space:nowrap;">${escapeHtml(item.col)}</th>`).join('')}
+          <th>Actions</th>
+        `;
+      }
+      tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color:var(--text-muted); padding:1rem;">🔄 چاوەڕوانبە... هێنانی بەکارهێنەران</td></tr>`;
 
       try {
         const res = await authFetch('/api/users');
         const data = await res.json();
 
         if (!res.ok || data.error) {
-          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--accent-rose); padding:1.2rem;">⚠️ ${escapeHtml(data.error || 'پێویستە وەک ئەدمین چوونەژوورەوەت کردبێت')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color:var(--accent-rose); padding:1.2rem;">⚠️ ${escapeHtml(data.error || 'پێویستە وەک ئەدمین چوونەژوورەوەت کردبێت')}</td></tr>`;
           return;
         }
 
         const users = Array.isArray(data) ? data : [];
 
         if (users.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک نەدۆزرایەوە</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color:var(--text-muted); padding:1.2rem;">هیچ بەکارهێنەرێک نەدۆزرایەوە</td></tr>`;
           return;
+        }
+
+        window.__usersFormPermsById = {};
+        window.__usersMetaByName = {};
+        const userSelectCombo = document.getElementById('user-perms-select-user');
+        const prevSelectedCombo = userSelectCombo ? userSelectCombo.value : '';
+        if (userSelectCombo) {
+          userSelectCombo.innerHTML = `<option value="">-- یوزەرێک هەڵبژێرە بۆ ئەپدەیت --</option>` +
+            users.map(u => {
+              const uname = u.User_ || u.Username || u.user_ || u.username || '';
+              const urole = u.permetion || u.Permetion || u.Role || u.role || 'User';
+              return uname ? `<option value="${escapeHtml(uname)}">${escapeHtml(uname)} (${escapeHtml(urole)})</option>` : '';
+            }).join('');
+          if (prevSelectedCombo) userSelectCombo.value = prevSelectedCombo;
         }
 
         tbody.innerHTML = users.map((u, idx) => {
           const id = u.id !== undefined ? u.id : (u.Id !== undefined ? u.Id : (u.ID !== undefined ? u.ID : (u.UserId !== undefined ? u.UserId : idx + 1)));
           const username = u.User_ || u.Username || u.user_ || u.username || '-';
           const role = u.permetion || u.Permetion || u.Role || u.role || 'User';
+          const fp = u.formPermissions || {};
+          window.__usersFormPermsById[String(id)] = fp;
+          if (username && username !== '-') {
+            window.__usersMetaByName[username.toLowerCase()] = { id, username, role, formPermissions: fp };
+          }
           const status = String(u.on_off || u.On_Off || u.status || 'on').toLowerCase();
           const isOn = status === 'on' || status === '1' || status === 'true' || status === 'yes';
           const rawPass = u.password || u.Password || '';
@@ -3016,6 +3180,14 @@ document.addEventListener('DOMContentLoaded', () => {
           const passMasked = '••••••••';
           const rLow = role.toLowerCase();
           const badgeColor = (rLow === 'admin' || rLow === 'manager') ? 'var(--accent-amber)' : (rLow === 'data' || rLow === 'rr') ? 'var(--accent-cyan)' : 'var(--text-main)';
+          const defaults = getDefaultFormPermissionsForRole(role);
+          const formCellsHtml = catalog.map(item => {
+            const explicit = Object.prototype.hasOwnProperty.call(fp, item.key) ? fp[item.key] : null;
+            const allowed = (explicit === true || explicit === false) ? explicit : !!defaults[item.key];
+            return `<td style="text-align:center;">
+              <span style="display:inline-block; min-width:24px; padding:0.12rem 0.4rem; border-radius:5px; font-weight:900; font-size:0.8rem; background:${allowed ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.18)'}; color:${allowed ? '#34d399' : '#f87171'}; border:1px solid ${allowed ? 'rgba(16, 185, 129, 0.45)' : 'rgba(239, 68, 68, 0.4)'};">${allowed ? '1' : '0'}</span>
+            </td>`;
+          }).join('');
 
           return `
           <tr class="user-dgv-row" data-id="${id}" data-user="${escapeHtml(username)}" data-role="${escapeHtml(role)}" data-status="${escapeHtml(status)}">
@@ -3037,6 +3209,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${passMasked}
               </span>
             </td>
+            ${formCellsHtml}
             <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
               <button type="button" class="btn-edit-user-pass" data-id="${id}" data-user="${escapeHtml(username)}" data-role="${escapeHtml(role)}" data-status="${escapeHtml(status)}" style="
                 background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; cursor: pointer; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 700; border-radius:6px;
@@ -3081,9 +3254,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const btnUpd = document.getElementById('btn-update-user-password');
             const btnCancel = document.getElementById('btn-cancel-edit-user');
             if (nameEl) { nameEl.value = uname; nameEl.readOnly = true; }
-            if (passEl) { passEl.value = ''; passEl.placeholder = `پاسۆردی نوێ بۆ ${uname} بنووسە...`; passEl.focus(); }
+            if (passEl) { passEl.value = ''; passEl.required = false; passEl.placeholder = `(بەتاڵی بهێڵەرەوە ئەگەر پاسۆرد ناگۆڕیت)`; passEl.focus(); }
             if (roleEl) roleEl.value = urole;
             if (statusEl) statusEl.value = ustatus === 'off' ? 'off' : 'on';
+            const userFormPerms = (window.__usersFormPermsById && window.__usersFormPermsById[String(uid)]) || null;
+            renderUserFormPermissionsCheckboxes(userFormPerms, urole);
             if (btnAdd) btnAdd.style.display = 'none';
             if (btnUpd) btnUpd.style.display = 'inline-flex';
             if (btnCancel) btnCancel.style.display = 'inline-flex';
@@ -3142,9 +3317,11 @@ document.addEventListener('DOMContentLoaded', () => {
       window.__editingUserId = null;
       const nameEl = document.getElementById('new-user-name');
       const passEl = document.getElementById('new-user-pass');
+      const roleEl = document.getElementById('new-user-role');
       const btnAdd = document.getElementById('btn-submit-user-form');
       if (nameEl) { nameEl.value = ''; nameEl.readOnly = false; }
-      if (passEl) { passEl.value = ''; passEl.placeholder = 'Password'; }
+      if (passEl) { passEl.value = ''; passEl.required = true; passEl.placeholder = 'Password'; }
+      if (roleEl) renderUserFormPermissionsCheckboxes(null, roleEl.value || 'User');
       if (btnAdd) btnAdd.style.display = '';
       if (btnUpdateUserPassword) btnUpdateUserPassword.style.display = 'none';
       if (btnCancelEditUser) btnCancelEditUser.style.display = 'none';
@@ -3157,19 +3334,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const uname = (document.getElementById('new-user-name')?.value || '').trim();
         const newPass = (document.getElementById('new-user-pass')?.value || '').trim();
         const perm = (document.getElementById('new-user-role')?.value || '').trim();
-        if (!uname || !newPass) {
-          alert('⚠️ تکایە وشەی نهێنی نوێ بنووسە!');
+        const on_off = (document.getElementById('new-user-status')?.value || 'on').trim();
+        const formPermissions = collectUserFormPermissionsFromUI();
+        if (!uname) {
+          alert('⚠️ تکایە بەکارهێنەر دیاری بکە!');
           return;
         }
         try {
           const res = await authFetch('/api/users/update-password', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: window.__editingUserId || 0, username: uname, password: newPass, permission: perm })
+            body: JSON.stringify({ id: window.__editingUserId || 0, username: uname, password: newPass, permission: perm, on_off, formPermissions })
           });
           const data = await res.json();
           if (res.ok && data.success) {
-            alert(`✅ وشەی نهێنی بۆ (${uname}) بە سەرکەوتوویی نوێکرایەوە!`);
+            alert(`✅ زانیاری و دەسەڵاتەکانی (${uname}) بە سەرکەوتوویی نوێکرانەوە!`);
             resetUserEditMode();
             loadUsersList();
           } else {

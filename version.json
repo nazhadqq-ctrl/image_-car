@@ -1,7 +1,7 @@
 {
-  "version": "1.9.4",
-  "build": 1439,
+  "version": "1.9.5",
+  "build": 1440,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.4: Add RR supervisor role (all tabs + statistics except SQL Server Config exclusive to Nazhad)",
-  "lastSha": "v1.9.4-rr-supervisor"
+  "description": "v1.9.5: Per-form Kurdish 1/0 permissions in dbo.Tbl_User & dbo.image_user with User Management selector & table columns",
+  "lastSha": "v1.9.5-per-form-permissions"
 }

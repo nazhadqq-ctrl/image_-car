@@ -540,6 +540,25 @@ input, select, textarea {
   appearance: none;
 }
 
+input[type="checkbox"], input[type="radio"] {
+  width: 18px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  border-radius: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"] {
+  -webkit-appearance: checkbox !important;
+  appearance: checkbox !important;
+}
+
+input[type="radio"] {
+  -webkit-appearance: radio !important;
+  appearance: radio !important;
+}
+
 input::placeholder, textarea::placeholder {
   color: var(--text-muted);
   opacity: 0.7;

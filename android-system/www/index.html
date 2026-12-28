@@ -371,9 +371,25 @@
               <option value="off">off (معطل)</option>
             </select>
           </div>
+          <div class="form-group full-width" id="user-form-permissions-box" style="background: rgba(15, 23, 42, 0.35); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 0.75rem 0.9rem; margin-top: 0.25rem;" dir="rtl">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.65rem;">
+              <label style="font-weight:800; color:var(--accent-cyan); margin:0;">🛡️ دەسەڵاتی کردنەوەی فۆڕمەکان (لە تەیبڵی یوزەر)</label>
+              <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                <select id="user-perms-select-user" style="padding:0.32rem 0.65rem; border-radius:7px; border:1px solid rgba(56, 189, 248, 0.45); background:rgba(15, 23, 42, 0.85); color:#fff; font-weight:700; font-size:0.82rem; min-width:190px;">
+                  <option value="">-- یوزەرێک هەڵبژێرە بۆ ئەپدەیت --</option>
+                </select>
+                <button type="button" id="btn-save-user-form-perms" class="btn btn-primary" style="padding:0.32rem 0.75rem; font-size:0.8rem; font-weight:800; background:linear-gradient(135deg, #10b981, #059669); border:none; color:#fff;">💾 ئەپدەیتی دەسەڵاتی فۆڕمەکان</button>
+                <button type="button" id="btn-user-perms-select-all" class="btn btn-secondary" style="padding:0.25rem 0.6rem; font-size:0.75rem;">☑️ دیاریکردنی هەموو</button>
+                <button type="button" id="btn-user-perms-clear-all" class="btn btn-secondary" style="padding:0.25rem 0.6rem; font-size:0.75rem;">☐ لابردنی هەموو</button>
+              </div>
+            </div>
+            <div id="user-form-permissions-grid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:0.45rem 0.75rem;">
+              <!-- Dynamically populated from dashboard tabs -->
+            </div>
+          </div>
           <div class="form-group full-width" style="margin-top: 0.5rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
             <button type="submit" id="btn-submit-user-form" class="btn btn-secondary" style="flex: 1 1 200px;">+ Add User</button>
-            <button type="button" id="btn-update-user-password" class="btn btn-primary" style="display: none; flex: 1 1 200px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; font-weight: 800;">🔑 ئەپدەیتی پاسۆرد / زانیاری</button>
+            <button type="button" id="btn-update-user-password" class="btn btn-primary" style="display: none; flex: 1 1 200px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; font-weight: 800;">🔑 ئەپدەیتی یوزەر و دەسەڵاتەکان</button>
             <button type="button" id="btn-cancel-edit-user" class="btn btn-secondary" style="display: none;">✕ پاشگەزبوونەوە</button>
           </div>
         </form>
@@ -382,7 +398,7 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr>
+              <tr id="users-table-thead-row">
                 <th>ID</th>
                 <th>Username</th>
                 <th>Permission</th>

@@ -99,6 +99,131 @@ function alignWithAATable(text) {
 // { [token]: { userId, username, role, permission, expiresAt } }
 const activeSessions = new Map();
 
+const FORM_PERMISSIONS_CATALOG = [
+  { key: 'search', col: 'گەڕان' },
+  { key: 'scanner', col: 'تۆمارکردنی زانیاری و وێنە' },
+  { key: 'defects', col: 'کەموکوڕی ئۆتۆمبێل' },
+  { key: 'add-defect', col: 'زیادکردنی کەم و کوڕیەکان' },
+  { key: 'car-details', col: 'ئەنجام و وردەکاری ئۆتۆمبێل' },
+  { key: 'statistics', col: 'ئامار و داهات' },
+  { key: 'users', col: 'بەڕێوەبردنی یوزەر' },
+  { key: 'system-update', col: 'نوێکردنەوەی سیستەم' },
+  { key: 'about-me', col: 'دەربارەی من' }
+];
+
+function sanitizeSqlBracketCol(name) {
+  return String(name || '').replace(/[\[\]]/g, '').trim();
+}
+
+async function ensureImageUserFormColumns(extraCols = []) {
+  if (!isSqlServerConnected || !sql) return;
+  const allCols = [...FORM_PERMISSIONS_CATALOG];
+  for (const c of extraCols) {
+    if (c && c.key && c.col && !allCols.some(x => x.key === c.key)) {
+      allCols.push(c);
+    }
+  }
+  const buildStmts = (tableName) => allCols.map(item => {
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    const escapedLiteral = safeCol.replace(/'/g, "''");
+    return `IF COL_LENGTH(N'${tableName}', N'${escapedLiteral}') IS NULL ALTER TABLE ${tableName} ADD [${safeCol}] [bit] NULL;`;
+  }).join('\n');
+
+  const req = new sql.Request();
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.Tbl_User')}
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.image_user')}
+    END
+  `);
+}
+
+function extractFormPermissionsFromRow(row) {
+  if (!row) return {};
+  const perms = {};
+  for (const item of FORM_PERMISSIONS_CATALOG) {
+    const val = row[item.col];
+    if (val === true || val === 1 || val === '1') perms[item.key] = true;
+    else if (val === false || val === 0 || val === '0') perms[item.key] = false;
+    else perms[item.key] = null;
+  }
+  return perms;
+}
+
+async function saveUserFormPermissionsToSql(username, formPermissions, passwordHash = null, permetion = null, onOff = null) {
+  if (!isSqlServerConnected || !sql || !username) return;
+  const permsObj = (formPermissions && typeof formPermissions === 'object') ? formPermissions : {};
+  const extraCols = [];
+  for (const k of Object.keys(permsObj)) {
+    if (!FORM_PERMISSIONS_CATALOG.some(x => x.key === k)) {
+      const label = (permsObj[k] && typeof permsObj[k] === 'object' && permsObj[k].col) ? permsObj[k].col : k;
+      extraCols.push({ key: k, col: label });
+    }
+  }
+  await ensureImageUserFormColumns(extraCols);
+
+  const req = new sql.Request();
+  req.input('User_', sql.NVarChar(50), username);
+  if (passwordHash) req.input('hashedPass', sql.NVarChar(255), passwordHash);
+  if (permetion) req.input('permetion', sql.NVarChar(50), permetion);
+  if (onOff) req.input('on_off', sql.NVarChar(50), onOff);
+
+  const updateSets = [];
+  if (passwordHash) updateSets.push('[password] = @hashedPass');
+  if (permetion) updateSets.push('[permetion] = @permetion');
+  if (onOff) updateSets.push('[on_off] = @on_off');
+
+  const tblUpdateSets = [];
+  if (passwordHash) tblUpdateSets.push('[Password] = @hashedPass');
+  if (permetion) tblUpdateSets.push('[Permission] = @permetion');
+
+  const insertCols = ['[User_]', '[permetion]', '[on_off]'];
+  const insertVals = ['@User_', permetion ? '@permetion' : "N'User'", onOff ? '@on_off' : "N'on'"];
+  if (passwordHash) {
+    insertCols.push('[password]');
+    insertVals.push('@hashedPass');
+  }
+
+  let idx = 0;
+  for (const item of [...FORM_PERMISSIONS_CATALOG, ...extraCols]) {
+    const rawVal = permsObj[item.key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const boolVal = (typeof rawVal === 'object' ? !!rawVal.allowed : !!rawVal) ? 1 : 0;
+    const pName = `fp_${idx++}`;
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    req.input(pName, sql.Bit, boolVal);
+    updateSets.push(`[${safeCol}] = @${pName}`);
+    tblUpdateSets.push(`[${safeCol}] = @${pName}`);
+    insertCols.push(`[${safeCol}]`);
+    insertVals.push(`@${pName}`);
+  }
+
+  if (updateSets.length === 0 && tblUpdateSets.length === 0) return;
+
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL AND ${tblUpdateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
+      BEGIN
+        UPDATE [dbo].[Tbl_User] SET ${tblUpdateSets.join(', ')} WHERE LOWER(User_id) = LOWER(@User_);
+      END
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL AND ${updateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = LOWER(@User_))
+      BEGIN
+        UPDATE dbo.image_user SET ${updateSets.join(', ')} WHERE LOWER(User_) = LOWER(@User_);
+      END
+      ELSE
+      BEGIN
+        INSERT INTO dbo.image_user (${insertCols.join(', ')}) VALUES (${insertVals.join(', ')});
+      END
+    END
+  `);
+}
+
 function normalizeRoleName(rawRole, username = '') {
   const r = String(rawRole || '').trim().toLowerCase();
   const u = String(username || '').trim().toLowerCase();
@@ -118,6 +243,7 @@ function createSession(user) {
     username: uname,
     role: normalizeRoleName(perm, uname),
     permission: perm,
+    formPermissions: user.formPermissions || {},
     expiresAt
   });
   return token;
@@ -1086,6 +1212,7 @@ async function initSqlServer(config) {
                 ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
         END
       `;
+      await ensureImageUserFormColumns();
     } catch (userSchemaErr) {
       console.warn(`⚠️ [SCHEMA WARNING] image_user check skipped:`, userSchemaErr.message);
     }
@@ -3297,7 +3424,7 @@ function handleHttpRequest(req, res, clientIp) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), String(username).trim());
           const result = await request.query(`
-            SELECT id, User_, permetion, on_off, password 
+            SELECT * 
             FROM dbo.image_user 
             WHERE LOWER(User_) = LOWER(@User_)
               AND (on_off = 'on' OR on_off = 'yes' OR on_off = 'YES' OR on_off = '1' OR on_off = 'true' OR on_off IS NULL)
@@ -3320,7 +3447,8 @@ function handleHttpRequest(req, res, clientIp) {
                 Permission: perm,
                 Role: perm,
                 permetion: perm,
-                on_off: row.on_off || 'on'
+                on_off: row.on_off || 'on',
+                formPermissions: extractFormPermissionsFromRow(row)
               };
               break;
             }
@@ -3333,6 +3461,21 @@ function handleHttpRequest(req, res, clientIp) {
       if (user) {
         const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
         const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
+        if (!user.formPermissions && isSqlServerConnected && sql && resolvedUsername) {
+          try {
+            const fpReq = new sql.Request();
+            fpReq.input('uName', sql.NVarChar(50), resolvedUsername);
+            const fpRes = await fpReq.query(`
+              IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@uName);
+              ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM dbo.image_user WHERE LOWER(User_) = LOWER(@uName);
+            `);
+            if (fpRes.recordset && fpRes.recordset[0]) {
+              user.formPermissions = extractFormPermissionsFromRow(fpRes.recordset[0]);
+            }
+          } catch (_) { }
+        }
         const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin' || resolvedUsername.toLowerCase() === 'nazhad');
 
         if (!isAdminAccount) {
@@ -3361,7 +3504,8 @@ function handleHttpRequest(req, res, clientIp) {
             Username: resolvedUsername,
             Role: effectivePerm,
             Permission: effectivePerm,
-            Status: user.on_off || 'on'
+            Status: user.on_off || 'on',
+            formPermissions: user.formPermissions || {}
           }
         }));
       } else {
@@ -3382,26 +3526,52 @@ function handleHttpRequest(req, res, clientIp) {
       request.query(`
         IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
-          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
+          SELECT *, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
           FROM [dbo].[Tbl_User] 
           ORDER BY id ASC;
         END
         ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
         BEGIN
-          SELECT TOP 500 id, User_, permetion, on_off, password FROM dbo.image_user ORDER BY 1 DESC;
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
         END
         ELSE
         BEGIN
           SELECT 0 as id, 'admin' as User_, 'Admin' as permetion, 'on' as on_off, '' as password WHERE 1=0;
         END
+        IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+        BEGIN
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
+        END
       `).then(result => {
-        let rows = (result && result.recordset) ? result.recordset.map((r, idx) => ({
-          id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
-          User_: r.User_ || r.user_ || r.Username || r.username || '',
-          permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
-          on_off: r.on_off || r.On_Off || r.status || 'on',
-          password: r.password || r.Password || ''
-        })) : [];
+        const sets = result && result.recordsets ? result.recordsets : [];
+        const mainRows = sets[0] || [];
+        const imgRows = sets[1] || mainRows;
+        const imgMap = new Map();
+        for (const ir of imgRows) {
+          const unameKey = String(ir.User_ || ir.user_ || '').trim().toLowerCase();
+          if (unameKey && !imgMap.has(unameKey)) imgMap.set(unameKey, ir);
+        }
+
+        let rows = mainRows.map((r, idx) => {
+          const uname = r.User_ || r.user_ || r.Username || r.username || '';
+          const imgRow = imgMap.get(String(uname).trim().toLowerCase()) || null;
+          const tblPerms = extractFormPermissionsFromRow(r);
+          const imgPerms = extractFormPermissionsFromRow(imgRow);
+          const mergedPerms = {};
+          for (const item of FORM_PERMISSIONS_CATALOG) {
+            mergedPerms[item.key] = (tblPerms[item.key] !== null && tblPerms[item.key] !== undefined)
+              ? tblPerms[item.key]
+              : (imgPerms[item.key] !== undefined ? imgPerms[item.key] : null);
+          }
+          return {
+            id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
+            User_: uname,
+            permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
+            on_off: (imgRow && imgRow.on_off) || r.on_off || r.On_Off || r.status || 'on',
+            password: r.password || r.Password || '',
+            formPermissions: mergedPerms
+          };
+        });
 
         if (rows.length === 0) {
           rows = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off, password: u.password || '' }));
@@ -3497,6 +3667,7 @@ function handleHttpRequest(req, res, clientIp) {
               END
             END
           `);
+          await saveUserFormPermissionsToSql(User_, body.formPermissions, hashedPassword, permetion, on_off);
         }
 
         purgeUserSessions(User_);
@@ -3581,49 +3752,56 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  // --- API 8.2: DELETE USER from Tbl_User and image_user (ADMIN ONLY) ---
+  // --- API 8.2: UPDATE USER (PASSWORD / ROLE / STATUS / FORM PERMISSIONS) ---
   if (pathname === '/api/users/update-password' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
     sanitizeBody(req, async (err, body) => {
-      if (err || !body || (!body.id && !body.username) || !body.password) {
+      if (err || !body || (!body.id && !body.username)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر و وشەی نهێنی نوێ بنووسرێت' }));
+        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر دیاری بکرێت' }));
       }
       try {
         const parsedId = body.id ? parseInt(body.id, 10) : null;
         const uname = body.username ? String(body.username).trim() : '';
-        const newPass = String(body.password).trim();
+        const newPass = body.password ? String(body.password).trim() : '';
         const newPerm = body.permission ? String(body.permission).trim() : '';
-        const hashedPassword = bcrypt.hashSync(newPass, 10);
+        const newStatus = body.on_off ? String(body.on_off).trim() : '';
+        const hashedPassword = newPass ? bcrypt.hashSync(newPass, 10) : null;
 
         if (isSqlServerConnected && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId || 0);
           request.input('uname', sql.NVarChar(50), uname);
-          request.input('pass', sql.NVarChar(255), hashedPassword);
+          request.input('pass', sql.NVarChar(255), hashedPassword || '');
           request.input('perm', sql.NVarChar(50), newPerm);
+          request.input('on_off', sql.NVarChar(50), newStatus);
           await request.query(`
             IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
               UPDATE [dbo].[Tbl_User]
-              SET [Password] = @pass,
+              SET [Password] = CASE WHEN @pass <> '' THEN @pass ELSE [Password] END,
                   [Permission] = CASE WHEN @perm <> '' THEN @perm ELSE [Permission] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_id) = LOWER(@uname));
             END
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
               UPDATE dbo.image_user
-              SET [password] = @pass,
-                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END
+              SET [password] = CASE WHEN @pass <> '' THEN @pass ELSE [password] END,
+                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END,
+                  [on_off] = CASE WHEN @on_off <> '' THEN @on_off ELSE [on_off] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_) = LOWER(@uname));
             END
           `);
+          if (uname && body.formPermissions && typeof body.formPermissions === 'object') {
+            await saveUserFormPermissionsToSql(uname, body.formPermissions, hashedPassword, newPerm || null, newStatus || null);
+          }
         }
 
         inMemoryImageUsers.forEach(u => {
           if ((parsedId && u.id === parsedId) || (uname && String(u.User_ || '').toLowerCase() === uname.toLowerCase())) {
-            u.password = hashedPassword;
+            if (hashedPassword) u.password = hashedPassword;
             if (newPerm) u.permetion = newPerm;
+            if (newStatus) u.on_off = newStatus;
           }
         });
         if (uname) purgeUserSessions(uname);
