@@ -5058,13 +5058,23 @@ function handleHttpRequest(req, res, clientIp) {
         request.input('carNo', sql.NVarChar(50), qCarNo);
         const rrTable = useCrossDb ? '[Taqega].[dbo].[RR]' : 'dbo.RR';
 
-        const result = await request.query(`
+        let result = await request.query(`
           SELECT TOP 50 id, model, Mobile, Name_, car_type, Auto_no, Gear, shassy, qamara, Celender, Color, Feul, [Group], bash, plet
           FROM ${rrTable}
           WHERE Auto_no = @carNo
-             OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(Auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
           ORDER BY id DESC;
         `);
+
+        if (!result.recordset || result.recordset.length === 0) {
+          const fallbackReq = useCrossDb ? new sql.Request() : taqegaPool.request();
+          fallbackReq.input('carNo', sql.NVarChar(50), qCarNo);
+          result = await fallbackReq.query(`
+            SELECT TOP 50 id, model, Mobile, Name_, car_type, Auto_no, Gear, shassy, qamara, Celender, Color, Feul, [Group], bash, plet
+            FROM ${rrTable}
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(Auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+            ORDER BY id DESC;
+          `);
+        }
 
         if (!result.recordset || result.recordset.length === 0) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
