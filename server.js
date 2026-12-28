@@ -3985,22 +3985,42 @@ function handleHttpRequest(req, res, clientIp) {
           const tx = new sql.Transaction();
           await tx.begin();
           try {
+            const idMetaReq = new sql.Request(tx);
+            const idMetaRes = await idMetaReq.query("SELECT COLUMNPROPERTY(OBJECT_ID('dbo.BB'), 'id', 'IsIdentity') AS isIdentity");
+            const isIdentity = !!(idMetaRes.recordset && idMetaRes.recordset[0] && Number(idMetaRes.recordset[0].isIdentity) === 1);
+            let nextManualId = 1;
+            if (!isIdentity) {
+              const maxReq = new sql.Request(tx);
+              const maxRes = await maxReq.query("SELECT ISNULL(MAX(id), 0) + 1 AS nextId FROM dbo.BB WITH (UPDLOCK, HOLDLOCK)");
+              nextManualId = (maxRes.recordset && maxRes.recordset[0] && Number(maxRes.recordset[0].nextId)) || 1;
+            }
+
             for (const defectText of defects) {
               const request = new sql.Request(tx);
+              if (!isIdentity) {
+                request.input('id', sql.Int, nextManualId++);
+              }
               request.input('Psulla', sql.Int, Psulla);
-              request.input('Xx_', sql.NVarChar(250), defectText);
+              request.input('Xx_', sql.NVarChar(250), defectText.slice(0, 250));
               request.input('date_', sql.Date, date_);
-              request.input('user_', sql.NVarChar(50), user_);
-              request.input('AA', sql.NVarChar(50), AA);
-              request.input('BBB', sql.NVarChar(50), BBB);
-              request.input('CCC', sql.NVarChar(50), CCC);
-              request.input('DDD', sql.NVarChar(50), DDD);
-              request.input('EEE', sql.NVarChar(50), EEE);
+              request.input('user_', sql.NVarChar(50), user_.slice(0, 50));
+              request.input('AA', sql.NVarChar(50), AA.slice(0, 50));
+              request.input('BBB', sql.NVarChar(50), BBB.slice(0, 50));
+              request.input('CCC', sql.NVarChar(50), CCC.slice(0, 50));
+              request.input('DDD', sql.NVarChar(50), DDD.slice(0, 50));
+              request.input('EEE', sql.NVarChar(50), EEE.slice(0, 50));
 
-              await request.query(`
-                INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
-                VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
-              `);
+              if (isIdentity) {
+                await request.query(`
+                  INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
+                  VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
+                `);
+              } else {
+                await request.query(`
+                  INSERT INTO dbo.BB (id, Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
+                  VALUES (@id, @Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
+                `);
+              }
               insertedCount++;
             }
             await tx.commit();
