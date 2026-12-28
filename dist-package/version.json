@@ -1,7 +1,7 @@
 {
-  "version": "1.9.0",
-  "build": 1435,
+  "version": "1.9.1",
+  "build": 1436,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.0: Align Car Details Lab/User/Date 2x2 grid with equal sizing, lifted header & centered username",
-  "lastSha": "v1.9.0-cd-header-grid"
+  "description": "v1.9.1: Format inspection date (#cd-date_) strictly as yyyy-MM-dd",
+  "lastSha": "v1.9.1-date-format"
 }
