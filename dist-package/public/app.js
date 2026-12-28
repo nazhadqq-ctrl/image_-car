@@ -5319,8 +5319,8 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
           }
 
-          // ٨. ڕێکخستنی خۆت: گێڕ + ناوی شۆفێر/خاوەن + مۆبایل
-          if (rr.GerType && document.getElementById('cd-gearType') && !document.getElementById('cd-gearType').value) {
+          // ٨. گێڕ + ناوی شۆفێر/خاوەن + مۆبایل
+          if (rr.GerType && document.getElementById('cd-gearType')) {
             document.getElementById('cd-gearType').value = rr.GerType;
           }
           if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
@@ -5332,7 +5332,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           return rr;
         } else {
-          console.log('Notice: Car was not found in [T_2023].[dbo].[RR]');
+          console.log('Notice: Car was not found in [Taqega].[dbo].[RR]');
           return null;
         }
       } catch (err) {
