@@ -1707,6 +1707,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof loadParzSuggestions === 'function') {
           loadParzSuggestions();
         }
+        if (typeof loadCarGroupAndAddressSuggestions === 'function') {
+          loadCarGroupAndAddressSuggestions();
+        }
         disableAllBrowserAutofill();
         bindEnterNavigationToAllInputs();
       } catch (initErr) {
@@ -2226,6 +2229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             applyActiveLabNameToForms();
             alert(data.message || '✅ پەیوەندی بە سەرکەوتوویی بەسترا!');
             if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
+            if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
             if (typeof loadUsersList === 'function') loadUsersList();
           } else {
             alert(data.error || '⚠️ هەڵە لە پەیوەندیکردن');
@@ -4279,6 +4283,48 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
+    // ─── FETCH CAR GROUPS (dbo.CarGroup) & ADDRESSES (dbo.Address) FOR AUTO-SUGGEST ───
+    async function loadCarGroupAndAddressSuggestions() {
+      try {
+        const [cgRes, addrRes] = await Promise.all([
+          authFetch('/api/car-groups-list').catch(() => null),
+          authFetch('/api/address-list').catch(() => null)
+        ]);
+        if (cgRes && cgRes.ok) {
+          const cgData = await cgRes.json();
+          if (cgData && cgData.success && Array.isArray(cgData.groups) && cgData.groups.length > 0 && Array.isArray(window.carGroupList)) {
+            const seen = new Set();
+            const merged = [];
+            for (const item of [...cgData.groups, ...window.carGroupList]) {
+              const v = String(item || '').trim();
+              if (v && !seen.has(v)) {
+                seen.add(v);
+                merged.push(v);
+              }
+            }
+            window.carGroupList.splice(0, window.carGroupList.length, ...merged);
+          }
+        }
+        if (addrRes && addrRes.ok) {
+          const addrData = await addrRes.json();
+          if (addrData && addrData.success && Array.isArray(addrData.addresses) && addrData.addresses.length > 0 && Array.isArray(window.addressList)) {
+            const seen = new Set();
+            const merged = [];
+            for (const item of [...addrData.addresses, ...window.addressList]) {
+              const v = String(item || '').trim();
+              if (v && !seen.has(v)) {
+                seen.add(v);
+                merged.push(v);
+              }
+            }
+            window.addressList.splice(0, window.addressList.length, ...merged);
+          }
+        }
+      } catch (err) {
+        console.warn('loadCarGroupAndAddressSuggestions error:', err);
+      }
+    }
+
     // ─── UNIFIED CUSTOM SEARCHABLE COMBOBOX SETUP WITH AUTO-SUGGEST & ENTER-TO-NEXT ───
     function filterCustomComboboxList(dataList, filterText) {
       const source = dataList || [];
@@ -5368,15 +5414,12 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('cd-model').value = String(rr.CarModul).trim().slice(0, 4);
           }
 
-          // ٨. گێڕ + ناوی شۆفێر/خاوەن + مۆبایل
+          // ٨. گێڕ + ناوی شۆفێر/خاوەن (بەبێ پڕکردنەوەی مۆبایل چونکە قابیلی گۆڕانە)
           if (rr.GerType && document.getElementById('cd-gearType')) {
             document.getElementById('cd-gearType').value = rr.GerType;
           }
           if (rr.OwnerName && document.getElementById('cd-driverName') && !document.getElementById('cd-driverName').value) {
             document.getElementById('cd-driverName').value = rr.OwnerName;
-          }
-          if (rr.Mobile && document.getElementById('cd-mobile') && !document.getElementById('cd-mobile').value) {
-            document.getElementById('cd-mobile').value = String(rr.Mobile).replace(/[^0-9]/g, '').slice(0, 11);
           }
 
           return rr;
@@ -5893,6 +5936,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           state.lastCarRecord = payload;
           loadCarRecords();
+          if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
 
           // پاش تۆمارکردن ڕاستەوخۆ بەبێ پرسیارکردن (confirm) فۆرمی RDLC چاپ بکە: دەرچووە = ٢ پەڕە / دەرنەچووە = ١ پەڕە
           const curResult = payload.result || "";

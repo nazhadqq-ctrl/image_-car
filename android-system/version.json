@@ -1,7 +1,7 @@
 {
-  "version": "1.8.94",
-  "build": 1429,
+  "version": "1.8.95",
+  "build": 1430,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.94: Same-day duplicate check, strict DB-only RDLC print guard, and high-concurrency SQL/HTTP pool tuning",
-  "lastSha": "v1.8.94-perf-guard"
+  "description": "v1.8.95: CarGroup & Address DB auto-suggest comboboxes, auto-learn new entries, remove mobile from RR lookup",
+  "lastSha": "v1.8.95-cargroup-address"
 }

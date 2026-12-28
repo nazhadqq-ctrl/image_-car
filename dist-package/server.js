@@ -3973,6 +3973,62 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
+  // --- API 8.3c: FETCH CAR GROUPS FROM dbo.CarGroup (ORDER BY id DESC) ---
+  if (pathname === '/api/car-groups-list' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
+    (async () => {
+      try {
+        const groups = [];
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, group_name FROM dbo.CarGroup WHERE group_name IS NOT NULL AND LTRIM(RTRIM(group_name)) <> '' ORDER BY id DESC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = String(r.group_name || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              groups.push(val);
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups }));
+      } catch (err) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups: [] }));
+      }
+    })();
+    return;
+  }
+
+  // --- API 8.3d: FETCH ADDRESSES FROM dbo.Address (ORDER BY id DESC) ---
+  if (pathname === '/api/address-list' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
+    (async () => {
+      try {
+        const addresses = [];
+        if (isSqlServerConnected && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, address_name FROM dbo.Address WHERE address_name IS NOT NULL AND LTRIM(RTRIM(address_name)) <> '' ORDER BY id DESC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = String(r.address_name || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              addresses.push(val);
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, addresses }));
+      } catch (err) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, addresses: [] }));
+      }
+    })();
+    return;
+  }
+
   // --- API 8.4: BATCH SAVE DEFECTS INTO dbo.BB ---
   if (pathname === '/api/defects-batch' && req.method === 'POST') {
     const session = requireAuth(req, res, ['admin', 'data']);
@@ -4744,6 +4800,20 @@ function handleHttpRequest(req, res, clientIp) {
                 console.error('AZ sync warning:', azInsertErr.message);
                 azSync.error = 'AZ sync error';
               }
+            }
+
+            // خەزنکردنی خۆکاری گرووپی ئۆتۆمبێل و ناونیشانی نوێ لە dbo.CarGroup و dbo.Address (بێ دواخستنی وەڵام)
+            const cgVal = (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 50) : '';
+            const addrVal = address ? String(address).trim().slice(0, 50) : '';
+            if (cgVal) {
+              const cgReq = new sql.Request();
+              cgReq.input('gName', sql.NVarChar(50), cgVal);
+              cgReq.query(`IF NOT EXISTS (SELECT 1 FROM dbo.CarGroup WHERE LOWER(LTRIM(RTRIM(group_name))) = LOWER(@gName)) INSERT INTO dbo.CarGroup (group_name) VALUES (@gName);`).catch(() => {});
+            }
+            if (addrVal) {
+              const adReq = new sql.Request();
+              adReq.input('aName', sql.NVarChar(50), addrVal);
+              adReq.query(`IF NOT EXISTS (SELECT 1 FROM dbo.Address WHERE LOWER(LTRIM(RTRIM(address_name))) = LOWER(@aName)) INSERT INTO dbo.Address (address_name) VALUES (@aName);`).catch(() => {});
             }
 
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
