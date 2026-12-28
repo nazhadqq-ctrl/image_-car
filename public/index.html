@@ -66,6 +66,10 @@
         <i data-lucide="file-text"></i>
         <span>ئەنجام و وردەکاری ئۆتۆمبێل</span>
       </button>
+      <button type="button" class="nav-tab-btn" data-tab="statistics" id="tab-statistics-btn" style="display: none; border-color: rgba(244, 63, 94, 0.45); color: #fb7185;">
+        <i data-lucide="bar-chart-3"></i>
+        <span>ئامار و داهات</span>
+      </button>
       <button type="button" class="nav-tab-btn" data-tab="central-barcode" id="tab-central-barcode-btn" style="display: none; border-color: rgba(16, 185, 129, 0.5); color: #34d399;">
         <i data-lucide="scan-barcode"></i>
         <span>🌐 گەڕانی ناوەندی (بارکۆد)</span>
@@ -1313,6 +1317,153 @@
               <div>
                 <div class="about-skill-title">ئاسایشی داتا و نوێکردنەوەی خۆکار</div>
                 <div class="about-skill-desc">پاراستنی داتاکان بە سیستەمی Authentication و نوێکردنەوەی ئۆتۆماتیکی لە ڕێگەی ئینتەرنێتەوە.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: STATISTICS & REVENUE (ئامار و داهات لە تەیبڵی CAR_) -->
+    <section id="view-statistics" class="page-view">
+      <div class="glass-card" style="padding: 1.25rem;" dir="rtl">
+        <div class="stats-top-bar">
+          <div class="stats-date-group">
+            <label for="stats-from-date" class="stats-top-label">لە بەرواری</label>
+            <div class="stats-date-wrap">
+              <input type="text" id="stats-from-date" class="stats-date-input" placeholder="yyyy-MM-dd" maxlength="10" dir="ltr">
+              <input type="date" id="stats-from-picker" class="stats-hidden-picker" tabindex="-1" aria-label="هەڵبژاردنی بەروار">
+              <button type="button" class="stats-cal-btn" data-picker="stats-from-picker" title="هەڵبژاردنی بەروار">📅</button>
+            </div>
+          </div>
+          <div class="stats-date-group">
+            <label for="stats-to-date" class="stats-top-label">بۆ بەرواری</label>
+            <div class="stats-date-wrap">
+              <input type="text" id="stats-to-date" class="stats-date-input" placeholder="yyyy-MM-dd" maxlength="10" dir="ltr">
+              <input type="date" id="stats-to-picker" class="stats-hidden-picker" tabindex="-1" aria-label="هەڵبژاردنی بەروار">
+              <button type="button" class="stats-cal-btn" data-picker="stats-to-picker" title="هەڵبژاردنی بەروار">📅</button>
+            </div>
+          </div>
+          <div class="stats-date-group">
+            <label for="stats-npshknin-filter" class="stats-top-label">پشکنین</label>
+            <select id="stats-npshknin-filter" class="stats-select-input">
+              <option value="هەموو">هەموو</option>
+              <option value="یەکەم">یەکەم</option>
+              <option value="دووەم">دووەم</option>
+            </select>
+          </div>
+          <button type="button" id="btn-load-statistics" class="stats-action-btn">
+            <i data-lucide="bar-chart-3" style="width:16px;height:16px;"></i>
+            <span>ووردەکاریەکان</span>
+          </button>
+          <div class="stats-total-cars-wrap">
+            <span class="stats-summary-label">کۆی گشتی ئۆتۆمبێلی پشکنراو</span>
+            <div id="stats-total-cars" class="stats-red-value-box">0</div>
+          </div>
+        </div>
+
+        <div id="stats-status-msg" class="stats-status-msg" style="display:none;"></div>
+
+        <div class="stats-grid-4col">
+          <!-- Column 1 (Rightmost): Price breakdown + Total Revenue -->
+          <div class="stats-col">
+            <div class="stats-panel stats-panel-mint">
+              <div class="stats-table-wrap">
+                <table class="stats-table">
+                  <thead>
+                    <tr>
+                      <th>نرخی پشکنین</th>
+                      <th>کۆی پارە بە پۆلێنی پارە</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stats-price-tbody">
+                    <tr><td colspan="2" class="stats-empty-cell">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="stats-revenue-box">
+              <div class="stats-summary-label">کۆی گشتی داهات لەم ماوەیەدا</div>
+              <div id="stats-total-revenue" class="stats-red-value-box stats-revenue-val">0</div>
+            </div>
+          </div>
+
+          <!-- Column 2: بەشی ئۆتۆمبێل (bash) -->
+          <div class="stats-col">
+            <div class="stats-col-heading" style="color: #e879f9;">بەشی ئۆتۆمبێل</div>
+            <div class="stats-panel stats-panel-sand stats-panel-tall">
+              <div class="stats-table-wrap">
+                <table class="stats-table">
+                  <thead>
+                    <tr>
+                      <th>بەشی ئۆتۆمبێل</th>
+                      <th>کۆ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stats-bash-tbody">
+                    <tr><td colspan="2" class="stats-empty-cell">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 3: مامەڵە (N_pshknin) + ئەنجامی پشکنین (result) -->
+          <div class="stats-col stats-col-stacked">
+            <div>
+              <div class="stats-col-heading" style="color: #60a5fa;">مامەڵە</div>
+              <div class="stats-panel stats-panel-teal">
+                <div class="stats-table-wrap">
+                  <table class="stats-table">
+                    <thead>
+                      <tr>
+                        <th>هەوڵدانی پشکنین</th>
+                        <th>کۆ</th>
+                      </tr>
+                    </thead>
+                    <tbody id="stats-npshknin-tbody">
+                      <tr><td colspan="2" class="stats-empty-cell">—</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="stats-col-heading" style="color: #60a5fa;">ئەنجامی پشکنین</div>
+              <div class="stats-panel stats-panel-teal">
+                <div class="stats-table-wrap">
+                  <table class="stats-table">
+                    <thead>
+                      <tr>
+                        <th>ئەنجامی پشکنین</th>
+                        <th>کۆ</th>
+                      </tr>
+                    </thead>
+                    <tbody id="stats-result-tbody">
+                      <tr><td colspan="2" class="stats-empty-cell">—</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 4 (Leftmost): پۆلێن بەش (Car_group) -->
+          <div class="stats-col">
+            <div class="stats-col-heading" style="color: #f87171;">پۆلێن بەش</div>
+            <div class="stats-panel stats-panel-sand stats-panel-tall">
+              <div class="stats-table-wrap">
+                <table class="stats-table">
+                  <thead>
+                    <tr>
+                      <th>گرووپی ئۆتۆمبێل</th>
+                      <th>کۆ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stats-cargroup-tbody">
+                    <tr><td colspan="2" class="stats-empty-cell">—</td></tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

@@ -375,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
       'defects': document.getElementById('view-defects'),
       'add-defect': document.getElementById('view-add-defect'),
       'car-details': document.getElementById('view-car-details'),
+      'statistics': document.getElementById('view-statistics'),
       'system-update': document.getElementById('view-system-update'),
       'central-barcode': document.getElementById('view-central-barcode'),
       'about-me': document.getElementById('view-about-me'),
@@ -794,8 +795,8 @@ document.addEventListener('DOMContentLoaded', () => {
           background: rgba(10, 15, 30, 0.96);
           border: 3px solid #ef4444;
           border-radius: 18px;
-          padding: clamp(14px, 3.2vw, 32px) clamp(12px, 3vw, 26px);
-          max-width: 720px;
+          padding: clamp(14px, 3vw, 30px) clamp(12px, 3vw, 26px);
+          max-width: 680px;
           width: 100%;
           box-sizing: border-box;
           color: #ffffff;
@@ -804,24 +805,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         @media (max-width: 640px) {
           #working-hours-red-modal {
-            padding: 0 !important;
-            align-items: stretch !important;
-            justify-content: stretch !important;
+            padding: 10px !important;
           }
           #working-hours-red-modal .wh-modal-card {
             width: 100% !important;
-            min-height: 100vh !important;
-            min-height: 100dvh !important;
-            max-width: none !important;
-            margin: 0 !important;
-            border-radius: 0 !important;
-            border-width: 2px !important;
-            padding: 18px 14px !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: center !important;
-            box-sizing: border-box !important;
-            overflow-y: auto !important;
+            max-width: 100% !important;
+            margin: auto !important;
+            border-radius: 16px !important;
+            border-width: 2.5px !important;
+            padding: 14px 12px !important;
           }
         }
       </style>
@@ -1341,6 +1333,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof resetBcForm === 'function') resetBcForm();
         const cbInput = document.getElementById('central-barcode-input');
         if (cbInput) cbInput.value = '';
+      } else if (viewId === 'statistics') {
+        const fromEl = document.getElementById('stats-from-date');
+        const toEl = document.getElementById('stats-to-date');
+        const fromPicker = document.getElementById('stats-from-picker');
+        const toPicker = document.getElementById('stats-to-picker');
+        const nPshkninEl = document.getElementById('stats-npshknin-filter');
+        const todayStr = typeof getLocalISODate === 'function' ? getLocalISODate() : new Date().toISOString().slice(0, 10);
+        if (fromEl) fromEl.value = todayStr;
+        if (toEl) toEl.value = todayStr;
+        if (fromPicker) fromPicker.value = todayStr;
+        if (toPicker) toPicker.value = todayStr;
+        if (nPshkninEl) nPshkninEl.value = 'هەموو';
+        if (typeof loadCarStatistics === 'function') loadCarStatistics();
       }
 
       showView(viewId);
@@ -1377,6 +1382,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const tabDefectsBtn = document.getElementById('tab-defects-btn');
         const tabAddDefectBtn = document.getElementById('tab-add-defect-btn');
         const tabCarDetailsBtn = document.getElementById('tab-car-details-btn');
+        const tabStatisticsBtn = document.getElementById('tab-statistics-btn');
         const tabUpdateBtn = document.getElementById('tab-update-btn');
         const tabCentralBarcodeBtn = document.getElementById('tab-central-barcode-btn');
         const tabAboutBtn = document.getElementById('tab-about-btn');
@@ -1401,6 +1407,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (tabDefectsBtn) tabDefectsBtn.style.display = '';
           if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
           if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
+          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'inline-flex';
         } else if (perm === 'data') {
           // [Permission]= 'Data': Search + (ئەنجام و وردەکاری ئۆتۆمبێل) + (تۆمارکردنی کەموکوڕی ئۆتۆمبێل) + (زیادکردنی کەم و کوڕیەکان)
           if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
@@ -1411,6 +1418,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (tabDefectsBtn) tabDefectsBtn.style.display = 'inline-flex';
           if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
           if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'inline-flex';
+          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'none';
         } else {
           // [Permission]= 'User': Search + (زانیاری ئوتومبێل)
           if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
@@ -1421,6 +1429,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (tabDefectsBtn) tabDefectsBtn.style.display = 'none';
           if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'none';
           if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = 'none';
+          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'none';
         }
 
         if (perm === 'admin') {
@@ -5385,14 +5394,18 @@ document.addEventListener('DOMContentLoaded', () => {
       modal.setAttribute('role', 'alertdialog');
       modal.style.cssText = `
       position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      width: 100vw; height: 100vh;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
       z-index: 99999999;
       background: radial-gradient(circle at center, #dc2626 0%, #991b1b 50%, #450a0a 100%);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: clamp(10px, 3vw, 24px);
       direction: rtl;
       text-align: center;
       box-sizing: border-box;
@@ -5413,37 +5426,40 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         @keyframes azBlinkIcon {
           0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.18); }
+          50% { transform: scale(1.14); }
+        }
+        #az-red-screen-modal .az-modal-card {
+          margin: auto;
+          background: rgba(10, 15, 30, 0.96);
+          border: 3px solid #ef4444;
+          border-radius: 18px;
+          padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 28px);
+          max-width: 680px;
+          width: 100%;
+          box-sizing: border-box;
+          color: #ffffff;
+          animation: azPulseBorder 1.8s infinite alternate;
+          box-shadow: 0 25px 70px rgba(0,0,0,0.9);
         }
       </style>
-      <div style="
-        background: rgba(10, 15, 30, 0.96);
-        border: 4px solid #ef4444;
-        border-radius: 22px;
-        padding: 40px 32px;
-        max-width: 720px;
-        width: 100%;
-        color: #ffffff;
-        animation: azPulseBorder 1.8s infinite alternate;
-        box-shadow: 0 25px 70px rgba(0,0,0,0.9);
-      ">
-        <div style="font-size: 5rem; margin-bottom: 12px; animation: azBlinkIcon 1.2s infinite ease-in-out;">🚨</div>
+      <div class="az-modal-card">
+        <div style="font-size: clamp(2.2rem, 7vw, 4.2rem); margin-bottom: 8px; animation: azBlinkIcon 1.2s infinite ease-in-out; line-height: 1.1;">🚨</div>
         
-        <h1 style="font-size: 1.95rem; font-weight: 900; color: #fca5a5; margin-bottom: 18px; letter-spacing: 0.5px; text-shadow: 0 2px 10px rgba(239,68,68,0.5);">
+        <h1 style="font-size: clamp(1.1rem, 4vw, 1.75rem); font-weight: 900; color: #fca5a5; margin: 0 0 12px 0; letter-spacing: 0.3px; text-shadow: 0 2px 10px rgba(239,68,68,0.5); line-height: 1.35;">
           ئاگاداری مەترسی و ڕاگرتنی پشکنین!
         </h1>
 
         <div style="
           background: rgba(220, 38, 38, 0.28);
           border: 2px solid #ef4444;
-          border-radius: 14px;
-          padding: 22px 24px;
-          margin-bottom: 22px;
+          border-radius: 12px;
+          padding: clamp(10px, 2.5vw, 20px) clamp(10px, 2.5vw, 22px);
+          margin-bottom: 14px;
         ">
-          <div style="font-size: 1.55rem; font-weight: 900; color: #ffffff; line-height: 1.6; margin-bottom: 16px;">
+          <div style="font-size: clamp(1rem, 3.6vw, 1.4rem); font-weight: 900; color: #ffffff; line-height: 1.5; margin-bottom: 10px;">
             ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر
           </div>
-          <div style="font-size: 1.25rem; font-weight: 700; color: #fecaca; line-height: 1.8; border-top: 1.5px dashed rgba(239, 68, 68, 0.7); padding-top: 14px;">
+          <div style="font-size: clamp(0.85rem, 3vw, 1.12rem); font-weight: 700; color: #fecaca; line-height: 1.65; border-top: 1.5px dashed rgba(239, 68, 68, 0.7); padding-top: 10px;">
             ووردەکارى ئەم ئوتومبێلە لە یەکیک لە تاقیگەکان تۆمار کراوە<br>
             لەبەر نەبوونى مەرجی تەواو بۆ سوار ڕەویی لەسەر شەقامەکان
           </div>
@@ -5452,15 +5468,16 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="
           display: flex;
           justify-content: center;
-          gap: 16px;
+          gap: 8px 14px;
           flex-wrap: wrap;
           background: rgba(0, 0, 0, 0.65);
           border: 1px solid #991b1b;
           border-radius: 10px;
-          padding: 12px 18px;
-          margin-bottom: 28px;
-          font-size: 1rem;
+          padding: 10px 12px;
+          margin-bottom: 16px;
+          font-size: clamp(0.8rem, 2.7vw, 0.98rem);
           color: #fef08a;
+          line-height: 1.5;
         ">
           <span>🚗 ئۆتۆمبێل: <strong>${escapeHtml(carNo)}</strong> (${escapeHtml(plet)} - ${escapeHtml(bash)})</span>
           <span>🏷️ تاقیگە: <strong>${escapeHtml(labName)}</strong></span>
@@ -5472,12 +5489,13 @@ document.addEventListener('DOMContentLoaded', () => {
           width: 100%;
           background: #dc2626;
           color: #ffffff;
-          font-size: 1.3rem;
+          font-size: clamp(0.88rem, 3vw, 1.12rem);
           font-weight: 900;
-          padding: 18px 24px;
-          border-radius: 14px;
-          border: 2.5px solid #ffffff;
+          padding: clamp(11px, 2.5vw, 16px) 16px;
+          border-radius: 12px;
+          border: 2px solid #ffffff;
           cursor: pointer;
+          line-height: 1.4;
           transition: all 0.2s ease-in-out;
           box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6);
         " onmouseover="this.style.background='#ef4444'; this.style.transform='scale(1.02)'" onmouseout="this.style.background='#dc2626'; this.style.transform='scale(1)'">
@@ -8531,6 +8549,110 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
           centralBarcodeDgvBody.innerHTML = `<tr><td colspan="11" style="padding:1.5rem; text-align:center; color:#f87171;">❌ هەڵە لە گەڕان: ${escapeHtmlCentral(err.message)}</td></tr>`;
         }
+      });
+    }
+
+    // ─── STATISTICS & REVENUE VIEW (ئامار و داهات لە تەیبڵی CAR_) ───
+    function renderStatsBreakdownRows(tbodyId, rows) {
+      const tbody = document.getElementById(tbodyId);
+      if (!tbody) return;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="2" class="stats-empty-cell">هیچ تۆمارێک نەدۆزرایەوە</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(r => {
+        const lbl = escapeHtml(String(r.label ?? '—'));
+        const cnt = Number(r.cnt || 0).toLocaleString('en-US');
+        return `<tr><td>${lbl}</td><td>${cnt}</td></tr>`;
+      }).join('');
+    }
+
+    async function loadCarStatistics() {
+      const fromEl = document.getElementById('stats-from-date');
+      const toEl = document.getElementById('stats-to-date');
+      const nPshkninEl = document.getElementById('stats-npshknin-filter');
+      const btn = document.getElementById('btn-load-statistics');
+      const statusEl = document.getElementById('stats-status-msg');
+      const totalCarsEl = document.getElementById('stats-total-cars');
+      const totalRevenueEl = document.getElementById('stats-total-revenue');
+
+      const todayStr = typeof getLocalISODate === 'function' ? getLocalISODate() : new Date().toISOString().slice(0, 10);
+      const normalizeStatsDate = (val) => {
+        const s = String(val || '').trim();
+        return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : todayStr;
+      };
+      const fromDate = normalizeStatsDate(fromEl ? fromEl.value : '');
+      const toDate = normalizeStatsDate(toEl ? toEl.value : '');
+      const nPshknin = (nPshkninEl && nPshkninEl.value) ? nPshkninEl.value.trim() : 'هەموو';
+      if (fromEl) fromEl.value = fromDate;
+      if (toEl) toEl.value = toDate;
+
+      if (statusEl) {
+        statusEl.style.display = 'none';
+        statusEl.textContent = '';
+      }
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await authFetch(`/api/car-statistics?fromDate=${encodeURIComponent(fromDate)}&toDate=${encodeURIComponent(toDate)}&nPshknin=${encodeURIComponent(nPshknin)}`);
+        const rawText = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(rawText);
+        } catch (_) {
+          throw new Error(res.status === 404
+            ? 'ئێندپۆینتی ئامار لەسەر سێرڤەرەکە نییە (404) — تکایە سێرڤەر نوێ بکەرەوە یان ڕیستارت بکە'
+            : `وەڵامی نادروست لە سێرڤەر (${res.status}): ${rawText.slice(0, 80)}`);
+        }
+        if (!res.ok || !data.success) {
+          throw new Error((data && data.error) || 'هەڵە لە هێنانەوەی ئامارەکان');
+        }
+        if (totalCarsEl) totalCarsEl.textContent = Number(data.totalCount || 0).toLocaleString('en-US');
+        if (totalRevenueEl) totalRevenueEl.textContent = Number(data.totalRevenue || 0).toLocaleString('en-US');
+
+        renderStatsBreakdownRows('stats-price-tbody', data.byPrice);
+        renderStatsBreakdownRows('stats-bash-tbody', data.byBash);
+        renderStatsBreakdownRows('stats-npshknin-tbody', data.byNPshknin);
+        renderStatsBreakdownRows('stats-result-tbody', data.byResult);
+        renderStatsBreakdownRows('stats-cargroup-tbody', data.byCarGroup);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = '⚠️ ' + (err.message || err);
+          statusEl.style.display = 'block';
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    const btnLoadStatistics = document.getElementById('btn-load-statistics');
+    if (btnLoadStatistics) {
+      btnLoadStatistics.addEventListener('click', loadCarStatistics);
+    }
+    document.querySelectorAll('.stats-cal-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pickerId = btn.getAttribute('data-picker');
+        const picker = pickerId ? document.getElementById(pickerId) : null;
+        if (!picker) return;
+        if (typeof picker.showPicker === 'function') {
+          try { picker.showPicker(); } catch (_) { picker.click(); }
+        } else {
+          picker.click();
+        }
+      });
+    });
+    const statsFromPicker = document.getElementById('stats-from-picker');
+    const statsToPicker = document.getElementById('stats-to-picker');
+    if (statsFromPicker) {
+      statsFromPicker.addEventListener('change', () => {
+        const fromEl = document.getElementById('stats-from-date');
+        if (fromEl && statsFromPicker.value) fromEl.value = statsFromPicker.value;
+      });
+    }
+    if (statsToPicker) {
+      statsToPicker.addEventListener('change', () => {
+        const toEl = document.getElementById('stats-to-date');
+        if (toEl && statsToPicker.value) toEl.value = statsToPicker.value;
       });
     }
 

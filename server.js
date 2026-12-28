@@ -4029,6 +4029,125 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
+  // --- API 8.3e: CAR STATISTICS & REVENUE BY DATE RANGE FROM dbo.CAR_ ---
+  if (pathname === '/api/car-statistics' && req.method === 'GET') {
+    const session = requireAuth(req, res, ['admin']);
+    if (!session) return;
+    (async () => {
+      try {
+        if (!isSqlServerConnected || !sql) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, error: 'SQL Server is not connected' }));
+        }
+        const todayIso = getLocalISODate();
+        const rawFrom = String((parsedUrl.query && parsedUrl.query.fromDate) || todayIso).trim();
+        const rawTo = String((parsedUrl.query && parsedUrl.query.toDate) || todayIso).trim();
+        const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const toDate = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
+
+        const colReq = new sql.Request();
+        const colRes = await colReq.query(`
+          SELECT
+            COL_LENGTH('dbo.CAR_', 'Car_group') AS hasCapGroup,
+            COL_LENGTH('dbo.CAR_', 'car_group') AS hasLowerGroup
+        `);
+        const colInfo = (colRes.recordset && colRes.recordset[0]) || {};
+        const hasCap = colInfo.hasCapGroup !== null && colInfo.hasCapGroup !== undefined;
+        const hasLow = colInfo.hasLowerGroup !== null && colInfo.hasLowerGroup !== undefined;
+        let carGroupExpr = `N'دیارینەکراو'`;
+        if (hasCap && hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasCap) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        }
+
+        const request = new sql.Request();
+        request.input('fromDate', sql.Date, fromDate);
+        request.input('toDate', sql.Date, toDate);
+        const rawNPshknin = String((parsedUrl.query && parsedUrl.query.nPshknin) || '').trim();
+        const hasNPshkninFilter = rawNPshknin && rawNPshknin !== 'هەموو' && rawNPshknin.toLowerCase() !== 'all';
+        if (hasNPshkninFilter) {
+          request.input('nPshknin', sql.NVarChar(50), rawNPshknin);
+        }
+        const whereClause = hasNPshkninFilter
+          ? `WHERE date_into >= @fromDate AND date_into <= @toDate AND LTRIM(RTRIM(N_pshknin)) = @nPshknin`
+          : `WHERE date_into >= @fromDate AND date_into <= @toDate`;
+
+        const statsResult = await request.query(`
+          SELECT
+            COUNT(*) AS totalCount,
+            ISNULL(SUM(TRY_CAST(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(price, N''))), N',', N''), N' ', N'') AS BIGINT)), 0) AS totalRevenue
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause};
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0')
+          ORDER BY cnt DESC, label ASC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ${carGroupExpr} AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ${carGroupExpr}
+          ORDER BY cnt DESC;
+        `);
+
+        const sets = statsResult.recordsets || [];
+        const summary = (sets[0] && sets[0][0]) || { totalCount: 0, totalRevenue: 0 };
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          fromDate,
+          toDate,
+          totalCount: Number(summary.totalCount || 0),
+          totalRevenue: Number(summary.totalRevenue || 0),
+          byPrice: sets[1] || [],
+          byBash: sets[2] || [],
+          byNPshknin: sets[3] || [],
+          byResult: sets[4] || [],
+          byCarGroup: sets[5] || []
+        }));
+      } catch (err) {
+        console.error('Error in /api/car-statistics:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    })();
+    return;
+  }
+
   // --- API 8.4: BATCH SAVE DEFECTS INTO dbo.BB ---
   if (pathname === '/api/defects-batch' && req.method === 'POST') {
     const session = requireAuth(req, res, ['admin', 'data']);

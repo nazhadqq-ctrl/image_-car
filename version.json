@@ -1,7 +1,7 @@
 {
-  "version": "1.9.2",
-  "build": 1437,
+  "version": "1.9.3",
+  "build": 1438,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.2: Reload every tab fresh on click while keeping unified carNo/bash/plet/N_pshknin across forms",
-  "lastSha": "v1.9.2-fresh-tabs-unified-car"
+  "description": "v1.9.3: Statistics & revenue view (CAR_), centered working-hours modal, responsive AZ red warning modal for Android",
+  "lastSha": "v1.9.3-stats-red-modals"
 }
