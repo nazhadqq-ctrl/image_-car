@@ -1,7 +1,7 @@
 {
-  "version": "1.8.91",
-  "build": 1426,
+  "version": "1.8.92",
+  "build": 1427,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.8.91: Login-screen update button, 1-page failed RDLC print, lab name on header status, search/defects/car-details UX & shortened theme labels",
-  "lastSha": "v1.8.91-ui-print-ux"
+  "description": "v1.8.92: Taqega.dbo.RR auto-fill, SARA dbo.BB non-IDENTITY fix, desktop branch-switch admin prompt, gzip & SQL optimizations",
+  "lastSha": "v1.8.92-rr-taqega-sync"
 }
