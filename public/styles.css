@@ -2221,9 +2221,9 @@ svg, [data-lucide] {
 .cd-header-meta-fields {
   justify-self: end;
   display: flex;
-  gap: 0.55rem;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-end;
 }
 
 .cd-meta-pill-input {
@@ -2264,6 +2264,9 @@ svg, [data-lucide] {
   .cd-barcode-wrap,
   .cd-header-meta-fields {
     justify-self: center;
+    align-items: center;
+  }
+  .cd-header-dates-row {
     justify-content: center;
   }
 }

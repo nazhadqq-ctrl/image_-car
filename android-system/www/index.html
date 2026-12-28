@@ -939,8 +939,20 @@
             </div>
 
             <div class="cd-header-meta-fields">
-              <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled readonly tabindex="-1" title="ناوی تاقیگە (جێگیر لە BranchConfigs)">
-              <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input cd-meta-pill-input cd-user-red" placeholder="کارمەند" disabled tabindex="-1" title="ناوی بەکارهێنەری تۆمارکردن">
+              <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="cd-labName" dir="ltr" class="kurdish-input cd-meta-pill-input cd-lab-blue" value="Charmoo" disabled readonly tabindex="-1" title="ناوی تاقیگە (جێگیر لە BranchConfigs)">
+                <input type="text" id="cd-username" maxlength="30" dir="rtl" class="kurdish-input cd-meta-pill-input cd-user-red" placeholder="کارمەند" disabled tabindex="-1" title="ناوی بەکارهێنەری تۆمارکردن">
+              </div>
+              <div class="cd-header-dates-row" style="display:flex; gap:0.4rem; align-items:flex-end; flex-wrap:wrap;">
+                <div style="display:flex; flex-direction:column; gap:1px;">
+                  <label style="font-size:0.68rem; color:var(--text-muted); margin:0;">بەرواری پشکنین</label>
+                  <input type="date" id="cd-date_" readonly tabindex="-1" style="width:128px; font-size:0.78rem; font-weight:600; opacity:0.85; cursor:not-allowed; background:rgba(0,0,0,0.22); padding:0.2rem 0.35rem; height:28px; min-height:28px; text-align:center; border-radius:6px;">
+                </div>
+                <div style="display:flex; flex-direction:column; gap:1px;">
+                  <label style="font-size:0.68rem; color:var(--text-muted); margin:0;">بەسەرچوون</label>
+                  <input type="text" id="cd-expiryDate" required readonly tabindex="-1" style="width:105px; font-size:0.78rem; font-weight:600; opacity:0.85; cursor:not-allowed; background:rgba(0,0,0,0.22); padding:0.2rem 0.35rem; height:28px; min-height:28px; text-align:center; direction:ltr; border-radius:6px;">
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1086,31 +1098,23 @@
             </div>
           </div>
 
-          <!-- Row 4 (RTL): notes (50 chars), inspection date (fit), expiry date (fit), km (7 digits), qurs (8 digits) -->
+          <!-- Row 4 (RTL): km (7 digits), qurs (8 digits), notes (50 chars) -->
           <div class="form-row" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; align-items: flex-end;">
-            <div class="form-group" style="flex: 2 1 250px; min-width: 190px; margin-bottom: 0;">
-              <label style="font-size: 0.78rem; margin-bottom: 2px;">تێبینی</label>
-              <input type="text" id="cd-notes" dir="rtl" maxlength="50" autocomplete="off" placeholder="تێبینییەکانت بنووسە (تا ٥٠ پیت)..." class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px; border-radius: 6px;">
-            </div>
-            <div class="form-group" style="flex: 0 0 138px; width: 138px; margin-bottom: 0;">
-              <label style="font-size: 0.78rem; margin-bottom: 2px;">بەرواری پشکنین</label>
-              <input type="date" id="cd-date_" readonly tabindex="-1" style="font-size: 0.84rem; font-weight: 600; opacity: 0.78; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.3rem 0.35rem; height: 32px; text-align: center;">
-            </div>
-            <div class="form-group" style="flex: 0 0 118px; width: 118px; margin-bottom: 0;">
-              <label style="font-size: 0.78rem; margin-bottom: 2px;">بەسەرچوون</label>
-              <input type="text" id="cd-expiryDate" required readonly tabindex="-1" style="font-size: 0.84rem; font-weight: 600; opacity: 0.78; cursor: not-allowed; background: rgba(0, 0, 0, 0.2); padding: 0.3rem 0.35rem; height: 32px; text-align: center; direction: ltr;">
-            </div>
-            <div class="form-group" style="flex: 0 0 105px; width: 105px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 0 0 115px; width: 115px; margin-bottom: 0;">
               <label style="font-size: 0.78rem; margin-bottom: 2px;">کیلۆمەتر</label>
               <input type="text" id="cd-km" maxlength="7" inputmode="numeric" autocomplete="off" placeholder="125000"
                 style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: center; padding: 0.35rem 0.35rem; height: 32px;"
                 oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 7)">
             </div>
-            <div class="form-group" style="flex: 0 0 115px; width: 115px; margin-bottom: 0;">
+            <div class="form-group" style="flex: 0 0 125px; width: 125px; margin-bottom: 0;">
               <label style="font-size: 0.78rem; margin-bottom: 2px;">ژمارەی قورس</label>
               <input type="text" id="cd-qurs" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="12345678"
                 style="letter-spacing: 1px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.88rem; direction: ltr; text-align: center; padding: 0.35rem 0.35rem; height: 32px;"
                 oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 8)">
+            </div>
+            <div class="form-group" style="flex: 2 1 250px; min-width: 190px; margin-bottom: 0;">
+              <label style="font-size: 0.78rem; margin-bottom: 2px;">تێبینی</label>
+              <input type="text" id="cd-notes" dir="rtl" maxlength="50" autocomplete="off" placeholder="تێبینییەکانت بنووسە (تا ٥٠ پیت)..." class="kurdish-input" style="font-size: 0.85rem; font-weight: 500; padding: 0.35rem 0.5rem; height: 32px; border-radius: 6px;">
             </div>
           </div>
 

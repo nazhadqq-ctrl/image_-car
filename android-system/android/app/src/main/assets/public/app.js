@@ -1295,9 +1295,9 @@ document.addEventListener('DOMContentLoaded', () => {
       'cd-pistons',
       'cd-inspectionPrice',
       'cd-inspectionResult',
-      'cd-notes',
       'cd-km',
       'cd-qurs',
+      'cd-notes',
       'btn-save-car-details'
     ];
 
