@@ -1,7 +1,7 @@
 {
-  "version": "1.9.3",
-  "build": 1438,
+  "version": "1.9.4",
+  "build": 1439,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.3: Statistics & revenue view (CAR_), centered working-hours modal, responsive AZ red warning modal for Android",
-  "lastSha": "v1.9.3-stats-red-modals"
+  "description": "v1.9.4: Add RR supervisor role (all tabs + statistics except SQL Server Config exclusive to Nazhad)",
+  "lastSha": "v1.9.4-rr-supervisor"
 }

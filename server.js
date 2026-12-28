@@ -103,7 +103,8 @@ function normalizeRoleName(rawRole, username = '') {
   const r = String(rawRole || '').trim().toLowerCase();
   const u = String(username || '').trim().toLowerCase();
   if (r === 'admin' || r === 'manager' || u === 'admin' || u === 'nazhad') return 'admin';
-  if (r === 'data' || r === 'rr') return 'data';
+  if (r === 'rr') return 'rr';
+  if (r === 'data') return 'data';
   return 'user';
 }
 
@@ -156,7 +157,8 @@ function requireAuth(req, res, allowedRoles = null) {
   }
   if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
     const role = normalizeRoleName(session.role, session.username);
-    if (!allowedRoles.includes(role)) {
+    const rrAllowed = (role === 'rr') && (allowedRoles.includes('admin') || allowedRoles.includes('data') || allowedRoles.includes('user'));
+    if (!allowedRoles.includes(role) && !rrAllowed) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: false, error: 'Access Denied: Insufficient permissions.' }));
       return null;
@@ -173,7 +175,7 @@ function requireAdmin(req, res) {
     return false;
   }
   const role = normalizeRoleName(session.role, session.username);
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'rr') {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
     return false;
@@ -2843,9 +2845,9 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT ADMIN ONLY) ---
+  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT MASTER ADMIN ONLY) ---
   if (pathname === '/api/delete-server' && req.method === 'POST') {
-    if (!requireAdmin(req, res)) return;
+    if (!requireMasterAdmin(req, res)) return;
 
     sanitizeBody(req, async (err, data) => {
       if (err || !data || !data.serverId) {

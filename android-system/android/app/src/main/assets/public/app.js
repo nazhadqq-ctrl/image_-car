@@ -390,9 +390,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const raw = String(state.currentUser.Permission || state.currentUser.permetion || state.currentUser.Role || state.currentUser.role || '').trim().toLowerCase();
       const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
       if (raw === 'admin' || raw === 'manager' || uname === 'admin' || uname === 'nazhad') return 'admin';
-      if (raw === 'data' || raw === 'rr') return 'data';
+      if (raw === 'rr') return 'rr';
+      if (raw === 'data') return 'data';
       if (raw === 'user') return 'user';
       return raw || 'user';
+    }
+
+    function isNazhadUser() {
+      if (!state.currentUser) return false;
+      const uname = String(state.currentUser.Username || state.currentUser.User_ || state.currentUser.username || '').trim().toLowerCase();
+      return uname === 'nazhad';
     }
 
     // ══════════════════════════════════════════════════════════════════════════════
@@ -1048,6 +1055,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (state.currentUser) {
         const perm = getEffectivePermission();
+        if (viewId === 'sql-config' && !isNazhadUser()) {
+          viewId = (perm === 'data') ? 'car-details' : 'scanner';
+        }
         if (perm === 'user') {
           // [Permission]= 'User': 'scanner' (زانیاری ئۆتۆمبێل) + 'search' (گەڕان) + 'system-update' + 'about-me' + 'login'
           if (viewId !== 'scanner' && viewId !== 'search' && viewId !== 'system-update' && viewId !== 'about-me' && viewId !== 'login') {
@@ -1059,7 +1069,7 @@ document.addEventListener('DOMContentLoaded', () => {
             viewId = 'car-details';
           }
         }
-        // [Permission]= 'Admin': Full control over all forms
+        // [Permission]= 'Admin' & 'RR': Full dashboard access (SQL Server Config is restricted to Nazhad above)
       }
 
       // Prevent Memory Leak: Stop camera when navigating away from scanner
@@ -1171,6 +1181,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function promptAdminAuthForSqlConfig(callback) {
+      if (!isNazhadUser()) {
+        alert('⛔ فۆرمی SQL Server Configuration تەنها تایبەتە بە یوزەری نەژاد (Nazhad)!');
+        return;
+      }
       if (!adminSecurityModal) {
         if (callback) callback();
         return;
@@ -1253,6 +1267,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (target === 'sql-config') {
+          if (!isNazhadUser()) {
+            alert('⛔ فۆرمی SQL Server Configuration تەنها تایبەتە بە یوزەری نەژاد (Nazhad)!');
+            return;
+          }
           promptAdminAuthForSqlConfig(() => {
             reloadTabAsFreshLogin('sql-config');
           });
@@ -1357,7 +1375,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateSessionUI() {
       if (state.currentUser) {
         const perm = getEffectivePermission();
-        const permLabel = perm === 'admin' ? 'Admin' : (perm === 'data' ? 'Data' : 'User');
+        const permLabel = perm === 'admin' ? 'Admin' : (perm === 'rr' ? 'RR' : (perm === 'data' ? 'Data' : 'User'));
         const displayName = state.currentUser.Username || state.currentUser.User_ || 'User';
         loggedUserName.textContent = `${displayName} (${permLabel})`;
         logoutBtn.style.display = 'inline-flex';
@@ -1398,9 +1416,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (perm === 'admin') {
-          // [Permission]= 'Admin': All forms open & full control
+          // [Permission]= 'Admin': All forms open (SQL Server Config exclusive to Nazhad)
           if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
-          if (tabSqlBtn) tabSqlBtn.style.display = '';
+          if (tabSqlBtn) tabSqlBtn.style.display = isNazhadUser() ? '' : 'none';
+          if (tabSetupBtn) tabSetupBtn.style.display = '';
+          if (tabUsersBtn) tabUsersBtn.style.display = '';
+          if (tabScannerBtn) tabScannerBtn.style.display = '';
+          if (tabDefectsBtn) tabDefectsBtn.style.display = '';
+          if (tabAddDefectBtn) tabAddDefectBtn.style.display = 'inline-flex';
+          if (tabCarDetailsBtn) tabCarDetailsBtn.style.display = '';
+          if (tabStatisticsBtn) tabStatisticsBtn.style.display = 'inline-flex';
+        } else if (perm === 'rr') {
+          // [Permission]= 'RR' (Supervisor / سەرپەرشتیار): All dashboard tabs open + Statistics, except SQL Server Config
+          if (tabSearchBtn) tabSearchBtn.style.display = 'inline-flex';
+          if (tabSqlBtn) tabSqlBtn.style.display = 'none';
           if (tabSetupBtn) tabSetupBtn.style.display = '';
           if (tabUsersBtn) tabUsersBtn.style.display = '';
           if (tabScannerBtn) tabScannerBtn.style.display = '';
@@ -1438,10 +1467,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (typeof loadParzSuggestions === 'function') loadParzSuggestions();
         if (typeof loadCarGroupAndAddressSuggestions === 'function') loadCarGroupAndAddressSuggestions();
-        if ((perm === 'admin' || perm === 'data') && typeof loadDefectsSuggestions === 'function') {
+        if ((perm === 'admin' || perm === 'data' || perm === 'rr') && typeof loadDefectsSuggestions === 'function') {
           loadDefectsSuggestions();
         }
-        if ((perm === 'admin' || perm === 'data') && typeof loadDefectGroupsSuggestions === 'function') {
+        if ((perm === 'admin' || perm === 'data' || perm === 'rr') && typeof loadDefectGroupsSuggestions === 'function') {
           loadDefectGroupsSuggestions();
         }
       } else {
