@@ -1,7 +1,7 @@
 {
-  "version": "1.9.9",
-  "build": 1444,
+  "version": "1.9.10",
+  "build": 1445,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.9: Live AZ unblocking fix, archive barcode reader & anti-forgery check, and card-style 23-location central barcode search",
-  "lastSha": "v1.9.9-az-and-barcode-ui"
+  "description": "v1.9.10: Archive scanner text-change search, mobile camera 1D Code 128 autofocus/ZXing fix, and central-search azService SQL pool fallback",
+  "lastSha": "v1.9.10-scanner-and-central-fix"
 }

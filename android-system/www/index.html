@@ -223,27 +223,11 @@
         </h2>
         <p class="card-subtitle" dir="rtl" style="text-align: right;">بۆ دۆزینەوەی خێرا و دڵنیایی لە نەبوونی ساختە بارکۆدی سەر وەرەقە سکان بکە، یان (ژمارەی ئۆتۆمبێل + پارێزگا + بەش) هەڵبژێرە</p>
 
-        <!-- Fast Barcode Reader Bar (Above Car No / Province / Bash) -->
-        <div id="search-barcode-bar" dir="rtl" style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.9rem; padding: 0.75rem 0.85rem; background: rgba(15, 23, 42, 0.55); border: 1.5px solid rgba(16, 185, 129, 0.4); border-radius: 10px;">
-          <div style="flex: 1 1 260px; min-width: 220px;">
-            <input type="text" id="search-barcode-input" autocomplete="off" dir="ltr"
-              placeholder="📷 بارکۆدی سەر وەرەقەی RDLC لێرە سکان بکە یان بنووسە (Enter)..."
-              style="width: 100%; height: 40px; padding: 0.45rem 0.85rem; font-size: 0.96rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; border-radius: 8px; border: 1.5px solid rgba(16, 185, 129, 0.5); background: rgba(2, 6, 23, 0.78); color: #fff; text-align: left;">
-          </div>
-          <button type="button" class="btn btn-primary" id="btn-search-barcode-go" style="height: 40px; padding: 0 1.15rem; font-weight: 800; font-size: 0.9rem; background: linear-gradient(135deg, #059669, #10b981); display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap;">
-            <span>🔍 گەڕان بە بارکۆد</span>
-          </button>
-          <button type="button" class="btn btn-secondary" id="btn-search-barcode-camera" style="height: 40px; padding: 0 1rem; font-weight: 700; font-size: 0.88rem; border-color: rgba(56, 189, 248, 0.5); color: #38bdf8; white-space: nowrap;">
-            <span>📷 سکان بە کامێرا</span>
-          </button>
-        </div>
-
-        <div id="search-camera-scan-box" dir="rtl" style="display: none; margin-bottom: 1rem; padding: 0.75rem; border-radius: 12px; background: rgba(2, 6, 23, 0.85); border: 1.5px solid rgba(56, 189, 248, 0.45); text-align: center;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-            <span id="search-camera-scan-status" style="font-size: 0.85rem; font-weight: 700; color: #38bdf8;">📷 کامێرا ئاڕاستەی بارکۆدەکە بکە...</span>
-            <button type="button" id="btn-stop-search-camera" class="btn btn-secondary" style="padding: 0.3rem 0.75rem; font-size: 0.8rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fecaca;">✕ داخستنی کامێرا</button>
-          </div>
-          <video id="search-camera-video" autoplay playsinline muted style="width: 100%; max-width: 460px; max-height: 280px; border-radius: 10px; background: #000; object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.15);"></video>
+        <!-- Fast Barcode Reader Bar (USB Scanner on Text Change — Above Car No / Province / Bash) -->
+        <div id="search-barcode-bar" dir="rtl" style="display: flex; align-items: center; margin-bottom: 0.9rem; padding: 0.75rem 0.85rem; background: rgba(15, 23, 42, 0.55); border: 1.5px solid rgba(16, 185, 129, 0.4); border-radius: 10px;">
+          <input type="text" id="search-barcode-input" autocomplete="off" dir="ltr"
+            placeholder="🔫 بارکۆدی سەر وەرەقەی RDLC بە ئامێری سکانەر بخوێنەوە (خۆکار دەگەڕێت)..."
+            style="width: 100%; height: 42px; padding: 0.45rem 0.85rem; font-size: 0.98rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; border-radius: 8px; border: 1.5px solid rgba(16, 185, 129, 0.5); background: rgba(2, 6, 23, 0.78); color: #fff; text-align: left;">
         </div>
 
         <!-- Search Filter Form (Single Row RTL: Car No [10 chars] -> Province [30 chars] -> Bash [20 chars] -> Search -> Clear) -->
@@ -1589,11 +1573,15 @@
 
           <!-- Mobile Camera Barcode Scanner Box -->
           <div id="central-camera-scan-box" style="display:none; position:relative; margin-top:12px; padding:10px; border-radius:10px; background:#0f172a; border:1.5px solid #2563eb; text-align:center;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <button type="button" id="btn-stop-central-camera" style="padding:4px 10px; font-size:0.82rem; font-weight:700; border-radius:6px; background:#ffffff; border:1px solid #cbd5e1; color:#0f172a; cursor:pointer;">Close</button>
-              <span id="central-camera-scan-status" style="font-size:0.82rem; font-weight:700; color:#93c5fd;">📷 کامێرا ئاڕاستەی بارکۆدەکە بکە...</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-stop-central-camera" style="padding:5px 12px; font-size:0.82rem; font-weight:700; border-radius:6px; background:#ffffff; border:1px solid #cbd5e1; color:#0f172a; cursor:pointer;">Close</button>
+              <span id="central-camera-scan-status" style="font-size:0.82rem; font-weight:700; color:#93c5fd;">📷 بارکۆدەکە بە ئاسۆیی بخەرە ناو هێڵەکە...</span>
+              <button type="button" id="btn-central-photo-fallback" style="padding:5px 10px; font-size:0.78rem; font-weight:700; border-radius:6px; background:#1d63eb; border:none; color:#ffffff; cursor:pointer;">📸 سکان بە وێنە</button>
             </div>
-            <video id="central-camera-video" autoplay playsinline muted style="width:100%; max-width:460px; max-height:280px; border-radius:8px; background:#000; object-fit:cover;"></video>
+            <div style="position:relative; display:inline-block; width:100%; max-width:520px; border-radius:8px; overflow:hidden; background:#000;">
+              <video id="central-camera-video" autoplay playsinline muted style="width:100%; max-height:300px; display:block; object-fit:contain;"></video>
+              <div style="position:absolute; left:6%; right:6%; top:50%; height:2px; background:rgba(239,68,68,0.85); box-shadow:0 0 8px rgba(239,68,68,0.9); pointer-events:none; transform:translateY(-50%);"></div>
+            </div>
           </div>
 
           <div style="display:flex; align-items:center; gap:12px; margin:16px 0; color:#64748b; font-size:0.82rem; font-weight:700; letter-spacing:0.6px;" dir="ltr">
@@ -1704,7 +1692,7 @@
 
   <script src="certificate-assets.js?v=1.8.72"></script>
   <script src="config.js?v=1.8.72"></script>
-  <script src="rdlc-report.js?v=1.9.9"></script>
+  <script src="rdlc-report.js?v=1.9.10"></script>
   <script src="app.js?v=1.8.72"></script>
 </body>
 </html>

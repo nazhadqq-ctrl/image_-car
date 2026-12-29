@@ -3607,7 +3607,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const countBadge = document.getElementById('search-count-badge');
       const tbody = document.getElementById('search-results-tbody');
       const triggerBtn = document.getElementById('btn-search-trigger');
-      const barcodeGoBtn = document.getElementById('btn-search-barcode-go');
 
       if (!tbody) return;
 
@@ -3646,7 +3645,6 @@ document.addEventListener('DOMContentLoaded', () => {
         triggerBtn.disabled = true;
         triggerBtn.innerHTML = '<span>⏳ خەریکی گەڕانە...</span>';
       }
-      if (barcodeGoBtn) barcodeGoBtn.disabled = true;
 
       tbody.innerHTML = `
       <tr>
@@ -3780,6 +3778,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         clearSearchInputs(false);
+        if (barcode && barcodeInput) {
+          setTimeout(() => { try { barcodeInput.focus(); } catch (_) { } }, 60);
+        }
 
       } catch (err) {
         tbody.innerHTML = `
@@ -3794,7 +3795,6 @@ document.addEventListener('DOMContentLoaded', () => {
           triggerBtn.disabled = false;
           triggerBtn.innerHTML = originalBtnHtml;
         }
-        if (barcodeGoBtn) barcodeGoBtn.disabled = false;
         if (window.lucide) lucide.createIcons();
       }
     }
@@ -3822,44 +3822,36 @@ document.addEventListener('DOMContentLoaded', () => {
         btnSearchTrigger.addEventListener('click', () => performDatabaseSearch(false));
       }
 
-      const btnSearchBarcodeGo = document.getElementById('btn-search-barcode-go');
-      if (btnSearchBarcodeGo) {
-        btnSearchBarcodeGo.addEventListener('click', () => performDatabaseSearch(false));
-      }
-
       const searchBarcodeInput = document.getElementById('search-barcode-input');
       if (searchBarcodeInput) {
+        let barcodeChangeTimer = null;
+        const triggerBarcodeTextChange = (immediate = false) => {
+          if (barcodeChangeTimer) {
+            clearTimeout(barcodeChangeTimer);
+            barcodeChangeTimer = null;
+          }
+          const val = normalizeScannedBarcode(searchBarcodeInput.value);
+          if (!val || (!immediate && val.length < 4)) return;
+          if (immediate) {
+            performDatabaseSearch(true);
+          } else {
+            barcodeChangeTimer = setTimeout(() => {
+              barcodeChangeTimer = null;
+              const currentVal = normalizeScannedBarcode(searchBarcodeInput.value);
+              if (currentVal && currentVal.length >= 4) {
+                performDatabaseSearch(true);
+              }
+            }, 220);
+          }
+        };
+        searchBarcodeInput.addEventListener('input', () => triggerBarcodeTextChange(false));
+        searchBarcodeInput.addEventListener('change', () => triggerBarcodeTextChange(true));
         searchBarcodeInput.addEventListener('keydown', (e) => {
           if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') {
             e.preventDefault();
-            performDatabaseSearch(false);
+            triggerBarcodeTextChange(true);
           }
-        });
-      }
-
-      const btnSearchBarcodeCamera = document.getElementById('btn-search-barcode-camera');
-      const btnStopSearchCamera = document.getElementById('btn-stop-search-camera');
-      if (btnSearchBarcodeCamera) {
-        btnSearchBarcodeCamera.addEventListener('click', () => {
-          if (typeof startBarcodeCameraForTarget === 'function') {
-            startBarcodeCameraForTarget({
-              boxEl: document.getElementById('search-camera-scan-box'),
-              videoEl: document.getElementById('search-camera-video'),
-              statusEl: document.getElementById('search-camera-scan-status'),
-              onDetected: (rawCode) => {
-                const code = normalizeScannedBarcode(rawCode);
-                if (!code) return;
-                if (searchBarcodeInput) searchBarcodeInput.value = code;
-                performDatabaseSearch(false);
-              }
-            });
-          }
-        });
-      }
-      if (btnStopSearchCamera) {
-        btnStopSearchCamera.addEventListener('click', () => {
-          if (typeof stopCentralBarcodeCamera === 'function') stopCentralBarcodeCamera();
         });
       }
 
@@ -8510,11 +8502,63 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function normalizeScannedBarcode(rawCode) {
       return String(rawCode || '')
+        .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
         .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
         .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
         .trim()
         .replace(/^\*+|\*+$/g, '')
         .trim();
+    }
+
+    async function createSafeBarcodeDetector() {
+      if (!('BarcodeDetector' in window)) return null;
+      try {
+        if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          const filtered = CENTRAL_BARCODE_FORMATS.filter(f => supported.includes(f));
+          if (filtered.length > 0) {
+            return new window.BarcodeDetector({ formats: filtered });
+          }
+        }
+        return new window.BarcodeDetector();
+      } catch (_) {
+        try {
+          return new window.BarcodeDetector();
+        } catch (__) {
+          return null;
+        }
+      }
+    }
+
+    function decodeCanvasWithZXing(ZXingLib, reader, canvas) {
+      if (!ZXingLib || !reader || !canvas || !canvas.width || !canvas.height) return null;
+      try {
+        const source = new ZXingLib.HTMLCanvasElementLuminanceSource(canvas);
+        const bitmap = new ZXingLib.BinaryBitmap(new ZXingLib.HybridBinarizer(source));
+        const res = reader.decode(bitmap);
+        if (res && typeof res.getText === 'function') return res.getText();
+      } catch (_) { }
+      return null;
+    }
+
+    function createConfiguredZXingReader(ZXingLib) {
+      const hints = new Map();
+      if (ZXingLib.DecodeHintType && ZXingLib.BarcodeFormat) {
+        hints.set(ZXingLib.DecodeHintType.POSSIBLE_FORMATS, [
+          ZXingLib.BarcodeFormat.CODE_128,
+          ZXingLib.BarcodeFormat.CODE_39,
+          ZXingLib.BarcodeFormat.EAN_13,
+          ZXingLib.BarcodeFormat.EAN_8,
+          ZXingLib.BarcodeFormat.QR_CODE,
+          ZXingLib.BarcodeFormat.CODABAR,
+          ZXingLib.BarcodeFormat.ITF,
+          ZXingLib.BarcodeFormat.DATA_MATRIX
+        ]);
+        hints.set(ZXingLib.DecodeHintType.TRY_HARDER, true);
+      }
+      const reader = new ZXingLib.MultiFormatReader();
+      if (typeof reader.setHints === 'function') reader.setHints(hints);
+      return reader;
     }
 
     function handleDetectedCentralBarcode(rawCode) {
@@ -8544,14 +8588,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const objUrl = URL.createObjectURL(file);
       try {
         if (centralBarcodeSummary) centralBarcodeSummary.textContent = '⏳ خەریکی خوێندنەوەی بارکۆدە لە وێنەکە...';
-        if ('BarcodeDetector' in window) {
+        const detector = await createSafeBarcodeDetector();
+        if (detector) {
           const img = new Image();
           await new Promise((res, rej) => {
             img.onload = res;
             img.onerror = rej;
             img.src = objUrl;
           });
-          const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
           const codes = await detector.detect(img);
           if (codes && codes.length > 0 && codes[0].rawValue) {
             handleDetectedCentralBarcode(codes[0].rawValue);
@@ -8600,33 +8644,54 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function openRearCameraStream() {
-      // 1. Strictly request rear camera first
+      let stream = null;
+      // 1. Strictly request rear camera at Full HD for sharp 1D Code 128 bars
       try {
-        return await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { exact: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            focusMode: { ideal: 'continuous' }
+          },
           audio: false
         });
       } catch (_) { }
 
       // 2. Fallback: find rear camera by device label if available
+      if (!stream) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+          const rearCam = videoInputs.find((d) => /back|rear|environment|خلف|پشت/i.test(d.label || ''))
+            || (videoInputs.length > 1 ? videoInputs[videoInputs.length - 1] : videoInputs[0]);
+          if (rearCam && rearCam.deviceId) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: rearCam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+              audio: false
+            });
+          }
+        } catch (_) { }
+      }
+
+      // 3. Final fallback for single-camera devices
+      if (!stream) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+      }
+
+      // Enable continuous autofocus if supported by the device camera track
       try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-        const rearCam = videoInputs.find((d) => /back|rear|environment|خلف|پشت/i.test(d.label || ''))
-          || (videoInputs.length > 1 ? videoInputs[videoInputs.length - 1] : videoInputs[0]);
-        if (rearCam && rearCam.deviceId) {
-          return await navigator.mediaDevices.getUserMedia({
-            video: { deviceId: { exact: rearCam.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
-            audio: false
-          });
+        const track = stream.getVideoTracks()[0];
+        const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+        if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
         }
       } catch (_) { }
 
-      // 3. Final fallback for single-camera devices
-      return await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
+      return stream;
     }
 
     async function startBarcodeCameraForTarget({ boxEl, videoEl, statusEl, onDetected }) {
@@ -8649,20 +8714,39 @@ document.addEventListener('DOMContentLoaded', () => {
           videoEl.srcObject = centralCamStream;
           await videoEl.play();
         }
-        if (statusEl) statusEl.textContent = '📷 کامێرای پشتەوە ئاڕاستەی بارکۆدەکە بکە...';
+        if (statusEl) statusEl.textContent = '📷 بارکۆدەکە بە ئاسۆیی بخەرە ناو هێڵەکە...';
 
         const handleMatch = (raw) => {
           stopCentralBarcodeCamera();
           if (typeof onDetected === 'function') onDetected(raw);
         };
 
-        if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({ formats: CENTRAL_BARCODE_FORMATS });
-          let lastScanTs = 0;
-          const scanLoop = async (ts) => {
-            if (!centralCamStream) return;
-            if (ts - lastScanTs >= 180 && videoEl && videoEl.readyState >= 2) {
-              lastScanTs = ts;
+        const detector = await createSafeBarcodeDetector();
+        let zxingLib = null;
+        let zxingReader = null;
+        ensureZXingLoaded().then((lib) => {
+          if (!centralCamStream) return;
+          zxingLib = lib;
+          zxingReader = createConfiguredZXingReader(lib);
+          centralZxingReader = zxingReader;
+        }).catch(() => { });
+
+        const fullCanvas = document.createElement('canvas');
+        const fullCtx = fullCanvas.getContext('2d', { willReadFrequently: true });
+        const stripCanvas = document.createElement('canvas');
+        const stripCtx = stripCanvas.getContext('2d', { willReadFrequently: true });
+        let lastScanTs = 0;
+        let tickCount = 0;
+
+        const scanLoop = async (ts) => {
+          if (!centralCamStream) return;
+          if (ts - lastScanTs >= 160 && videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+            lastScanTs = ts;
+            tickCount++;
+            const vw = videoEl.videoWidth;
+            const vh = videoEl.videoHeight;
+
+            if (detector) {
               try {
                 const codes = await detector.detect(videoEl);
                 if (codes && codes.length > 0 && codes[0].rawValue) {
@@ -8671,40 +8755,60 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
               } catch (_) { }
             }
-            centralCamRafId = requestAnimationFrame(scanLoop);
-          };
-          centralCamRafId = requestAnimationFrame(scanLoop);
-        } else {
-          try {
-            const ZXingLib = await ensureZXingLoaded();
-            centralZxingReader = new ZXingLib.BrowserMultiFormatReader();
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            const zxingLoop = () => {
-              if (!centralCamStream) return;
-              if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-                canvas.width = videoEl.videoWidth;
-                canvas.height = videoEl.videoHeight;
-                ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-                try {
-                  const res = centralZxingReader.decodeFromCanvas ? centralZxingReader.decodeFromCanvas(canvas) : null;
-                  if (res && res.getText) {
-                    handleMatch(res.getText());
+
+            // Run ZXing MultiFormatReader (TRY_HARDER) on center horizontal strip + full frame
+            if (zxingLib && zxingReader && (!detector || tickCount % 2 === 0)) {
+              try {
+                const stripY = Math.floor(vh * 0.28);
+                const stripH = Math.max(120, Math.floor(vh * 0.44));
+                stripCanvas.width = vw;
+                stripCanvas.height = stripH;
+                stripCtx.drawImage(videoEl, 0, stripY, vw, stripH, 0, 0, vw, stripH);
+
+                if (detector) {
+                  try {
+                    const stripCodes = await detector.detect(stripCanvas);
+                    if (stripCodes && stripCodes.length > 0 && stripCodes[0].rawValue) {
+                      handleMatch(stripCodes[0].rawValue);
+                      return;
+                    }
+                  } catch (_) { }
+                }
+
+                const stripHit = decodeCanvasWithZXing(zxingLib, zxingReader, stripCanvas);
+                if (stripHit) {
+                  handleMatch(stripHit);
+                  return;
+                }
+
+                if (tickCount % 4 === 0) {
+                  fullCanvas.width = vw;
+                  fullCanvas.height = vh;
+                  fullCtx.drawImage(videoEl, 0, 0, vw, vh);
+                  const fullHit = decodeCanvasWithZXing(zxingLib, zxingReader, fullCanvas);
+                  if (fullHit) {
+                    handleMatch(fullHit);
                     return;
                   }
-                } catch (_) { }
-              }
-              centralCamRafId = setTimeout(zxingLoop, 250);
-            };
-            centralCamRafId = setTimeout(zxingLoop, 250);
-          } catch (_) {
-            if (statusEl) statusEl.textContent = '📷 کامێرای پشتەوە کراوەیە (تکایە بارکۆد لە خانەکە بنووسە یان سکەنەری USB بەکاربهێنە)';
+                }
+              } catch (_) { }
+            }
           }
-        }
+          centralCamRafId = requestAnimationFrame(scanLoop);
+        };
+        centralCamRafId = requestAnimationFrame(scanLoop);
       } catch (camErr) {
         stopCentralBarcodeCamera();
         alert('⚠️ نەتوانرا کامێرای پشتەوە بکرێتەوە: ' + (camErr && camErr.message ? camErr.message : 'ڕێگەپێدان نەدراوە'));
       }
+    }
+
+    const btnCentralPhotoFallback = document.getElementById('btn-central-photo-fallback');
+    if (btnCentralPhotoFallback && centralBarcodeFileInput) {
+      btnCentralPhotoFallback.addEventListener('click', () => {
+        stopCentralBarcodeCamera();
+        centralBarcodeFileInput.click();
+      });
     }
 
     async function startCentralBarcodeCamera() {

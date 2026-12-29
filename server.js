@@ -2336,6 +2336,9 @@ const server = http.createServer((req, res) => {
     reqPathname === '/api/apply-branch-config' ||
     reqPathname === '/api/save-branch-config' ||
     reqPathname === '/api/upload-cert-asset' ||
+    reqPathname === '/api/central-search' ||
+    reqPathname === '/api/central-image' ||
+    reqPathname === '/api/central-image-b64' ||
     reqPathname.startsWith('/api/system/') ||
     reqPathname.startsWith('/api/central-hub/') ||
     reqPathname.startsWith('/api/branch-config')
@@ -6320,15 +6323,35 @@ try {
     return;
   }
 
+  async function resolveCentralSqlPool() {
+    if (!sql) return { available: false, pool: null };
+    if (isSqlServerConnected) {
+      return { available: true, pool: null };
+    }
+    try {
+      const azPool = await azService.getPool();
+      if (azPool && azPool.connected) {
+        return { available: true, pool: azPool };
+      }
+    } catch (_) {}
+    return { available: false, pool: null };
+  }
+
   let __cachedBranchCarDbs = null;
   let __cachedBranchCarDbsAt = 0;
-  async function getAllBranchCarDbs() {
+  async function getAllBranchCarDbs(poolOverride = null) {
     if (__cachedBranchCarDbs && (Date.now() - __cachedBranchCarDbsAt < 5 * 60 * 1000)) {
       return __cachedBranchCarDbs;
     }
-    if (!isSqlServerConnected || !sql) return [];
-    const req = new sql.Request();
-    const resDbs = await req.query(`
+    if (!sql) return [];
+    let targetPool = poolOverride;
+    if (!isSqlServerConnected && !targetPool) {
+      const resolved = await resolveCentralSqlPool();
+      if (!resolved.available) return [];
+      targetPool = resolved.pool;
+    }
+    const mkReq = () => targetPool ? new sql.Request(targetPool) : new sql.Request();
+    const resDbs = await mkReq().query(`
       SELECT name FROM sys.databases
       WHERE database_id > 4 AND state_desc = 'ONLINE'
         AND name NOT IN (N'Taqega', N'ReportServer', N'ReportServerTempDB')
@@ -6341,7 +6364,7 @@ try {
       const lit = n.replace(/'/g, "''");
       return `SELECT N'${lit}' AS dbName WHERE OBJECT_ID(N'${safe}.dbo.CAR_', N'U') IS NOT NULL`;
     }).join('\nUNION ALL\n');
-    const checkRes = await (new sql.Request()).query(checkSql);
+    const checkRes = await mkReq().query(checkSql);
     __cachedBranchCarDbs = (checkRes.recordset || []).map(r => r.dbName);
     __cachedBranchCarDbsAt = Date.now();
     return __cachedBranchCarDbs;
@@ -6368,11 +6391,13 @@ try {
       try {
         const results = [];
         const seen = new Set();
+        const centralSql = await resolveCentralSqlPool();
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
 
-        if (isSqlServerConnected && sql) {
+        if (centralSql.available && sql) {
           // Fast, zero-duplication cross-database barcode search across all branch DBs on this SQL Server
           try {
-            const branchDbs = await getAllBranchCarDbs();
+            const branchDbs = await getAllBranchCarDbs(centralSql.pool);
             if (branchDbs.length > 0) {
               const unionParts = branchDbs.map(dbName => {
                 const safeDb = `[${dbName.replace(/\]/g, ']]')}]`;
@@ -6390,7 +6415,7 @@ try {
                   WHERE bar_ = @barcode
                 `;
               });
-              const bReq = new sql.Request();
+              const bReq = mkCentralReq();
               bReq.input('barcode', sql.NVarChar(255), barcode);
               const bRes = await bReq.query(unionParts.join('\nUNION ALL\n'));
               for (const row of (bRes.recordset || [])) {
@@ -6405,7 +6430,7 @@ try {
             console.warn('Cross-DB central-search warning:', crossDbErr.message);
           }
 
-          if (settings.isCentralServer || isSyncPeer) {
+          if (isSqlServerConnected && (settings.isCentralServer || isSyncPeer)) {
             const cReq = new sql.Request();
             cReq.input('barcode', sql.NVarChar(255), barcode);
             const cRes = await cReq.query(`
@@ -6427,26 +6452,28 @@ try {
             }
           }
 
-          // Also search local dbo.CAR_
-          const lReq = new sql.Request();
-          lReq.input('barcode', sql.NVarChar(255), barcode);
-          const lRes = await lReq.query(`
-            SELECT TOP 50
-              id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
-              driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-              inspector_name, price, result, expire_date, lab_name, car_type,
-              CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
-            FROM dbo.CAR_ WITH (NOLOCK)
-            WHERE bar_ = @barcode
-            ORDER BY id DESC
-          `);
-          const localBranchId = settings.branchId || 'LOCAL';
-          const localBranchName = settings.branchName || 'Local';
-          for (const row of (lRes.recordset || [])) {
-            const key = `${localBranchId}:${row.local_id}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+          // Also search local dbo.CAR_ when primary DB is connected
+          if (isSqlServerConnected) {
+            const lReq = new sql.Request();
+            lReq.input('barcode', sql.NVarChar(255), barcode);
+            const lRes = await lReq.query(`
+              SELECT TOP 50
+                id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                inspector_name, price, result, expire_date, lab_name, car_type,
+                CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+              FROM dbo.CAR_ WITH (NOLOCK)
+              WHERE bar_ = @barcode
+              ORDER BY id DESC
+            `);
+            const localBranchId = settings.branchId || 'LOCAL';
+            const localBranchName = settings.branchName || 'Local';
+            for (const row of (lRes.recordset || [])) {
+              const key = `${localBranchId}:${row.local_id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+              }
             }
           }
         }
@@ -6497,12 +6524,14 @@ try {
     const settings = centralSync.getSyncSettings(dbConfig);
     (async () => {
       try {
-        if (isSqlServerConnected && sql) {
-          const branchDbs = await getAllBranchCarDbs();
+        const centralSql = await resolveCentralSqlPool();
+        if (centralSql.available && sql) {
+          const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+          const branchDbs = await getAllBranchCarDbs(centralSql.pool);
           const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
           if (matchedDb) {
             const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
-            const dbImgReq = new sql.Request();
+            const dbImgReq = mkCentralReq();
             dbImgReq.input('local_id', sql.Int, localId);
             const r = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
             const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
@@ -6565,23 +6594,29 @@ try {
     }
     const branchId = String(parsedUrl.query.branchId || '').trim();
     const localId = parseInt(parsedUrl.query.localId, 10);
-    if (!isSqlServerConnected || !sql || !branchId || !Number.isFinite(localId)) {
+    if (!sql || !branchId || !Number.isFinite(localId)) {
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Not found' }));
     }
     (async () => {
       try {
-        const branchDbs = await getAllBranchCarDbs();
+        const centralSql = await resolveCentralSqlPool();
+        if (!centralSql.available) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Not found' }));
+        }
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+        const branchDbs = await getAllBranchCarDbs(centralSql.pool);
         const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
         let pic = null;
         if (matchedDb) {
           const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
-          const dbImgReq = new sql.Request();
+          const dbImgReq = mkCentralReq();
           dbImgReq.input('local_id', sql.Int, localId);
           const dr = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
           pic = dr.recordset && dr.recordset[0] ? dr.recordset[0].pic : null;
         }
-        if (!pic) {
+        if (!pic && isSqlServerConnected) {
           const imgReq = new sql.Request();
           imgReq.input('branch_id', sql.NVarChar(50), branchId);
           imgReq.input('local_id', sql.Int, localId);

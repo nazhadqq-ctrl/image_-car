@@ -80,7 +80,7 @@
     const quietZone = 20;
     let x = quietZone;
     const barWidth = 2;
-    const height = 40;
+    const height = 46;
     let rects = '';
     let isBar = true;
     for (let i = 0; i < patternStr.length; i++) {
@@ -92,7 +92,7 @@
       isBar = !isBar;
     }
     const totalWidth = x + quietZone;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:38px; display:block; background:#ffffff;">${rects}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:42px; display:block; background:#ffffff;">${rects}</svg>`;
   }
 
   function formatPhotoCaptureDateTime(r, dateInto, localTimeStr) {
