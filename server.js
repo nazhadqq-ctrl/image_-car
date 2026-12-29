@@ -2133,6 +2133,19 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
   if ((!Number.isFinite(id) || id <= 0) && !nameKey) return null;
   if (!sql) return null;
 
+  // If the requested branch matches this server's own already-configured branch, use the primary local pool directly
+  if (nameKey && (!Number.isFinite(id) || id <= 0)) {
+    const localBranchName = String((dbConfig && dbConfig.branchName) || '').trim().toLowerCase();
+    const localBranchCode = String((dbConfig && dbConfig.branchCode) || '').trim().toLowerCase();
+    if ((localBranchName && nameKey.toLowerCase() === localBranchName) || (localBranchCode && nameKey.toLowerCase() === localBranchCode)) {
+      return null;
+    }
+  }
+
+  // If Taqega central DB is not directly connected on this machine (e.g. client desktop), skip remote branch lookup
+  const azPool = await azService.getPool();
+  if (!azPool) return null;
+
   const cacheKey = (Number.isFinite(id) && id > 0) ? `id:${id}` : `name:${nameKey.toLowerCase()}`;
   let cached = branchConfigCache.get(cacheKey);
   if (!cached || (Date.now() - cached.fetchedAt) > 60000) {
@@ -2310,7 +2323,24 @@ const server = http.createServer((req, res) => {
 
   const branchIdHeader = req.headers && req.headers['x-branch-id'];
   const branchNameHeader = req.headers && req.headers['x-branch-name'];
-  if ((branchIdHeader || branchNameHeader) && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
+  const reqPathname = (req.url || '').split('?')[0];
+  const skipBranchRouting = (
+    reqPathname === '/api/status' ||
+    reqPathname === '/api/setup-status' ||
+    reqPathname === '/api/working-hours-status' ||
+    reqPathname === '/api/branch-print-profile' ||
+    reqPathname === '/api/print-direct' ||
+    reqPathname === '/api/test-connection' ||
+    reqPathname === '/api/save-config' ||
+    reqPathname === '/api/list-databases' ||
+    reqPathname === '/api/apply-branch-config' ||
+    reqPathname === '/api/save-branch-config' ||
+    reqPathname === '/api/upload-cert-asset' ||
+    reqPathname.startsWith('/api/system/') ||
+    reqPathname.startsWith('/api/central-hub/') ||
+    reqPathname.startsWith('/api/branch-config')
+  );
+  if ((branchIdHeader || branchNameHeader) && reqPathname.startsWith('/api/') && !skipBranchRouting) {
     req.pause();
     getBranchContextForRequest(branchIdHeader, branchNameHeader)
       .then((ctx) => {
@@ -2327,6 +2357,9 @@ const server = http.createServer((req, res) => {
       .catch((err) => {
         req.resume();
         console.warn('Branch context connection error:', err.message);
+        if (isSqlServerConnected && /central database is not connected/i.test(err && err.message ? err.message : '')) {
+          return handleHttpRequest(req, res, clientIp);
+        }
         if (!res.headersSent) {
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Branch database connection failed: ' + err.message }));
@@ -3110,10 +3143,10 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
-    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
-    const candidates = [rawUrl];
-    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(rawUrl)) {
+  async function fetchCentralBranchesFromHub(rawUrl = 'http://62.201.232.190:3002') {
+    const cleanUrl = String(rawUrl || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    const candidates = [cleanUrl];
+    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(cleanUrl)) {
       candidates.push('http://127.0.0.1:3002');
     }
     const fetchBranches = (target) => new Promise((resolve, reject) => {
@@ -3134,21 +3167,45 @@ function handleHttpRequest(req, res, clientIp) {
       r.on('timeout', () => { r.destroy(); reject(new Error('Timeout')); });
       r.on('error', reject);
     });
-    (async () => {
-      for (const candidate of candidates) {
-        try {
-          const branches = await fetchBranches(candidate);
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: true, branches }));
-        } catch (_) {}
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        return await fetchBranches(candidate);
+      } catch (e) {
+        lastErr = e;
       }
-      const branches = await azService.listBranchConfigs();
-      const safeList = (branches || []).map(b => ({
-        id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
-        server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
-      }));
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: true, branches: safeList }));
+    }
+    throw lastErr || new Error('Central hub unreachable');
+  }
+
+  async function listBranchConfigsWithFallback(hubUrl) {
+    try {
+      return await azService.listBranchConfigs();
+    } catch (sqlErr) {
+      try {
+        return await fetchCentralBranchesFromHub(hubUrl);
+      } catch (_) {
+        throw sqlErr;
+      }
+    }
+  }
+
+  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
+    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    (async () => {
+      try {
+        const branches = await fetchCentralBranchesFromHub(rawUrl);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches }));
+      } catch (_) {
+        const branches = await azService.listBranchConfigs();
+        const safeList = (branches || []).map(b => ({
+          id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
+          server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches: safeList }));
+      }
     })().catch((e) => {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: false, error: e.message }));
@@ -3158,7 +3215,7 @@ function handleHttpRequest(req, res, clientIp) {
 
   // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
   if (pathname === '/api/branch-configs/public' && req.method === 'GET') {
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         const safeList = (branches || []).map(b => ({
           id: b.id,
@@ -3185,7 +3242,7 @@ function handleHttpRequest(req, res, clientIp) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Admin authentication required' }));
     }
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, branches }));
@@ -3217,7 +3274,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
       clearFailedLogin(clientIp);
       try {
-        const branches = await azService.listBranchConfigs();
+        const branches = await listBranchConfigsWithFallback();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, branches }));
       } catch (e) {
@@ -5188,8 +5245,13 @@ function handleHttpRequest(req, res, clientIp) {
     const qPlet = (parsedUrl.query.plet || '').trim();
 
     // دەبێت هەرسێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) هەبن تاوەکو پشکنینی AZ ئەنجام بدرێت و بەتەنها بە ژمارە قفڵ نەبێت
+    const azHeaders = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      'Pragma': 'no-cache'
+    };
     if (!qCarNo || !qBash || !qPlet) {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, azHeaders);
       return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
     }
 
@@ -5197,7 +5259,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         const row = await azService.checkCarInAz(qCarNo, qBash, qPlet);
         if (row) {
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.writeHead(200, azHeaders);
           return res.end(JSON.stringify({
             inAz: true,
             record: {
@@ -5216,11 +5278,11 @@ function handleHttpRequest(req, res, clientIp) {
             }
           }));
         }
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       } catch (err) {
         console.error('check-az service error:', err);
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       }
     })();
@@ -5762,7 +5824,12 @@ function handleHttpRequest(req, res, clientIp) {
     const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
     const bash = String(parsedUrl.query.bash || '').trim();
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     const q = String(parsedUrl.query.q || '').trim();
     const todayOnly = String(parsedUrl.query.todayOnly || '').trim() === '1';
 
@@ -5864,6 +5931,7 @@ function handleHttpRequest(req, res, clientIp) {
       const todayStr = getLocalISODate();
       const filtered = carRecords.filter(r => {
         if (todayOnly && (!r.date_into || String(r.date_into).slice(0, 10) !== todayStr)) return false;
+        if (barcode && (!r.bar_ || String(r.bar_).trim() !== barcode)) return false;
         if (cleanCarNo && (!r.carNo || !r.carNo.toLowerCase().includes(cleanCarNo))) return false;
         if (cleanBash && (!r.bash || !r.bash.toLowerCase().includes(cleanBash))) return false;
         if (cleanPlet && (!r.plet || !r.plet.toLowerCase().includes(cleanPlet))) return false;
@@ -5962,7 +6030,7 @@ function handleHttpRequest(req, res, clientIp) {
               width: 210mm !important;
               height: 297mm !important;
               margin: 0 !important;
-              padding: 4mm 8mm 18mm 8mm !important;
+              padding: 4mm 8mm 5mm 8mm !important;
               background: #ffffff !important;
               overflow: hidden !important;
               box-sizing: border-box !important;
@@ -5971,8 +6039,8 @@ function handleHttpRequest(req, res, clientIp) {
             .cert-container {
               width: 194mm !important;
               max-width: 194mm !important;
-              height: 268mm !important;
-              max-height: 268mm !important;
+              height: 288mm !important;
+              max-height: 288mm !important;
               margin: 0 auto !important;
               padding: 0 !important;
               box-shadow: none !important;
@@ -6285,7 +6353,12 @@ try {
     const isSyncPeer = !!(settings.syncToken && providedToken === settings.syncToken);
     if (!isSyncPeer && !requireMasterAdmin(req, res)) return;
 
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     if (!barcode) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'barcode parameter is required' }));
@@ -6311,7 +6384,7 @@ try {
                     id AS local_id,
                     carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
                     driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-                    inspector_name, price, result, expire_date, lab_name,
+                    inspector_name, price, result, expire_date, lab_name, car_type,
                     CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
                   FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK)
                   WHERE bar_ = @barcode
@@ -6339,7 +6412,7 @@ try {
               SELECT TOP 50
                 branch_id, branch_name, local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
                 driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-                inspector_name, price, result, expire_date, lab_name,
+                inspector_name, price, result, expire_date, lab_name, car_type,
                 CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
               FROM dbo.CAR_CENTRAL WITH (NOLOCK)
               WHERE bar_ = @barcode
@@ -6361,7 +6434,7 @@ try {
             SELECT TOP 50
               id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
               driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-              inspector_name, price, result, expire_date, lab_name,
+              inspector_name, price, result, expire_date, lab_name, car_type,
               CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
             FROM dbo.CAR_ WITH (NOLOCK)
             WHERE bar_ = @barcode

@@ -1,7 +1,7 @@
 {
-  "version": "1.9.6",
-  "build": 1441,
+  "version": "1.9.9",
+  "build": 1444,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.6: Zero-bloat cross-DB central barcode search with IX_CAR_bar_ index seek and VA date-guarded updates",
-  "lastSha": "v1.9.6-fast-central-search"
+  "description": "v1.9.9: Live AZ unblocking fix, archive barcode reader & anti-forgery check, and card-style 23-location central barcode search",
+  "lastSha": "v1.9.9-az-and-barcode-ui"
 }
