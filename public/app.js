@@ -195,9 +195,19 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // ─── ANDROID APK DETECTOR ───
+    // ─── PLATFORM & MODE DETECTORS (Android APK, iPhone Safari, Remote Tablet, Local Desktop) ───
     function isAndroidApk() {
       return window.location.protocol === 'file:' || !!window.AndroidBridge;
+    }
+
+    function isLocalDesktopServer() {
+      if (isAndroidApk()) return false;
+      const host = String(window.location.hostname || '').toLowerCase();
+      return (host === '127.0.0.1' || host === 'localhost');
+    }
+
+    function isRemoteClientMode() {
+      return isAndroidApk() || !isLocalDesktopServer() || !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
     }
 
     // ─── API BASE URL RESOLVER ───
@@ -342,10 +352,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Helper for branch-aware headers (Android APK & remote server mode)
+    // Helper for branch-aware headers (Android APK, iPhone Safari, Remote Tablet & Remote Desktop mode)
     function getBranchRoutingHeaders() {
       const h = {};
-      if (isAndroidApk() || !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim()) {
+      if (isRemoteClientMode()) {
         const activeBranchId = safeStorageGet('localStorage', 'activeBranchId');
         const activeBranchName = safeStorageGet('localStorage', 'activeBranchName');
         if (activeBranchId && String(activeBranchId).trim()) {
@@ -2517,18 +2527,25 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
         return;
       }
-      const directUrl = `http://${String(picked.server_ip).trim()}:3002`;
+      const isHttpsWeb = (!isAndroidApk() && window.location.protocol === 'https:');
+      const pickedHost = String(picked.server_ip).trim();
+      const directHttpUrl = `http://${pickedHost}:3002`;
+      const directHttpsUrl = `https://${pickedHost}:3443`;
+      const sameOriginUrl = (!isAndroidApk() && window.location.origin && /^https?:/i.test(window.location.origin)) ? window.location.origin.replace(/\/+$/, '') : '';
       const savedBase = (safeStorageGet('localStorage', 'car_app_server_url') || getApiBase() || '').trim().replace(/\/+$/, '');
-      const candidateUrls = Array.from(new Set([directUrl, savedBase].filter(u => u && /^https?:\/\//i.test(u))));
+      const candidateUrls = isHttpsWeb
+        ? Array.from(new Set([sameOriginUrl, directHttpsUrl, savedBase].filter(u => u && /^https:\/\//i.test(u))))
+        : Array.from(new Set([directHttpUrl, savedBase, sameOriginUrl].filter(u => u && /^https?:\/\//i.test(u))));
+      const displayUrl = candidateUrls[0] || directHttpUrl;
       const branchIdStr = String(picked.id);
 
-      if (androidServerInput) androidServerInput.value = directUrl;
+      if (androidServerInput) androidServerInput.value = displayUrl;
       if (sqlStatusBanner && sqlStatusText) {
         sqlStatusBanner.className = 'config-status-banner';
-        sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${directUrl})...`;
+        sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name}...`;
       }
       try {
-        let finalTargetUrl = directUrl;
+        let finalTargetUrl = displayUrl;
         let statusData = null;
         let lastErr = null;
 
@@ -2551,7 +2568,7 @@ document.addEventListener('DOMContentLoaded', () => {
             statusData = json;
             break;
           } catch (directErr) {
-            if (!isAndroidApk() && candUrl === directUrl) {
+            if (!isAndroidApk() && !isHttpsWeb && candUrl === directHttpUrl) {
               try {
                 const proxyRes = await fetch('/api/central-hub/probe', {
                   method: 'POST',
@@ -2575,7 +2592,11 @@ document.addEventListener('DOMContentLoaded', () => {
           throw lastErr || new Error('Connection failed');
         }
 
-        safeStorageSet('localStorage', 'car_app_server_url', finalTargetUrl);
+        if (!isAndroidApk() && sameOriginUrl && finalTargetUrl === sameOriginUrl) {
+          safeStorageRemove('localStorage', 'car_app_server_url');
+        } else {
+          safeStorageSet('localStorage', 'car_app_server_url', finalTargetUrl);
+        }
         safeStorageSet('localStorage', 'activeBranchId', branchIdStr);
         if (picked.branch_name) {
           safeStorageSet('localStorage', 'activeBranchName', String(picked.branch_name).trim());
@@ -2586,7 +2607,7 @@ document.addEventListener('DOMContentLoaded', () => {
         safeStorageRemove('localStorage', 'activeBranchPrintProfile');
         window.__ACTIVE_BRANCH_PRINT_PROFILE = null;
 
-        if (androidServerInput) androidServerInput.value = finalTargetUrl;
+        if (androidServerInput) androidServerInput.value = (!isAndroidApk() && sameOriginUrl && finalTargetUrl === sameOriginUrl) ? '' : finalTargetUrl;
         if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
         if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
           window.AndroidBridge.setLiveServerUrl(finalTargetUrl);
@@ -2608,7 +2629,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
           }
         } catch (_) { }
-        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name} — ${finalTargetUrl})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.${versionWarn}`);
+        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.${versionWarn}`);
         state.currentUser = null;
         state.sessionToken = '';
         safeStorageRemove('sessionStorage', 'car_app_user');
@@ -2624,9 +2645,9 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         if (sqlStatusBanner && sqlStatusText) {
           sqlStatusBanner.className = 'config-status-banner error';
-          sqlStatusText.textContent = `❌ پەیوەندی بە ${directUrl} نەکرا`;
+          sqlStatusText.textContent = `❌ پەیوەندی بە ${picked.branch_name} نەکرا`;
         }
-        alert(`⚠️ پەیوەندی بە ${directUrl} نەکرا: ${err.message}\nدڵنیابە پۆرتی 3002 لەسەر سێرڤەری ئەم لقە کراوەتەوە و داتابەیس کاردەکات.`);
+        alert(`⚠️ پەیوەندی بە لق (${picked.branch_name}) نەکرا: ${err.message}\nدڵنیابە پۆرتی سێرڤەر کراوەتەوە و داتابەیس کاردەکات.`);
       }
     }
 
@@ -2638,8 +2659,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         const picked = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
-        const hasRemoteOverride = !!(safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
-        if (isAndroidApk() || hasRemoteOverride) {
+        if (isRemoteClientMode()) {
           await connectToRemoteBranchHttp(picked);
           return;
         }
@@ -2673,6 +2693,9 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           if (res.ok && data.success) {
             safeStorageRemove('localStorage', 'car_app_server_url');
+            safeStorageRemove('localStorage', 'activeBranchId');
+            safeStorageRemove('localStorage', 'activeBranchPrintProfile');
+            window.__ACTIVE_BRANCH_PRINT_PROFILE = null;
             if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
             if (data.branchName) {
               safeStorageSet('localStorage', 'activeBranchName', String(data.branchName).trim());
@@ -8500,20 +8523,18 @@ document.addEventListener('DOMContentLoaded', () => {
           setTimeout(checkAndReload, 2500);
 
         } else if (data.success && !data.hasUpdate) {
-          // If Android APK WebView is behind the server's build, reload immediately to pull live OTA assets
-          if (isAndroidApk()) {
-            try {
-              const verRes = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
-              if (verRes.ok) {
-                const verData = await verRes.json().catch(() => ({}));
-                const localBuild = (window.APP_CONFIG && Number(window.APP_CONFIG.appBuild)) || 0;
-                if (verData && Number(verData.build || 0) > localBuild) {
-                  window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
-                  return;
-                }
+          // If client WebView/browser is behind the server's build, reload immediately to pull fresh assets
+          try {
+            const verRes = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
+            if (verRes.ok) {
+              const verData = await verRes.json().catch(() => ({}));
+              const localBuild = (window.APP_CONFIG && Number(window.APP_CONFIG.appBuild)) || 0;
+              if (verData && Number(verData.build || 0) > localBuild) {
+                window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
+                return;
               }
-            } catch (_) { }
-          }
+            }
+          } catch (_) { }
           // Already latest version
           const latestHtml = `
           <div style="font-size:1.05rem; font-weight:800; margin-bottom:0.3rem; color:#38bdf8;">

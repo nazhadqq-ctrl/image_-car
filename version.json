@@ -1,7 +1,7 @@
 {
-  "version": "1.9.13",
-  "build": 1448,
+  "version": "1.9.14",
+  "build": 1449,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.13: Hide server IP from login connection status banner for security",
-  "lastSha": "v1.9.13-hide-login-ip"
+  "description": "v1.9.14: Unified package across Desktop, Windows Tablet, iPhone Safari, and Android APK",
+  "lastSha": "v1.9.14-unified-all-platforms"
 }
