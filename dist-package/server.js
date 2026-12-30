@@ -99,11 +99,137 @@ function alignWithAATable(text) {
 // { [token]: { userId, username, role, permission, expiresAt } }
 const activeSessions = new Map();
 
+const FORM_PERMISSIONS_CATALOG = [
+  { key: 'search', col: 'گەڕان' },
+  { key: 'scanner', col: 'تۆمارکردنی زانیاری و وێنە' },
+  { key: 'defects', col: 'کەموکوڕی ئۆتۆمبێل' },
+  { key: 'add-defect', col: 'زیادکردنی کەم و کوڕیەکان' },
+  { key: 'car-details', col: 'ئەنجام و وردەکاری ئۆتۆمبێل' },
+  { key: 'statistics', col: 'ئامار و داهات' },
+  { key: 'users', col: 'بەڕێوەبردنی یوزەر' },
+  { key: 'system-update', col: 'نوێکردنەوەی سیستەم' },
+  { key: 'about-me', col: 'دەربارەی من' }
+];
+
+function sanitizeSqlBracketCol(name) {
+  return String(name || '').replace(/[\[\]]/g, '').trim();
+}
+
+async function ensureImageUserFormColumns(extraCols = []) {
+  if (!isEffectiveSqlConnected() || !sql) return;
+  const allCols = [...FORM_PERMISSIONS_CATALOG];
+  for (const c of extraCols) {
+    if (c && c.key && c.col && !allCols.some(x => x.key === c.key)) {
+      allCols.push(c);
+    }
+  }
+  const buildStmts = (tableName) => allCols.map(item => {
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    const escapedLiteral = safeCol.replace(/'/g, "''");
+    return `IF COL_LENGTH(N'${tableName}', N'${escapedLiteral}') IS NULL ALTER TABLE ${tableName} ADD [${safeCol}] [bit] NULL;`;
+  }).join('\n');
+
+  const req = new sql.Request();
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.Tbl_User')}
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.image_user')}
+    END
+  `);
+}
+
+function extractFormPermissionsFromRow(row) {
+  if (!row) return {};
+  const perms = {};
+  for (const item of FORM_PERMISSIONS_CATALOG) {
+    const val = row[item.col];
+    if (val === true || val === 1 || val === '1') perms[item.key] = true;
+    else if (val === false || val === 0 || val === '0') perms[item.key] = false;
+    else perms[item.key] = null;
+  }
+  return perms;
+}
+
+async function saveUserFormPermissionsToSql(username, formPermissions, passwordHash = null, permetion = null, onOff = null) {
+  if (!isEffectiveSqlConnected() || !sql || !username) return;
+  const permsObj = (formPermissions && typeof formPermissions === 'object') ? formPermissions : {};
+  const extraCols = [];
+  for (const k of Object.keys(permsObj)) {
+    if (!FORM_PERMISSIONS_CATALOG.some(x => x.key === k)) {
+      const label = (permsObj[k] && typeof permsObj[k] === 'object' && permsObj[k].col) ? permsObj[k].col : k;
+      extraCols.push({ key: k, col: label });
+    }
+  }
+  await ensureImageUserFormColumns(extraCols);
+
+  const req = new sql.Request();
+  req.input('User_', sql.NVarChar(50), username);
+  if (passwordHash) req.input('hashedPass', sql.NVarChar(255), passwordHash);
+  if (permetion) req.input('permetion', sql.NVarChar(50), permetion);
+  if (onOff) req.input('on_off', sql.NVarChar(50), onOff);
+
+  const updateSets = [];
+  if (passwordHash) updateSets.push('[password] = @hashedPass');
+  if (permetion) updateSets.push('[permetion] = @permetion');
+  if (onOff) updateSets.push('[on_off] = @on_off');
+
+  const tblUpdateSets = [];
+  if (passwordHash) tblUpdateSets.push('[Password] = @hashedPass');
+  if (permetion) tblUpdateSets.push('[Permission] = @permetion');
+
+  const insertCols = ['[User_]', '[permetion]', '[on_off]'];
+  const insertVals = ['@User_', permetion ? '@permetion' : "N'User'", onOff ? '@on_off' : "N'on'"];
+  if (passwordHash) {
+    insertCols.push('[password]');
+    insertVals.push('@hashedPass');
+  }
+
+  let idx = 0;
+  for (const item of [...FORM_PERMISSIONS_CATALOG, ...extraCols]) {
+    const rawVal = permsObj[item.key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const boolVal = (typeof rawVal === 'object' ? !!rawVal.allowed : !!rawVal) ? 1 : 0;
+    const pName = `fp_${idx++}`;
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    req.input(pName, sql.Bit, boolVal);
+    updateSets.push(`[${safeCol}] = @${pName}`);
+    tblUpdateSets.push(`[${safeCol}] = @${pName}`);
+    insertCols.push(`[${safeCol}]`);
+    insertVals.push(`@${pName}`);
+  }
+
+  if (updateSets.length === 0 && tblUpdateSets.length === 0) return;
+
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL AND ${tblUpdateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
+      BEGIN
+        UPDATE [dbo].[Tbl_User] SET ${tblUpdateSets.join(', ')} WHERE LOWER(User_id) = LOWER(@User_);
+      END
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL AND ${updateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = LOWER(@User_))
+      BEGIN
+        UPDATE dbo.image_user SET ${updateSets.join(', ')} WHERE LOWER(User_) = LOWER(@User_);
+      END
+      ELSE
+      BEGIN
+        INSERT INTO dbo.image_user (${insertCols.join(', ')}) VALUES (${insertVals.join(', ')});
+      END
+    END
+  `);
+}
+
 function normalizeRoleName(rawRole, username = '') {
   const r = String(rawRole || '').trim().toLowerCase();
   const u = String(username || '').trim().toLowerCase();
   if (r === 'admin' || r === 'manager' || u === 'admin' || u === 'nazhad') return 'admin';
-  if (r === 'data' || r === 'rr') return 'data';
+  if (r === 'rr') return 'rr';
+  if (r === 'data') return 'data';
   return 'user';
 }
 
@@ -117,6 +243,7 @@ function createSession(user) {
     username: uname,
     role: normalizeRoleName(perm, uname),
     permission: perm,
+    formPermissions: user.formPermissions || {},
     expiresAt
   });
   return token;
@@ -156,7 +283,8 @@ function requireAuth(req, res, allowedRoles = null) {
   }
   if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
     const role = normalizeRoleName(session.role, session.username);
-    if (!allowedRoles.includes(role)) {
+    const rrAllowed = (role === 'rr') && (allowedRoles.includes('admin') || allowedRoles.includes('data') || allowedRoles.includes('user'));
+    if (!allowedRoles.includes(role) && !rrAllowed) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: false, error: 'Access Denied: Insufficient permissions.' }));
       return null;
@@ -173,7 +301,7 @@ function requireAdmin(req, res) {
     return false;
   }
   const role = normalizeRoleName(session.role, session.username);
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'rr') {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
     return false;
@@ -857,6 +985,12 @@ try {
 let isSqlServerConnected = false;
 let lastSqlError = null;
 
+function isEffectiveSqlConnected() {
+  const store = branchContextStorage.getStore();
+  if (store && store.pool && store.pool.connected) return true;
+  return !!isSqlServerConnected;
+}
+
 async function initSqlServer(config) {
   if (!sql) {
     lastSqlError = "Node.js 'mssql' driver module is not loaded.";
@@ -1084,6 +1218,7 @@ async function initSqlServer(config) {
                 ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
         END
       `;
+      await ensureImageUserFormColumns();
     } catch (userSchemaErr) {
       console.warn(`⚠️ [SCHEMA WARNING] image_user check skipped:`, userSchemaErr.message);
     }
@@ -1906,7 +2041,7 @@ async function verifyAdminPassword(adminPassword) {
   if (masterAdmin) return true;
 
   // 2. Check SQL Server [dbo].[Tbl_User]
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -1928,7 +2063,7 @@ async function verifyAdminPassword(adminPassword) {
   }
 
   // 3. Fallback to dbo.image_user if connected
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -2003,6 +2138,19 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
   const nameKey = String(branchNameRaw || '').trim();
   if ((!Number.isFinite(id) || id <= 0) && !nameKey) return null;
   if (!sql) return null;
+
+  // If the requested branch matches this server's own already-configured branch, use the primary local pool directly
+  if (nameKey && (!Number.isFinite(id) || id <= 0)) {
+    const localBranchName = String((dbConfig && dbConfig.branchName) || '').trim().toLowerCase();
+    const localBranchCode = String((dbConfig && dbConfig.branchCode) || '').trim().toLowerCase();
+    if ((localBranchName && nameKey.toLowerCase() === localBranchName) || (localBranchCode && nameKey.toLowerCase() === localBranchCode)) {
+      return null;
+    }
+  }
+
+  // If Taqega central DB is not directly connected on this machine (e.g. client desktop), skip remote branch lookup
+  const azPool = await azService.getPool();
+  if (!azPool) return null;
 
   const cacheKey = (Number.isFinite(id) && id > 0) ? `id:${id}` : `name:${nameKey.toLowerCase()}`;
   let cached = branchConfigCache.get(cacheKey);
@@ -2181,7 +2329,26 @@ const server = http.createServer((req, res) => {
 
   const branchIdHeader = req.headers && req.headers['x-branch-id'];
   const branchNameHeader = req.headers && req.headers['x-branch-name'];
-  if ((branchIdHeader || branchNameHeader) && req.url && req.url.startsWith('/api/') && !req.url.startsWith('/api/branch-config')) {
+  const reqPathname = (req.url || '').split('?')[0];
+  const skipBranchRouting = (
+    reqPathname === '/api/status' ||
+    reqPathname === '/api/working-hours-status' ||
+    reqPathname === '/api/branch-print-profile' ||
+    reqPathname === '/api/print-direct' ||
+    reqPathname === '/api/test-connection' ||
+    reqPathname === '/api/save-config' ||
+    reqPathname === '/api/list-databases' ||
+    reqPathname === '/api/apply-branch-config' ||
+    reqPathname === '/api/save-branch-config' ||
+    reqPathname === '/api/upload-cert-asset' ||
+    reqPathname === '/api/central-search' ||
+    reqPathname === '/api/central-image' ||
+    reqPathname === '/api/central-image-b64' ||
+    reqPathname.startsWith('/api/system/') ||
+    reqPathname.startsWith('/api/central-hub/') ||
+    reqPathname.startsWith('/api/branch-config')
+  );
+  if ((branchIdHeader || branchNameHeader) && reqPathname.startsWith('/api/') && !skipBranchRouting) {
     req.pause();
     getBranchContextForRequest(branchIdHeader, branchNameHeader)
       .then((ctx) => {
@@ -2198,6 +2365,13 @@ const server = http.createServer((req, res) => {
       .catch((err) => {
         req.resume();
         console.warn('Branch context connection error:', err.message);
+        if (reqPathname === '/api/setup-status') {
+          req._branchConnectError = err && err.message ? err.message : 'Branch database connection failed';
+          return handleHttpRequest(req, res, clientIp);
+        }
+        if (isSqlServerConnected && /central database is not connected/i.test(err && err.message ? err.message : '')) {
+          return handleHttpRequest(req, res, clientIp);
+        }
         if (!res.headersSent) {
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Branch database connection failed: ' + err.message }));
@@ -2476,9 +2650,11 @@ function handleHttpRequest(req, res, clientIp) {
     const isAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin' || session.username.toLowerCase() === 'nazhad');
     const branchCtx = branchContextStorage.getStore();
     const activeBranch = branchCtx && branchCtx.branch ? branchCtx.branch : null;
-    const effectiveConnected = activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected;
-    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (dbConfig.branchName || null);
-    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (dbConfig.branchCode || null);
+    const effectiveConnected = req._branchConnectError
+      ? false
+      : (activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected);
+    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (req._branchConnectError ? null : (dbConfig.branchName || null));
+    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (req._branchConnectError ? null : (dbConfig.branchCode || null));
     const effectiveServer = activeBranch ? activeBranch.server_ip : dbConfig.server;
     const effectiveDb = activeBranch ? activeBranch.database_name : dbConfig.database;
 
@@ -2489,7 +2665,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify({
         setupCompleted: true,
         isSqlServerConnected: effectiveConnected,
-        lastSqlError: effectiveConnected ? null : 'Server connectivity requires administrator authentication.',
+        lastSqlError: effectiveConnected ? null : (req._branchConnectError || 'Server connectivity requires administrator authentication.'),
         serverHost: effectiveConnected ? 'Protected-Server' : null,
         dbName: effectiveConnected ? 'Protected-Database' : null,
         branchName: effectiveBranchName,
@@ -2559,7 +2735,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 3. Check SQL Server [dbo].[Tbl_User]
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), username);
@@ -2588,7 +2764,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 4. Fallback to SQL Server dbo.image_user
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), username);
@@ -2843,9 +3019,9 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT ADMIN ONLY) ---
+  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT MASTER ADMIN ONLY) ---
   if (pathname === '/api/delete-server' && req.method === 'POST') {
-    if (!requireAdmin(req, res)) return;
+    if (!requireMasterAdmin(req, res)) return;
 
     sanitizeBody(req, async (err, data) => {
       if (err || !data || !data.serverId) {
@@ -2981,10 +3157,10 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
-    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
-    const candidates = [rawUrl];
-    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(rawUrl)) {
+  async function fetchCentralBranchesFromHub(rawUrl = 'http://62.201.232.190:3002') {
+    const cleanUrl = String(rawUrl || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    const candidates = [cleanUrl];
+    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(cleanUrl)) {
       candidates.push('http://127.0.0.1:3002');
     }
     const fetchBranches = (target) => new Promise((resolve, reject) => {
@@ -3005,21 +3181,45 @@ function handleHttpRequest(req, res, clientIp) {
       r.on('timeout', () => { r.destroy(); reject(new Error('Timeout')); });
       r.on('error', reject);
     });
-    (async () => {
-      for (const candidate of candidates) {
-        try {
-          const branches = await fetchBranches(candidate);
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: true, branches }));
-        } catch (_) {}
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        return await fetchBranches(candidate);
+      } catch (e) {
+        lastErr = e;
       }
-      const branches = await azService.listBranchConfigs();
-      const safeList = (branches || []).map(b => ({
-        id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
-        server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
-      }));
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: true, branches: safeList }));
+    }
+    throw lastErr || new Error('Central hub unreachable');
+  }
+
+  async function listBranchConfigsWithFallback(hubUrl) {
+    try {
+      return await azService.listBranchConfigs();
+    } catch (sqlErr) {
+      try {
+        return await fetchCentralBranchesFromHub(hubUrl);
+      } catch (_) {
+        throw sqlErr;
+      }
+    }
+  }
+
+  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
+    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    (async () => {
+      try {
+        const branches = await fetchCentralBranchesFromHub(rawUrl);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches }));
+      } catch (_) {
+        const branches = await azService.listBranchConfigs();
+        const safeList = (branches || []).map(b => ({
+          id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
+          server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches: safeList }));
+      }
     })().catch((e) => {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: false, error: e.message }));
@@ -3029,7 +3229,7 @@ function handleHttpRequest(req, res, clientIp) {
 
   // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
   if (pathname === '/api/branch-configs/public' && req.method === 'GET') {
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         const safeList = (branches || []).map(b => ({
           id: b.id,
@@ -3056,7 +3256,7 @@ function handleHttpRequest(req, res, clientIp) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Admin authentication required' }));
     }
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, branches }));
@@ -3088,7 +3288,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
       clearFailedLogin(clientIp);
       try {
-        const branches = await azService.listBranchConfigs();
+        const branches = await listBranchConfigsWithFallback();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, branches }));
       } catch (e) {
@@ -3252,7 +3452,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 2. Query [dbo].[Tbl_User] first with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), String(username).trim());
@@ -3290,12 +3490,12 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 3. Fallback to dbo.image_user with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), String(username).trim());
           const result = await request.query(`
-            SELECT id, User_, permetion, on_off, password 
+            SELECT * 
             FROM dbo.image_user 
             WHERE LOWER(User_) = LOWER(@User_)
               AND (on_off = 'on' OR on_off = 'yes' OR on_off = 'YES' OR on_off = '1' OR on_off = 'true' OR on_off IS NULL)
@@ -3318,7 +3518,8 @@ function handleHttpRequest(req, res, clientIp) {
                 Permission: perm,
                 Role: perm,
                 permetion: perm,
-                on_off: row.on_off || 'on'
+                on_off: row.on_off || 'on',
+                formPermissions: extractFormPermissionsFromRow(row)
               };
               break;
             }
@@ -3331,6 +3532,21 @@ function handleHttpRequest(req, res, clientIp) {
       if (user) {
         const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
         const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
+        if (!user.formPermissions && isEffectiveSqlConnected() && sql && resolvedUsername) {
+          try {
+            const fpReq = new sql.Request();
+            fpReq.input('uName', sql.NVarChar(50), resolvedUsername);
+            const fpRes = await fpReq.query(`
+              IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@uName);
+              ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM dbo.image_user WHERE LOWER(User_) = LOWER(@uName);
+            `);
+            if (fpRes.recordset && fpRes.recordset[0]) {
+              user.formPermissions = extractFormPermissionsFromRow(fpRes.recordset[0]);
+            }
+          } catch (_) { }
+        }
         const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin' || resolvedUsername.toLowerCase() === 'nazhad');
 
         if (!isAdminAccount) {
@@ -3359,7 +3575,8 @@ function handleHttpRequest(req, res, clientIp) {
             Username: resolvedUsername,
             Role: effectivePerm,
             Permission: effectivePerm,
-            Status: user.on_off || 'on'
+            Status: user.on_off || 'on',
+            formPermissions: user.formPermissions || {}
           }
         }));
       } else {
@@ -3375,31 +3592,57 @@ function handleHttpRequest(req, res, clientIp) {
   if (pathname === '/api/users' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.query(`
         IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
-          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
+          SELECT *, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
           FROM [dbo].[Tbl_User] 
           ORDER BY id ASC;
         END
         ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
         BEGIN
-          SELECT TOP 500 id, User_, permetion, on_off, password FROM dbo.image_user ORDER BY 1 DESC;
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
         END
         ELSE
         BEGIN
           SELECT 0 as id, 'admin' as User_, 'Admin' as permetion, 'on' as on_off, '' as password WHERE 1=0;
         END
+        IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+        BEGIN
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
+        END
       `).then(result => {
-        let rows = (result && result.recordset) ? result.recordset.map((r, idx) => ({
-          id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
-          User_: r.User_ || r.user_ || r.Username || r.username || '',
-          permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
-          on_off: r.on_off || r.On_Off || r.status || 'on',
-          password: r.password || r.Password || ''
-        })) : [];
+        const sets = result && result.recordsets ? result.recordsets : [];
+        const mainRows = sets[0] || [];
+        const imgRows = sets[1] || mainRows;
+        const imgMap = new Map();
+        for (const ir of imgRows) {
+          const unameKey = String(ir.User_ || ir.user_ || '').trim().toLowerCase();
+          if (unameKey && !imgMap.has(unameKey)) imgMap.set(unameKey, ir);
+        }
+
+        let rows = mainRows.map((r, idx) => {
+          const uname = r.User_ || r.user_ || r.Username || r.username || '';
+          const imgRow = imgMap.get(String(uname).trim().toLowerCase()) || null;
+          const tblPerms = extractFormPermissionsFromRow(r);
+          const imgPerms = extractFormPermissionsFromRow(imgRow);
+          const mergedPerms = {};
+          for (const item of FORM_PERMISSIONS_CATALOG) {
+            mergedPerms[item.key] = (tblPerms[item.key] !== null && tblPerms[item.key] !== undefined)
+              ? tblPerms[item.key]
+              : (imgPerms[item.key] !== undefined ? imgPerms[item.key] : null);
+          }
+          return {
+            id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
+            User_: uname,
+            permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
+            on_off: (imgRow && imgRow.on_off) || r.on_off || r.On_Off || r.status || 'on',
+            password: r.password || r.Password || '',
+            formPermissions: mergedPerms
+          };
+        });
 
         if (rows.length === 0) {
           rows = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off, password: u.password || '' }));
@@ -3451,7 +3694,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), User_);
           request.input('hashedPass', sql.NVarChar(255), hashedPassword);
@@ -3495,6 +3738,7 @@ function handleHttpRequest(req, res, clientIp) {
               END
             END
           `);
+          await saveUserFormPermissionsToSql(User_, body.formPermissions, hashedPassword, permetion, on_off);
         }
 
         purgeUserSessions(User_);
@@ -3545,7 +3789,7 @@ function handleHttpRequest(req, res, clientIp) {
         const { id, on_off } = body;
         const parsedId = parseInt(id, 10);
         let toggledUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           request.input('on_off', sql.NVarChar(50), String(on_off || 'on'));
@@ -3579,49 +3823,56 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  // --- API 8.2: DELETE USER from Tbl_User and image_user (ADMIN ONLY) ---
+  // --- API 8.2: UPDATE USER (PASSWORD / ROLE / STATUS / FORM PERMISSIONS) ---
   if (pathname === '/api/users/update-password' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
     sanitizeBody(req, async (err, body) => {
-      if (err || !body || (!body.id && !body.username) || !body.password) {
+      if (err || !body || (!body.id && !body.username)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر و وشەی نهێنی نوێ بنووسرێت' }));
+        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر دیاری بکرێت' }));
       }
       try {
         const parsedId = body.id ? parseInt(body.id, 10) : null;
         const uname = body.username ? String(body.username).trim() : '';
-        const newPass = String(body.password).trim();
+        const newPass = body.password ? String(body.password).trim() : '';
         const newPerm = body.permission ? String(body.permission).trim() : '';
-        const hashedPassword = bcrypt.hashSync(newPass, 10);
+        const newStatus = body.on_off ? String(body.on_off).trim() : '';
+        const hashedPassword = newPass ? bcrypt.hashSync(newPass, 10) : null;
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId || 0);
           request.input('uname', sql.NVarChar(50), uname);
-          request.input('pass', sql.NVarChar(255), hashedPassword);
+          request.input('pass', sql.NVarChar(255), hashedPassword || '');
           request.input('perm', sql.NVarChar(50), newPerm);
+          request.input('on_off', sql.NVarChar(50), newStatus);
           await request.query(`
             IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
               UPDATE [dbo].[Tbl_User]
-              SET [Password] = @pass,
+              SET [Password] = CASE WHEN @pass <> '' THEN @pass ELSE [Password] END,
                   [Permission] = CASE WHEN @perm <> '' THEN @perm ELSE [Permission] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_id) = LOWER(@uname));
             END
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
               UPDATE dbo.image_user
-              SET [password] = @pass,
-                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END
+              SET [password] = CASE WHEN @pass <> '' THEN @pass ELSE [password] END,
+                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END,
+                  [on_off] = CASE WHEN @on_off <> '' THEN @on_off ELSE [on_off] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_) = LOWER(@uname));
             END
           `);
+          if (uname && body.formPermissions && typeof body.formPermissions === 'object') {
+            await saveUserFormPermissionsToSql(uname, body.formPermissions, hashedPassword, newPerm || null, newStatus || null);
+          }
         }
 
         inMemoryImageUsers.forEach(u => {
           if ((parsedId && u.id === parsedId) || (uname && String(u.User_ || '').toLowerCase() === uname.toLowerCase())) {
-            u.password = hashedPassword;
+            if (hashedPassword) u.password = hashedPassword;
             if (newPerm) u.permetion = newPerm;
+            if (newStatus) u.on_off = newStatus;
           }
         });
         if (uname) purgeUserSessions(uname);
@@ -3647,7 +3898,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         const parsedId = parseInt(body.id, 10);
         let deletedUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           const uRes = await request.query(`
@@ -3690,7 +3941,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
           items = result.recordset.map(r => ({
@@ -3718,7 +3969,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let groups = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, df FROM dbo.Group_ WHERE df IS NOT NULL AND LTRIM(RTRIM(df)) <> '' ORDER BY df ASC`);
           const seen = new Set();
@@ -3752,7 +4003,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
           items = (result.recordset || []).map(r => ({
@@ -3808,7 +4059,7 @@ function handleHttpRequest(req, res, clientIp) {
 
       try {
         let newItem = null;
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           if (hasCustomId) {
             const dupIdReq = new sql.Request();
             dupIdReq.input('id', sql.Int, customId);
@@ -3921,7 +4172,7 @@ function handleHttpRequest(req, res, clientIp) {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const delReq = new sql.Request();
           delReq.input('id', sql.Int, id);
           await delReq.query(`DELETE FROM dbo.XXX WHERE id = @id`);
@@ -3946,7 +4197,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, par FROM dbo.parz WHERE par IS NOT NULL AND LTRIM(RTRIM(par)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -3979,7 +4230,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         const groups = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, group_name FROM dbo.CarGroup WHERE group_name IS NOT NULL AND LTRIM(RTRIM(group_name)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -4007,7 +4258,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         const addresses = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, address_name FROM dbo.Address WHERE address_name IS NOT NULL AND LTRIM(RTRIM(address_name)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -4024,6 +4275,125 @@ function handleHttpRequest(req, res, clientIp) {
       } catch (err) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, addresses: [] }));
+      }
+    })();
+    return;
+  }
+
+  // --- API 8.3e: CAR STATISTICS & REVENUE BY DATE RANGE FROM dbo.CAR_ ---
+  if (pathname === '/api/car-statistics' && req.method === 'GET') {
+    const session = requireAuth(req, res, ['admin']);
+    if (!session) return;
+    (async () => {
+      try {
+        if (!isEffectiveSqlConnected() || !sql) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, error: 'SQL Server is not connected' }));
+        }
+        const todayIso = getLocalISODate();
+        const rawFrom = String((parsedUrl.query && parsedUrl.query.fromDate) || todayIso).trim();
+        const rawTo = String((parsedUrl.query && parsedUrl.query.toDate) || todayIso).trim();
+        const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const toDate = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
+
+        const colReq = new sql.Request();
+        const colRes = await colReq.query(`
+          SELECT
+            COL_LENGTH('dbo.CAR_', 'Car_group') AS hasCapGroup,
+            COL_LENGTH('dbo.CAR_', 'car_group') AS hasLowerGroup
+        `);
+        const colInfo = (colRes.recordset && colRes.recordset[0]) || {};
+        const hasCap = colInfo.hasCapGroup !== null && colInfo.hasCapGroup !== undefined;
+        const hasLow = colInfo.hasLowerGroup !== null && colInfo.hasLowerGroup !== undefined;
+        let carGroupExpr = `N'دیارینەکراو'`;
+        if (hasCap && hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasCap) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        }
+
+        const request = new sql.Request();
+        request.input('fromDate', sql.Date, fromDate);
+        request.input('toDate', sql.Date, toDate);
+        const rawNPshknin = String((parsedUrl.query && parsedUrl.query.nPshknin) || '').trim();
+        const hasNPshkninFilter = rawNPshknin && rawNPshknin !== 'هەموو' && rawNPshknin.toLowerCase() !== 'all';
+        if (hasNPshkninFilter) {
+          request.input('nPshknin', sql.NVarChar(50), rawNPshknin);
+        }
+        const whereClause = hasNPshkninFilter
+          ? `WHERE date_into >= @fromDate AND date_into <= @toDate AND LTRIM(RTRIM(N_pshknin)) = @nPshknin`
+          : `WHERE date_into >= @fromDate AND date_into <= @toDate`;
+
+        const statsResult = await request.query(`
+          SELECT
+            COUNT(*) AS totalCount,
+            ISNULL(SUM(TRY_CAST(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(price, N''))), N',', N''), N' ', N'') AS BIGINT)), 0) AS totalRevenue
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause};
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0')
+          ORDER BY cnt DESC, label ASC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ${carGroupExpr} AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ${carGroupExpr}
+          ORDER BY cnt DESC;
+        `);
+
+        const sets = statsResult.recordsets || [];
+        const summary = (sets[0] && sets[0][0]) || { totalCount: 0, totalRevenue: 0 };
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          fromDate,
+          toDate,
+          totalCount: Number(summary.totalCount || 0),
+          totalRevenue: Number(summary.totalRevenue || 0),
+          byPrice: sets[1] || [],
+          byBash: sets[2] || [],
+          byNPshknin: sets[3] || [],
+          byResult: sets[4] || [],
+          byCarGroup: sets[5] || []
+        }));
+      } catch (err) {
+        console.error('Error in /api/car-statistics:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: err.message }));
       }
     })();
     return;
@@ -4060,7 +4430,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         let insertedCount = 0;
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const tx = new sql.Transaction();
           await tx.begin();
           try {
@@ -4151,7 +4521,7 @@ function handleHttpRequest(req, res, clientIp) {
         }
         const todayStr = getBaghdadTodayStr();
         let records = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
           const queryStr = `
@@ -4197,7 +4567,7 @@ function handleHttpRequest(req, res, clientIp) {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
       try {
         const id = parseInt(body.id, 10);
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, id);
           await request.query('DELETE FROM dbo.BB WHERE id = @id');
@@ -4276,7 +4646,7 @@ function handleHttpRequest(req, res, clientIp) {
           }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           // پشکنینی ڕێگری تەیبڵی AZ لەسەر سێرڤەری هەمیشەیی 62.201.232.190 لە کاتی تۆمارکردنی ئۆتۆمبێل
           try {
             const azMatch = await azService.checkCarInAz(cleanCarNo, cleanBash, cleanPlet);
@@ -4599,7 +4969,7 @@ function handleHttpRequest(req, res, clientIp) {
           return res.end(JSON.stringify({ success: false, error: 'پێویستە ژمارەی ئۆتۆمبێل دیاری بکرێت!' }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, targetRecordId);
           request.input('carNo', sql.NVarChar(50), cleanCarNo);
@@ -4889,8 +5259,13 @@ function handleHttpRequest(req, res, clientIp) {
     const qPlet = (parsedUrl.query.plet || '').trim();
 
     // دەبێت هەرسێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) هەبن تاوەکو پشکنینی AZ ئەنجام بدرێت و بەتەنها بە ژمارە قفڵ نەبێت
+    const azHeaders = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      'Pragma': 'no-cache'
+    };
     if (!qCarNo || !qBash || !qPlet) {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, azHeaders);
       return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
     }
 
@@ -4898,7 +5273,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         const row = await azService.checkCarInAz(qCarNo, qBash, qPlet);
         if (row) {
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.writeHead(200, azHeaders);
           return res.end(JSON.stringify({
             inAz: true,
             record: {
@@ -4917,11 +5292,11 @@ function handleHttpRequest(req, res, clientIp) {
             }
           }));
         }
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       } catch (err) {
         console.error('check-az service error:', err);
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       }
     })();
@@ -4996,7 +5371,7 @@ function handleHttpRequest(req, res, clientIp) {
       }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
       request.input('bash', sql.NVarChar(30), qBash);
@@ -5156,7 +5531,7 @@ function handleHttpRequest(req, res, clientIp) {
         let taqegaPool = await azService.getPool();
         let useCrossDb = false;
         if (!taqegaPool) {
-          if (isSqlServerConnected && sql) {
+          if (isEffectiveSqlConnected() && sql) {
             useCrossDb = true;
           } else {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -5254,7 +5629,7 @@ function handleHttpRequest(req, res, clientIp) {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'Pragma': 'no-cache'
       };
-      if (isSqlServerConnected && sql) {
+      if (isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
@@ -5294,7 +5669,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify({ error: 'Record id or carNo is required' }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       let queryStr = '';
       if (recordId) {
@@ -5463,7 +5838,12 @@ function handleHttpRequest(req, res, clientIp) {
     const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
     const bash = String(parsedUrl.query.bash || '').trim();
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     const q = String(parsedUrl.query.q || '').trim();
     const todayOnly = String(parsedUrl.query.todayOnly || '').trim() === '1';
 
@@ -5473,7 +5853,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify([]));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const selectCols = `
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
@@ -5565,6 +5945,7 @@ function handleHttpRequest(req, res, clientIp) {
       const todayStr = getLocalISODate();
       const filtered = carRecords.filter(r => {
         if (todayOnly && (!r.date_into || String(r.date_into).slice(0, 10) !== todayStr)) return false;
+        if (barcode && (!r.bar_ || String(r.bar_).trim() !== barcode)) return false;
         if (cleanCarNo && (!r.carNo || !r.carNo.toLowerCase().includes(cleanCarNo))) return false;
         if (cleanBash && (!r.bash || !r.bash.toLowerCase().includes(cleanBash))) return false;
         if (cleanPlet && (!r.plet || !r.plet.toLowerCase().includes(cleanPlet))) return false;
@@ -5663,7 +6044,7 @@ function handleHttpRequest(req, res, clientIp) {
               width: 210mm !important;
               height: 297mm !important;
               margin: 0 !important;
-              padding: 4mm 8mm 18mm 8mm !important;
+              padding: 4mm 8mm 5mm 8mm !important;
               background: #ffffff !important;
               overflow: hidden !important;
               box-sizing: border-box !important;
@@ -5672,8 +6053,8 @@ function handleHttpRequest(req, res, clientIp) {
             .cert-container {
               width: 194mm !important;
               max-width: 194mm !important;
-              height: 268mm !important;
-              max-height: 268mm !important;
+              height: 288mm !important;
+              max-height: 288mm !important;
               margin: 0 auto !important;
               padding: 0 !important;
               box-shadow: none !important;
@@ -5953,13 +6334,65 @@ try {
     return;
   }
 
+  async function resolveCentralSqlPool() {
+    if (!sql) return { available: false, pool: null };
+    if (isSqlServerConnected) {
+      return { available: true, pool: null };
+    }
+    try {
+      const azPool = await azService.getPool();
+      if (azPool && azPool.connected) {
+        return { available: true, pool: azPool };
+      }
+    } catch (_) {}
+    return { available: false, pool: null };
+  }
+
+  let __cachedBranchCarDbs = null;
+  let __cachedBranchCarDbsAt = 0;
+  async function getAllBranchCarDbs(poolOverride = null) {
+    if (__cachedBranchCarDbs && (Date.now() - __cachedBranchCarDbsAt < 5 * 60 * 1000)) {
+      return __cachedBranchCarDbs;
+    }
+    if (!sql) return [];
+    let targetPool = poolOverride;
+    if (!isSqlServerConnected && !targetPool) {
+      const resolved = await resolveCentralSqlPool();
+      if (!resolved.available) return [];
+      targetPool = resolved.pool;
+    }
+    const mkReq = () => targetPool ? new sql.Request(targetPool) : new sql.Request();
+    const resDbs = await mkReq().query(`
+      SELECT name FROM sys.databases
+      WHERE database_id > 4 AND state_desc = 'ONLINE'
+        AND name NOT IN (N'Taqega', N'ReportServer', N'ReportServerTempDB')
+      ORDER BY name
+    `);
+    const candidates = (resDbs.recordset || []).map(r => r.name);
+    if (candidates.length === 0) return [];
+    const checkSql = candidates.map(n => {
+      const safe = `[${n.replace(/\]/g, ']]')}]`;
+      const lit = n.replace(/'/g, "''");
+      return `SELECT N'${lit}' AS dbName WHERE OBJECT_ID(N'${safe}.dbo.CAR_', N'U') IS NOT NULL`;
+    }).join('\nUNION ALL\n');
+    const checkRes = await mkReq().query(checkSql);
+    __cachedBranchCarDbs = (checkRes.recordset || []).map(r => r.dbName);
+    __cachedBranchCarDbsAt = Date.now();
+    return __cachedBranchCarDbs;
+  }
+
   if (pathname === '/api/central-search' && req.method === 'GET') {
     const settings = centralSync.getSyncSettings(dbConfig);
     const providedToken = String(req.headers['x-sync-token'] || '').trim();
     const isSyncPeer = !!(settings.syncToken && providedToken === settings.syncToken);
     if (!isSyncPeer && !requireMasterAdmin(req, res)) return;
 
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     if (!barcode) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'barcode parameter is required' }));
@@ -5969,19 +6402,56 @@ try {
       try {
         const results = [];
         const seen = new Set();
+        const centralSql = await resolveCentralSqlPool();
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
 
-        if (isSqlServerConnected && sql) {
-          if (settings.isCentralServer || isSyncPeer) {
+        if (centralSql.available && sql) {
+          // Fast, zero-duplication cross-database barcode search across all branch DBs on this SQL Server
+          try {
+            const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+            if (branchDbs.length > 0) {
+              const unionParts = branchDbs.map(dbName => {
+                const safeDb = `[${dbName.replace(/\]/g, ']]')}]`;
+                const litDb = dbName.replace(/'/g, "''");
+                return `
+                  SELECT TOP 20
+                    N'${litDb}' AS branch_id,
+                    N'${litDb}' AS branch_name,
+                    id AS local_id,
+                    carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                    driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                    inspector_name, price, result, expire_date, lab_name, car_type,
+                    CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+                  FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK)
+                  WHERE bar_ = @barcode
+                `;
+              });
+              const bReq = mkCentralReq();
+              bReq.input('barcode', sql.NVarChar(255), barcode);
+              const bRes = await bReq.query(unionParts.join('\nUNION ALL\n'));
+              for (const row of (bRes.recordset || [])) {
+                const key = `${row.branch_id}:${row.local_id}`;
+                if (!seen.has(key)) {
+                  seen.add(key);
+                  results.push(row);
+                }
+              }
+            }
+          } catch (crossDbErr) {
+            console.warn('Cross-DB central-search warning:', crossDbErr.message);
+          }
+
+          if (isSqlServerConnected && (settings.isCentralServer || isSyncPeer)) {
             const cReq = new sql.Request();
             cReq.input('barcode', sql.NVarChar(255), barcode);
             const cRes = await cReq.query(`
               SELECT TOP 50
                 branch_id, branch_name, local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
                 driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-                inspector_name, price, result, expire_date, lab_name,
+                inspector_name, price, result, expire_date, lab_name, car_type,
                 CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
-              FROM dbo.CAR_CENTRAL
-              WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
+              FROM dbo.CAR_CENTRAL WITH (NOLOCK)
+              WHERE bar_ = @barcode
               ORDER BY updated_at DESC
             `);
             for (const row of (cRes.recordset || [])) {
@@ -5993,26 +6463,28 @@ try {
             }
           }
 
-          // Also search local dbo.CAR_
-          const lReq = new sql.Request();
-          lReq.input('barcode', sql.NVarChar(255), barcode);
-          const lRes = await lReq.query(`
-            SELECT TOP 50
-              id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
-              driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-              inspector_name, price, result, expire_date, lab_name,
-              CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
-            FROM dbo.CAR_
-            WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
-            ORDER BY id DESC
-          `);
-          const localBranchId = settings.branchId || 'LOCAL';
-          const localBranchName = settings.branchName || 'Local';
-          for (const row of (lRes.recordset || [])) {
-            const key = `${localBranchId}:${row.local_id}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+          // Also search local dbo.CAR_ when primary DB is connected
+          if (isSqlServerConnected) {
+            const lReq = new sql.Request();
+            lReq.input('barcode', sql.NVarChar(255), barcode);
+            const lRes = await lReq.query(`
+              SELECT TOP 50
+                id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                inspector_name, price, result, expire_date, lab_name, car_type,
+                CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+              FROM dbo.CAR_ WITH (NOLOCK)
+              WHERE bar_ = @barcode
+              ORDER BY id DESC
+            `);
+            const localBranchId = settings.branchId || 'LOCAL';
+            const localBranchName = settings.branchName || 'Local';
+            for (const row of (lRes.recordset || [])) {
+              const key = `${localBranchId}:${row.local_id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+              }
             }
           }
         }
@@ -6063,6 +6535,23 @@ try {
     const settings = centralSync.getSyncSettings(dbConfig);
     (async () => {
       try {
+        const centralSql = await resolveCentralSqlPool();
+        if (centralSql.available && sql) {
+          const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+          const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+          const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
+          if (matchedDb) {
+            const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
+            const dbImgReq = mkCentralReq();
+            dbImgReq.input('local_id', sql.Int, localId);
+            const r = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
+            const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+            if (pic) {
+              res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
+              return res.end(Buffer.from(pic));
+            }
+          }
+        }
         if (isSqlServerConnected && sql && (settings.isCentralServer || branchId === 'LOCAL' || branchId === settings.branchId)) {
           const imgReq = new sql.Request();
           imgReq.input('branch_id', sql.NVarChar(50), branchId);
@@ -6116,17 +6605,35 @@ try {
     }
     const branchId = String(parsedUrl.query.branchId || '').trim();
     const localId = parseInt(parsedUrl.query.localId, 10);
-    if (!isSqlServerConnected || !sql || !branchId || !Number.isFinite(localId)) {
+    if (!sql || !branchId || !Number.isFinite(localId)) {
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Not found' }));
     }
     (async () => {
       try {
-        const imgReq = new sql.Request();
-        imgReq.input('branch_id', sql.NVarChar(50), branchId);
-        imgReq.input('local_id', sql.Int, localId);
-        const r = await imgReq.query('SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WHERE branch_id = @branch_id AND local_id = @local_id');
-        const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+        const centralSql = await resolveCentralSqlPool();
+        if (!centralSql.available) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Not found' }));
+        }
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+        const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+        const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
+        let pic = null;
+        if (matchedDb) {
+          const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
+          const dbImgReq = mkCentralReq();
+          dbImgReq.input('local_id', sql.Int, localId);
+          const dr = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
+          pic = dr.recordset && dr.recordset[0] ? dr.recordset[0].pic : null;
+        }
+        if (!pic && isSqlServerConnected) {
+          const imgReq = new sql.Request();
+          imgReq.input('branch_id', sql.NVarChar(50), branchId);
+          imgReq.input('local_id', sql.Int, localId);
+          const r = await imgReq.query('SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WITH (NOLOCK) WHERE branch_id = @branch_id AND local_id = @local_id');
+          pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+        }
         if (!pic) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ error: 'Image not found' }));

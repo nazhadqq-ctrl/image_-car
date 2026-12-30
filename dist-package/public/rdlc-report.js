@@ -80,7 +80,7 @@
     const quietZone = 20;
     let x = quietZone;
     const barWidth = 2;
-    const height = 40;
+    const height = 46;
     let rects = '';
     let isBar = true;
     for (let i = 0; i < patternStr.length; i++) {
@@ -92,7 +92,7 @@
       isBar = !isBar;
     }
     const totalWidth = x + quietZone;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:38px; display:block; background:#ffffff;">${rects}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; height:42px; display:block; background:#ffffff;">${rects}</svg>`;
   }
 
   function formatPhotoCaptureDateTime(r, dateInto, localTimeStr) {
@@ -230,7 +230,7 @@
     const safePicUri = sanitizeImageUri(r.pic);
     const photoHtml = safePicUri
       ? `<img src="${localEscapeHtml(safePicUri)}" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Car Photo" />`
-      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:10pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
+      : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:12pt; background:#f9fafb;">وێنە بوونی نییە</div>`;
     const photoCaptionHtml = buildPhotoCaptionHtml(r, dateInto, localTimeStr);
 
     const queuedDefects = typeof global.__RDLC_GET_QUEUED_DEFECTS === 'function' ? global.__RDLC_GET_QUEUED_DEFECTS() : [];
@@ -270,14 +270,14 @@
       const defectRowsHtml = itemsList.length > 0
         ? itemsList.map(item => `
             <tr>
-              <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:2px 4px; width:14%; background:#ffffff;">${item.seq}</td>
-              <td style="text-align:right; font-size:8.5pt; font-weight:500; border:1px solid #000000; padding:2.5px 6px; width:86%; word-break:break-word; background:#ffffff;">${localEscapeHtml(item.text)}</td>
+              <td style="text-align:center; font-weight:bold; font-size:11.5pt; border:1px solid #000000; padding:2px 4px; width:14%; background:#ffffff;">${item.seq}</td>
+              <td style="text-align:right; font-size:11.5pt; font-weight:500; border:1px solid #000000; padding:2.5px 6px; width:86%; word-break:break-word; background:#ffffff;">${localEscapeHtml(item.text)}</td>
             </tr>
           `).join('')
         : `
             <tr>
-              <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:4px; width:14%; background:#ffffff;">1</td>
-              <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#ffffff;">(کەموکوڕییەکان لە سیستەمی پشکنین تۆمارکراون)</td>
+              <td style="text-align:center; font-weight:bold; font-size:11.5pt; border:1px solid #000000; padding:4px; width:14%; background:#ffffff;">1</td>
+              <td style="text-align:right; font-size:11.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#ffffff;">(کەموکوڕییەکان لە سیستەمی پشکنین تۆمارکراون)</td>
             </tr>
           `;
       middleHtml = `
@@ -309,14 +309,14 @@
       const remarkRowsHtml = itemsList.length > 0
         ? itemsList.map(item => `
             <tr>
-              <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:2px 4px; width:14%; background:#cffafe;">${item.seq}</td>
-              <td style="text-align:right; font-size:8.5pt; font-weight:500; border:1px solid #000000; padding:2.5px 6px; width:86%; word-break:break-word; background:#cffafe;">${localEscapeHtml(item.text)}</td>
+              <td style="text-align:center; font-weight:bold; font-size:11.5pt; border:1px solid #000000; padding:2px 4px; width:14%; background:#cffafe;">${item.seq}</td>
+              <td style="text-align:right; font-size:11.5pt; font-weight:500; border:1px solid #000000; padding:2.5px 6px; width:86%; word-break:break-word; background:#cffafe;">${localEscapeHtml(item.text)}</td>
             </tr>
           `).join('')
         : `
             <tr>
-              <td style="text-align:center; font-weight:bold; font-size:8.5pt; border:1px solid #000000; padding:4px; width:14%; background:#cffafe;">1</td>
-              <td style="text-align:right; font-size:8.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#cffafe;">(سەرنج و تێبینی لە سیستەمی پشکنین تۆمارکراون)</td>
+              <td style="text-align:center; font-weight:bold; font-size:11.5pt; border:1px solid #000000; padding:4px; width:14%; background:#cffafe;">1</td>
+              <td style="text-align:right; font-size:11.5pt; border:1px solid #000000; padding:4px 6px; width:86%; color:#71717a; background:#cffafe;">(سەرنج و تێبینی لە سیستەمی پشکنین تۆمارکراون)</td>
             </tr>
           `;
       middleHtml = `
@@ -331,8 +331,8 @@
             <table class="cert-table" style="margin-bottom:0;">
               <thead>
                 <tr>
-                  <th style="background-color:#86efac !important; color:#000000; font-weight:bold; width:14%; text-align:center; border:1px solid #000000; padding:2.5px 4px; font-size:8.5pt;">زنجیرە</th>
-                  <th style="background-color:#86efac !important; color:#000000; font-weight:bold; width:86%; text-align:center; border:1px solid #000000; padding:2.5px 4px; font-size:8.5pt;">سەرنج و تێبینی یەکان</th>
+                  <th style="background-color:#86efac !important; color:#000000; font-weight:bold; width:14%; text-align:center; border:1px solid #000000; padding:2.5px 4px; font-size:11.5pt;">زنجیرە</th>
+                  <th style="background-color:#86efac !important; color:#000000; font-weight:bold; width:86%; text-align:center; border:1px solid #000000; padding:2.5px 4px; font-size:11.5pt;">سەرنج و تێبینی یەکان</th>
                 </tr>
               </thead>
               <tbody>${remarkRowsHtml}</tbody>
@@ -461,7 +461,7 @@
       </tr>
       <tr>
         <th class="th-gray" style="white-space:nowrap;">${carTypeHeaderLabel}</th>
-        <td colspan="5" class="td-value" style="font-size:9pt; text-align:center;">${localEscapeHtml(carType)}</td>
+        <td colspan="5" class="td-value" style="font-size:12pt; text-align:center;">${localEscapeHtml(carType)}</td>
       </tr>
     </table>
 
@@ -514,10 +514,6 @@
 
     ${footerHtml}`;
 
-    const copy2Html = copies === 2
-      ? `<div class="cert-container print-copy-2">${singlePageInnerHtml}</div>`
-      : '';
-
     const fullHtml = `<!DOCTYPE html>
 <html lang="ku" dir="rtl">
 <head>
@@ -526,7 +522,7 @@
   <style>
     @page {
       size: A4 portrait;
-      margin: 4mm 8mm 20mm 8mm;
+      margin: 4mm 8mm 5mm 8mm;
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -539,7 +535,7 @@
       background: #ffffff;
       color: #000000;
       font-family: 'NRT Reg', 'nrt reg', Tahoma, 'Segoe UI', Arial, sans-serif;
-      font-size: 8pt;
+      font-size: 10pt;
       line-height: 1.2;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
@@ -549,8 +545,8 @@
     .cert-container {
       width: 194mm;
       max-width: 194mm;
-      height: 268mm;
-      max-height: 268mm;
+      height: 288mm;
+      max-height: 288mm;
       margin: 0 auto;
       position: relative;
       display: flex;
@@ -567,10 +563,12 @@
       align-items: stretch;
       justify-content: space-between;
       gap: 10px;
+      margin-top: 10mm;
       margin-bottom: 4px;
     }
     .cert-header-banner {
       width: 100%;
+      margin-top: 10mm;
       margin-bottom: 4px;
       text-align: center;
     }
@@ -603,14 +601,14 @@
       background: #ffffff;
     }
     .title-blue {
-      font-size: 15pt;
+      font-size: 17pt;
       font-weight: bold;
       color: #004080;
       margin-bottom: 2px;
       letter-spacing: 0.5px;
     }
     .title-tomato {
-      font-size: 10pt;
+      font-size: 12pt;
       font-weight: bold;
       color: #d9534f;
     }
@@ -650,7 +648,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 10pt;
+      font-size: 12pt;
       font-weight: bold;
       flex: 1;
       justify-content: flex-start;
@@ -674,7 +672,7 @@
       gap: 6px;
     }
     .barcode-text {
-      font-size: 9.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
       letter-spacing: 1.5px;
       font-family: 'Courier New', monospace;
@@ -683,7 +681,7 @@
     .barcode-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 7.5pt;
+      font-size: 9.5pt;
       color: #000000;
       margin-top: 1px;
       padding: 0 2px;
@@ -698,7 +696,7 @@
     }
     table.cert-table td, table.cert-table th {
       border: 1px solid #000000;
-      padding: 1.8px 3px;
+      padding: 1.5px 3px;
       vertical-align: middle;
     }
     .th-gray {
@@ -706,31 +704,31 @@
       font-weight: bold;
       color: #000000;
       text-align: center;
-      font-size: 8.5pt;
+      font-size: 11.5pt;
     }
     .td-red-bold {
       color: #dc2626 !important;
       font-weight: bold;
       text-align: center;
-      font-size: 9.5pt;
+      font-size: 12.5pt;
     }
     .td-red-auto {
       color: #dc2626 !important;
       font-weight: bold;
-      font-size: 11pt;
+      font-size: 14pt;
       letter-spacing: 1px;
       font-family: 'Courier New', monospace;
       text-align: center;
     }
     .td-value {
-      font-size: 8.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
       text-align: center;
       color: #000000;
       word-break: break-word;
     }
     .td-chassis {
-      font-size: 9pt;
+      font-size: 12pt;
       font-weight: bold;
       text-align: center;
       color: #000000;
@@ -744,14 +742,14 @@
     .condition-row1 {
       border: 1.5px solid #000000;
       padding: 3px 6px;
-      font-size: 8.5pt;
+      font-size: 11.5pt;
       font-weight: bold;
       text-align: right;
     }
     .condition-row2 {
       border: none !important;
       padding: 2px 6px;
-      font-size: 8.5pt;
+      font-size: 11.5pt;
       text-align: right;
     }
     .lower-section {
@@ -759,7 +757,7 @@
       display: flex;
       justify-content: flex-end;
       align-items: flex-start;
-      margin-top: 24mm;
+      margin-top: 16mm;
       margin-bottom: 2px;
       min-height: 42mm;
     }
@@ -774,7 +772,7 @@
       border: 1.5px solid #000000;
       min-height: 24px;
       padding: 3px 6px;
-      font-size: 8.5pt;
+      font-size: 11.5pt;
       text-align: right;
       background: #ffffff;
       margin-bottom: 4px;
@@ -801,7 +799,7 @@
       border: 1.5px solid #000000;
       min-height: 20px;
       padding: 3px 6px;
-      font-size: 8.5pt;
+      font-size: 11.5pt;
       text-align: right;
       background: #ffffff;
       margin-top: 2px;
@@ -811,7 +809,7 @@
       flex-shrink: 0;
       position: relative;
       z-index: 1;
-      margin-top: 24mm;
+      margin-top: 16mm;
     }
     .photo-col-passed .car-image-box {
       width: 88mm;
@@ -832,7 +830,7 @@
       border-top: none;
       background: #f8fafc;
       padding: 2.5px 4px;
-      font-size: 7.4pt;
+      font-size: 8.4pt;
       line-height: 1.35;
       color: #000000;
       text-align: center;
@@ -865,7 +863,7 @@
       display: flex;
       justify-content: flex-end;
       width: 100%;
-      margin-bottom: 12mm;
+      margin-bottom: 2mm;
     }
     .manager-box {
       width: 80mm;
@@ -876,12 +874,12 @@
       position: relative;
     }
     .manager-title {
-      font-size: 11.5pt;
+      font-size: 13.5pt;
       font-weight: bold;
       margin-bottom: 2px;
     }
     .manager-name {
-      font-size: 11.5pt;
+      font-size: 13.5pt;
       font-weight: bold;
     }
     .footer-divider-top, .footer-divider-bottom {
@@ -892,10 +890,10 @@
       margin-bottom: 2px;
     }
     .legal-notice {
-      font-size: 8.5pt;
+      font-size: 10.5pt;
       font-weight: 600;
       color: #00008b;
-      line-height: 1.35;
+      line-height: 1.3;
       text-align: justify;
       text-justify: inter-word;
       padding: 1px 2px;
@@ -907,7 +905,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 9.2pt;
+      gap: 6px;
+      font-size: 10pt;
       font-weight: bold;
       color: #000000;
       direction: rtl;
@@ -933,7 +932,7 @@
     @media print {
       @page {
         size: A4 portrait;
-        margin: 4mm 8mm 14mm 8mm;
+        margin: 4mm 8mm 5mm 8mm;
       }
       html, body {
         width: 100% !important;
@@ -943,15 +942,15 @@
         background: #ffffff !important;
       }
       body.single-page-print {
-        height: 262mm !important;
-        max-height: 262mm !important;
+        height: 286mm !important;
+        max-height: 286mm !important;
         overflow: hidden !important;
       }
       .cert-container {
         width: 194mm !important;
         max-width: 194mm !important;
-        height: 262mm !important;
-        max-height: 262mm !important;
+        height: 286mm !important;
+        max-height: 286mm !important;
         margin: 0 auto !important;
         padding: 0 !important;
         overflow: hidden !important;
@@ -964,15 +963,13 @@
         break-after: avoid !important;
       }
       .print-copy-2 {
-        display: flex !important;
-        page-break-before: always !important;
+        display: none !important;
       }
     }
   </style>
 </head>
-<body${copies === 1 ? ' class="single-page-print"' : ''}>
+<body class="single-page-print">
   <div class="cert-container">${singlePageInnerHtml}</div>
-  ${copy2Html}
 </body>
 </html>`;
 

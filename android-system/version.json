@@ -1,7 +1,7 @@
 {
-  "version": "1.9.1",
-  "build": 1436,
+  "version": "1.9.11",
+  "build": 1446,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.1: Format inspection date (#cd-date_) strictly as yyyy-MM-dd",
-  "lastSha": "v1.9.1-date-format"
+  "description": "v1.9.11: Fix Android server/branch persistence, branch-aware /api/setup-status & /api/login, login connection banner, and safe OTA version guard",
+  "lastSha": "v1.9.11-android-config-fix"
 }

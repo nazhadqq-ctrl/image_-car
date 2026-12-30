@@ -116,7 +116,7 @@ function sanitizeSqlBracketCol(name) {
 }
 
 async function ensureImageUserFormColumns(extraCols = []) {
-  if (!isSqlServerConnected || !sql) return;
+  if (!isEffectiveSqlConnected() || !sql) return;
   const allCols = [...FORM_PERMISSIONS_CATALOG];
   for (const c of extraCols) {
     if (c && c.key && c.col && !allCols.some(x => x.key === c.key)) {
@@ -153,7 +153,7 @@ function extractFormPermissionsFromRow(row) {
 }
 
 async function saveUserFormPermissionsToSql(username, formPermissions, passwordHash = null, permetion = null, onOff = null) {
-  if (!isSqlServerConnected || !sql || !username) return;
+  if (!isEffectiveSqlConnected() || !sql || !username) return;
   const permsObj = (formPermissions && typeof formPermissions === 'object') ? formPermissions : {};
   const extraCols = [];
   for (const k of Object.keys(permsObj)) {
@@ -984,6 +984,12 @@ try {
 
 let isSqlServerConnected = false;
 let lastSqlError = null;
+
+function isEffectiveSqlConnected() {
+  const store = branchContextStorage.getStore();
+  if (store && store.pool && store.pool.connected) return true;
+  return !!isSqlServerConnected;
+}
 
 async function initSqlServer(config) {
   if (!sql) {
@@ -2035,7 +2041,7 @@ async function verifyAdminPassword(adminPassword) {
   if (masterAdmin) return true;
 
   // 2. Check SQL Server [dbo].[Tbl_User]
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -2057,7 +2063,7 @@ async function verifyAdminPassword(adminPassword) {
   }
 
   // 3. Fallback to dbo.image_user if connected
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -2326,7 +2332,6 @@ const server = http.createServer((req, res) => {
   const reqPathname = (req.url || '').split('?')[0];
   const skipBranchRouting = (
     reqPathname === '/api/status' ||
-    reqPathname === '/api/setup-status' ||
     reqPathname === '/api/working-hours-status' ||
     reqPathname === '/api/branch-print-profile' ||
     reqPathname === '/api/print-direct' ||
@@ -2360,6 +2365,10 @@ const server = http.createServer((req, res) => {
       .catch((err) => {
         req.resume();
         console.warn('Branch context connection error:', err.message);
+        if (reqPathname === '/api/setup-status') {
+          req._branchConnectError = err && err.message ? err.message : 'Branch database connection failed';
+          return handleHttpRequest(req, res, clientIp);
+        }
         if (isSqlServerConnected && /central database is not connected/i.test(err && err.message ? err.message : '')) {
           return handleHttpRequest(req, res, clientIp);
         }
@@ -2641,9 +2650,11 @@ function handleHttpRequest(req, res, clientIp) {
     const isAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin' || session.username.toLowerCase() === 'nazhad');
     const branchCtx = branchContextStorage.getStore();
     const activeBranch = branchCtx && branchCtx.branch ? branchCtx.branch : null;
-    const effectiveConnected = activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected;
-    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (dbConfig.branchName || null);
-    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (dbConfig.branchCode || null);
+    const effectiveConnected = req._branchConnectError
+      ? false
+      : (activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected);
+    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (req._branchConnectError ? null : (dbConfig.branchName || null));
+    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (req._branchConnectError ? null : (dbConfig.branchCode || null));
     const effectiveServer = activeBranch ? activeBranch.server_ip : dbConfig.server;
     const effectiveDb = activeBranch ? activeBranch.database_name : dbConfig.database;
 
@@ -2654,7 +2665,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify({
         setupCompleted: true,
         isSqlServerConnected: effectiveConnected,
-        lastSqlError: effectiveConnected ? null : 'Server connectivity requires administrator authentication.',
+        lastSqlError: effectiveConnected ? null : (req._branchConnectError || 'Server connectivity requires administrator authentication.'),
         serverHost: effectiveConnected ? 'Protected-Server' : null,
         dbName: effectiveConnected ? 'Protected-Database' : null,
         branchName: effectiveBranchName,
@@ -2724,7 +2735,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 3. Check SQL Server [dbo].[Tbl_User]
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), username);
@@ -2753,7 +2764,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 4. Fallback to SQL Server dbo.image_user
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), username);
@@ -3441,7 +3452,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 2. Query [dbo].[Tbl_User] first with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), String(username).trim());
@@ -3479,7 +3490,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       // 3. Fallback to dbo.image_user with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), String(username).trim());
@@ -3521,7 +3532,7 @@ function handleHttpRequest(req, res, clientIp) {
       if (user) {
         const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
         const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
-        if (!user.formPermissions && isSqlServerConnected && sql && resolvedUsername) {
+        if (!user.formPermissions && isEffectiveSqlConnected() && sql && resolvedUsername) {
           try {
             const fpReq = new sql.Request();
             fpReq.input('uName', sql.NVarChar(50), resolvedUsername);
@@ -3581,7 +3592,7 @@ function handleHttpRequest(req, res, clientIp) {
   if (pathname === '/api/users' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.query(`
         IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
@@ -3683,7 +3694,7 @@ function handleHttpRequest(req, res, clientIp) {
       }
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), User_);
           request.input('hashedPass', sql.NVarChar(255), hashedPassword);
@@ -3778,7 +3789,7 @@ function handleHttpRequest(req, res, clientIp) {
         const { id, on_off } = body;
         const parsedId = parseInt(id, 10);
         let toggledUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           request.input('on_off', sql.NVarChar(50), String(on_off || 'on'));
@@ -3828,7 +3839,7 @@ function handleHttpRequest(req, res, clientIp) {
         const newStatus = body.on_off ? String(body.on_off).trim() : '';
         const hashedPassword = newPass ? bcrypt.hashSync(newPass, 10) : null;
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId || 0);
           request.input('uname', sql.NVarChar(50), uname);
@@ -3887,7 +3898,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         const parsedId = parseInt(body.id, 10);
         let deletedUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           const uRes = await request.query(`
@@ -3930,7 +3941,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
           items = result.recordset.map(r => ({
@@ -3958,7 +3969,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let groups = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, df FROM dbo.Group_ WHERE df IS NOT NULL AND LTRIM(RTRIM(df)) <> '' ORDER BY df ASC`);
           const seen = new Set();
@@ -3992,7 +4003,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
           items = (result.recordset || []).map(r => ({
@@ -4048,7 +4059,7 @@ function handleHttpRequest(req, res, clientIp) {
 
       try {
         let newItem = null;
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           if (hasCustomId) {
             const dupIdReq = new sql.Request();
             dupIdReq.input('id', sql.Int, customId);
@@ -4161,7 +4172,7 @@ function handleHttpRequest(req, res, clientIp) {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const delReq = new sql.Request();
           delReq.input('id', sql.Int, id);
           await delReq.query(`DELETE FROM dbo.XXX WHERE id = @id`);
@@ -4186,7 +4197,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, par FROM dbo.parz WHERE par IS NOT NULL AND LTRIM(RTRIM(par)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -4219,7 +4230,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         const groups = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, group_name FROM dbo.CarGroup WHERE group_name IS NOT NULL AND LTRIM(RTRIM(group_name)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -4247,7 +4258,7 @@ function handleHttpRequest(req, res, clientIp) {
     (async () => {
       try {
         const addresses = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, address_name FROM dbo.Address WHERE address_name IS NOT NULL AND LTRIM(RTRIM(address_name)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -4275,7 +4286,7 @@ function handleHttpRequest(req, res, clientIp) {
     if (!session) return;
     (async () => {
       try {
-        if (!isSqlServerConnected || !sql) {
+        if (!isEffectiveSqlConnected() || !sql) {
           res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ success: false, error: 'SQL Server is not connected' }));
         }
@@ -4419,7 +4430,7 @@ function handleHttpRequest(req, res, clientIp) {
       try {
         let insertedCount = 0;
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const tx = new sql.Transaction();
           await tx.begin();
           try {
@@ -4510,7 +4521,7 @@ function handleHttpRequest(req, res, clientIp) {
         }
         const todayStr = getBaghdadTodayStr();
         let records = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
           const queryStr = `
@@ -4556,7 +4567,7 @@ function handleHttpRequest(req, res, clientIp) {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
       try {
         const id = parseInt(body.id, 10);
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, id);
           await request.query('DELETE FROM dbo.BB WHERE id = @id');
@@ -4635,7 +4646,7 @@ function handleHttpRequest(req, res, clientIp) {
           }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           // پشکنینی ڕێگری تەیبڵی AZ لەسەر سێرڤەری هەمیشەیی 62.201.232.190 لە کاتی تۆمارکردنی ئۆتۆمبێل
           try {
             const azMatch = await azService.checkCarInAz(cleanCarNo, cleanBash, cleanPlet);
@@ -4958,7 +4969,7 @@ function handleHttpRequest(req, res, clientIp) {
           return res.end(JSON.stringify({ success: false, error: 'پێویستە ژمارەی ئۆتۆمبێل دیاری بکرێت!' }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, targetRecordId);
           request.input('carNo', sql.NVarChar(50), cleanCarNo);
@@ -5360,7 +5371,7 @@ function handleHttpRequest(req, res, clientIp) {
       }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
       request.input('bash', sql.NVarChar(30), qBash);
@@ -5520,7 +5531,7 @@ function handleHttpRequest(req, res, clientIp) {
         let taqegaPool = await azService.getPool();
         let useCrossDb = false;
         if (!taqegaPool) {
-          if (isSqlServerConnected && sql) {
+          if (isEffectiveSqlConnected() && sql) {
             useCrossDb = true;
           } else {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -5618,7 +5629,7 @@ function handleHttpRequest(req, res, clientIp) {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'Pragma': 'no-cache'
       };
-      if (isSqlServerConnected && sql) {
+      if (isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
@@ -5658,7 +5669,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify({ error: 'Record id or carNo is required' }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       let queryStr = '';
       if (recordId) {
@@ -5842,7 +5853,7 @@ function handleHttpRequest(req, res, clientIp) {
       return res.end(JSON.stringify([]));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const selectCols = `
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,

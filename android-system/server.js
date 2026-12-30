@@ -1,4 +1,6 @@
 
+const zlib = require('zlib');
+
 // ─── LOCAL TIME & DATE HELPERS (PREVENTS UTC 3-HOUR OFFSET IN IRAQ/KURDISTAN UTC+3) ───
 function getLocalISODate(d = new Date()) {
   const dateObj = (d instanceof Date) ? d : new Date(d);
@@ -27,8 +29,10 @@ const url = require('url');
 const crypto = require('crypto');
 const os = require('os');
 const { execFile } = require('child_process');
+const { AsyncLocalStorage } = require('async_hooks');
 const bcrypt = require('bcryptjs');
 const centralSync = require('./central-sync');
+const branchContextStorage = new AsyncLocalStorage();
 
 // Prevent crash if stdout/stderr is detached or closed in GUI/background mode
 if (process.stdout && process.stdout.on) {
@@ -95,11 +99,137 @@ function alignWithAATable(text) {
 // { [token]: { userId, username, role, permission, expiresAt } }
 const activeSessions = new Map();
 
+const FORM_PERMISSIONS_CATALOG = [
+  { key: 'search', col: 'گەڕان' },
+  { key: 'scanner', col: 'تۆمارکردنی زانیاری و وێنە' },
+  { key: 'defects', col: 'کەموکوڕی ئۆتۆمبێل' },
+  { key: 'add-defect', col: 'زیادکردنی کەم و کوڕیەکان' },
+  { key: 'car-details', col: 'ئەنجام و وردەکاری ئۆتۆمبێل' },
+  { key: 'statistics', col: 'ئامار و داهات' },
+  { key: 'users', col: 'بەڕێوەبردنی یوزەر' },
+  { key: 'system-update', col: 'نوێکردنەوەی سیستەم' },
+  { key: 'about-me', col: 'دەربارەی من' }
+];
+
+function sanitizeSqlBracketCol(name) {
+  return String(name || '').replace(/[\[\]]/g, '').trim();
+}
+
+async function ensureImageUserFormColumns(extraCols = []) {
+  if (!isEffectiveSqlConnected() || !sql) return;
+  const allCols = [...FORM_PERMISSIONS_CATALOG];
+  for (const c of extraCols) {
+    if (c && c.key && c.col && !allCols.some(x => x.key === c.key)) {
+      allCols.push(c);
+    }
+  }
+  const buildStmts = (tableName) => allCols.map(item => {
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    const escapedLiteral = safeCol.replace(/'/g, "''");
+    return `IF COL_LENGTH(N'${tableName}', N'${escapedLiteral}') IS NULL ALTER TABLE ${tableName} ADD [${safeCol}] [bit] NULL;`;
+  }).join('\n');
+
+  const req = new sql.Request();
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.Tbl_User')}
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL BEGIN
+      ${buildStmts('dbo.image_user')}
+    END
+  `);
+}
+
+function extractFormPermissionsFromRow(row) {
+  if (!row) return {};
+  const perms = {};
+  for (const item of FORM_PERMISSIONS_CATALOG) {
+    const val = row[item.col];
+    if (val === true || val === 1 || val === '1') perms[item.key] = true;
+    else if (val === false || val === 0 || val === '0') perms[item.key] = false;
+    else perms[item.key] = null;
+  }
+  return perms;
+}
+
+async function saveUserFormPermissionsToSql(username, formPermissions, passwordHash = null, permetion = null, onOff = null) {
+  if (!isEffectiveSqlConnected() || !sql || !username) return;
+  const permsObj = (formPermissions && typeof formPermissions === 'object') ? formPermissions : {};
+  const extraCols = [];
+  for (const k of Object.keys(permsObj)) {
+    if (!FORM_PERMISSIONS_CATALOG.some(x => x.key === k)) {
+      const label = (permsObj[k] && typeof permsObj[k] === 'object' && permsObj[k].col) ? permsObj[k].col : k;
+      extraCols.push({ key: k, col: label });
+    }
+  }
+  await ensureImageUserFormColumns(extraCols);
+
+  const req = new sql.Request();
+  req.input('User_', sql.NVarChar(50), username);
+  if (passwordHash) req.input('hashedPass', sql.NVarChar(255), passwordHash);
+  if (permetion) req.input('permetion', sql.NVarChar(50), permetion);
+  if (onOff) req.input('on_off', sql.NVarChar(50), onOff);
+
+  const updateSets = [];
+  if (passwordHash) updateSets.push('[password] = @hashedPass');
+  if (permetion) updateSets.push('[permetion] = @permetion');
+  if (onOff) updateSets.push('[on_off] = @on_off');
+
+  const tblUpdateSets = [];
+  if (passwordHash) tblUpdateSets.push('[Password] = @hashedPass');
+  if (permetion) tblUpdateSets.push('[Permission] = @permetion');
+
+  const insertCols = ['[User_]', '[permetion]', '[on_off]'];
+  const insertVals = ['@User_', permetion ? '@permetion' : "N'User'", onOff ? '@on_off' : "N'on'"];
+  if (passwordHash) {
+    insertCols.push('[password]');
+    insertVals.push('@hashedPass');
+  }
+
+  let idx = 0;
+  for (const item of [...FORM_PERMISSIONS_CATALOG, ...extraCols]) {
+    const rawVal = permsObj[item.key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const boolVal = (typeof rawVal === 'object' ? !!rawVal.allowed : !!rawVal) ? 1 : 0;
+    const pName = `fp_${idx++}`;
+    const safeCol = sanitizeSqlBracketCol(item.col);
+    req.input(pName, sql.Bit, boolVal);
+    updateSets.push(`[${safeCol}] = @${pName}`);
+    tblUpdateSets.push(`[${safeCol}] = @${pName}`);
+    insertCols.push(`[${safeCol}]`);
+    insertVals.push(`@${pName}`);
+  }
+
+  if (updateSets.length === 0 && tblUpdateSets.length === 0) return;
+
+  await req.query(`
+    IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL AND ${tblUpdateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@User_))
+      BEGIN
+        UPDATE [dbo].[Tbl_User] SET ${tblUpdateSets.join(', ')} WHERE LOWER(User_id) = LOWER(@User_);
+      END
+    END
+    IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL AND ${updateSets.length > 0 ? 1 : 0} = 1
+    BEGIN
+      IF EXISTS (SELECT 1 FROM dbo.image_user WHERE LOWER(User_) = LOWER(@User_))
+      BEGIN
+        UPDATE dbo.image_user SET ${updateSets.join(', ')} WHERE LOWER(User_) = LOWER(@User_);
+      END
+      ELSE
+      BEGIN
+        INSERT INTO dbo.image_user (${insertCols.join(', ')}) VALUES (${insertVals.join(', ')});
+      END
+    END
+  `);
+}
+
 function normalizeRoleName(rawRole, username = '') {
   const r = String(rawRole || '').trim().toLowerCase();
   const u = String(username || '').trim().toLowerCase();
   if (r === 'admin' || r === 'manager' || u === 'admin' || u === 'nazhad') return 'admin';
-  if (r === 'data' || r === 'rr') return 'data';
+  if (r === 'rr') return 'rr';
+  if (r === 'data') return 'data';
   return 'user';
 }
 
@@ -113,6 +243,7 @@ function createSession(user) {
     username: uname,
     role: normalizeRoleName(perm, uname),
     permission: perm,
+    formPermissions: user.formPermissions || {},
     expiresAt
   });
   return token;
@@ -152,7 +283,8 @@ function requireAuth(req, res, allowedRoles = null) {
   }
   if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
     const role = normalizeRoleName(session.role, session.username);
-    if (!allowedRoles.includes(role)) {
+    const rrAllowed = (role === 'rr') && (allowedRoles.includes('admin') || allowedRoles.includes('data') || allowedRoles.includes('user'));
+    if (!allowedRoles.includes(role) && !rrAllowed) {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: false, error: 'Access Denied: Insufficient permissions.' }));
       return null;
@@ -169,7 +301,7 @@ function requireAdmin(req, res) {
     return false;
   }
   const role = normalizeRoleName(session.role, session.username);
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'rr') {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Access Denied: Admin authorization required to manage servers and users.' }));
     return false;
@@ -195,9 +327,16 @@ function requireMasterAdmin(req, res) {
 }
 
 function getClientIp(req) {
-  const remoteAddr = (req.socket && req.socket.remoteAddress) ? String(req.socket.remoteAddress) : '127.0.0.1';
-  const isLoopbackProxy = (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
-  if (isLoopbackProxy && req.headers) {
+  const rawAddr = (req.socket && req.socket.remoteAddress) ? String(req.socket.remoteAddress) : '127.0.0.1';
+  const remoteAddr = rawAddr.startsWith('::ffff:') ? rawAddr.slice(7) : rawAddr;
+  const isTrustedProxy = (
+    remoteAddr === '127.0.0.1' ||
+    remoteAddr === '::1' ||
+    remoteAddr.startsWith('10.') ||
+    remoteAddr.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(remoteAddr)
+  );
+  if (isTrustedProxy && req.headers) {
     const cfIp = req.headers['cf-connecting-ip'];
     if (cfIp && typeof cfIp === 'string') return cfIp.split(',')[0].trim();
     const xff = req.headers['x-forwarded-for'];
@@ -206,31 +345,39 @@ function getClientIp(req) {
   return remoteAddr;
 }
 
-// Brute-force protection store: { [ip]: { attempts: number, lockUntil: number } }
+// Brute-force protection store: { [ipOrKey]: { attempts: number, lockUntil: number } }
 const loginAttempts = new Map();
 
-function isIpThrottled(clientIp) {
-  const record = loginAttempts.get(clientIp);
+function getThrottleKey(clientIp, username) {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  return cleanUser ? `${clientIp}::${cleanUser}` : clientIp;
+}
+
+function isIpThrottled(key) {
+  const record = loginAttempts.get(key);
   if (!record) return false;
   if (record.lockUntil && Date.now() < record.lockUntil) return true;
   if (record.lockUntil && Date.now() >= record.lockUntil) {
-    loginAttempts.delete(clientIp);
+    loginAttempts.delete(key);
     return false;
   }
   return false;
 }
 
-function recordFailedLogin(clientIp) {
-  const record = loginAttempts.get(clientIp) || { attempts: 0, lockUntil: 0 };
-  record.attempts += 1;
-  if (record.attempts >= 5) {
-    record.lockUntil = Date.now() + 3 * 60 * 1000; // Lock for 3 minutes
+function recordFailedLogin(key) {
+  let record = loginAttempts.get(key);
+  if (!record || (record.lockUntil && Date.now() >= record.lockUntil)) {
+    record = { attempts: 0, lockUntil: 0 };
   }
-  loginAttempts.set(clientIp, record);
+  record.attempts += 1;
+  if (record.attempts >= 10) {
+    record.lockUntil = Date.now() + 60 * 1000; // Lock for 1 minute
+  }
+  loginAttempts.set(key, record);
 }
 
-function clearFailedLogin(clientIp) {
-  loginAttempts.delete(clientIp);
+function clearFailedLogin(key) {
+  loginAttempts.delete(key);
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -676,7 +823,7 @@ function verifyEnvAdminPassword(candidate) {
     } catch (_) {}
   }
 
-  // Fallback bcrypt hash for Nazhad admin (1818@1818)
+  // Fallback bcrypt hash for master admin
   const fallbackAdminHash = '$2b$10$2NC1DJY7hqHQ/7dx/hkD9esZsiW23XNMoAZxuScxXufxg7Gl1OaK2';
   try {
     if (bcrypt.compareSync(passStr, fallbackAdminHash)) return true;
@@ -808,12 +955,41 @@ const defaultParzList = [
 let sql = null;
 try {
   sql = require('mssql');
+  const OrigSqlRequest = sql.Request;
+  sql.Request = function BranchAwareRequest(...args) {
+    if (args.length === 0) {
+      const store = branchContextStorage.getStore();
+      if (store && store.pool) {
+        return new OrigSqlRequest(store.pool);
+      }
+    }
+    return new OrigSqlRequest(...args);
+  };
+  sql.Request.prototype = OrigSqlRequest.prototype;
+
+  const OrigSqlTransaction = sql.Transaction;
+  sql.Transaction = function BranchAwareTransaction(...args) {
+    if (args.length === 0) {
+      const store = branchContextStorage.getStore();
+      if (store && store.pool) {
+        return new OrigSqlTransaction(store.pool);
+      }
+    }
+    return new OrigSqlTransaction(...args);
+  };
+  sql.Transaction.prototype = OrigSqlTransaction.prototype;
 } catch (e) {
   console.warn("MSSQL driver module load issue:", e.message);
 }
 
 let isSqlServerConnected = false;
 let lastSqlError = null;
+
+function isEffectiveSqlConnected() {
+  const store = branchContextStorage.getStore();
+  if (store && store.pool && store.pool.connected) return true;
+  return !!isSqlServerConnected;
+}
 
 async function initSqlServer(config) {
   if (!sql) {
@@ -850,8 +1026,8 @@ async function initSqlServer(config) {
       connectionTimeout: 4000,
       requestTimeout: 30000,
       pool: {
-        max: 30,
-        min: 3,
+        max: 80,
+        min: 5,
         idleTimeoutMillis: 30000
       },
       options: {
@@ -1004,6 +1180,13 @@ async function initSqlServer(config) {
         IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_carNo_id')
             CREATE NONCLUSTERED INDEX IX_CAR_carNo_id ON dbo.CAR_ (carNo, id DESC)
             INCLUDE (bash, plet, date_into, N_pshknin, result, uuser, user_reg, driver_name, chassis);
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CAR_') AND name = N'IX_CAR_bar_id')
+            CREATE NONCLUSTERED INDEX IX_CAR_bar_id ON dbo.CAR_ (bar_, id DESC)
+            INCLUDE (carNo, bash, plet, date_into, N_pshknin, result);
+        IF OBJECT_ID(N'dbo.BB', N'U') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.BB') AND name = N'IX_BB_date_id')
+            CREATE NONCLUSTERED INDEX IX_BB_date_id ON dbo.BB (date_ DESC, id DESC)
+            INCLUDE (Psulla, Xx_, user_, AA, BBB, CCC, DDD, EEE);
       `;
     } catch (idxErr) {
       console.warn(`⚠️ [SCHEMA WARNING] CAR_ index check skipped:`, idxErr.message);
@@ -1035,6 +1218,7 @@ async function initSqlServer(config) {
                 ALTER TABLE dbo.image_user ALTER COLUMN [password] [nvarchar](255) NULL;
         END
       `;
+      await ensureImageUserFormColumns();
     } catch (userSchemaErr) {
       console.warn(`⚠️ [SCHEMA WARNING] image_user check skipped:`, userSchemaErr.message);
     }
@@ -1092,6 +1276,28 @@ async function initSqlServer(config) {
       `;
     } catch (azBbErr) {
       console.warn(`⚠️ [SCHEMA WARNING] AZ/BB check skipped:`, azBbErr.message);
+    }
+
+    try {
+      await sql.query`
+        IF OBJECT_ID(N'dbo.Address', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.Address (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [address_name] [nvarchar](50) NULL
+            );
+        END
+
+        IF OBJECT_ID(N'dbo.CarGroup', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.CarGroup (
+                [id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [group_name] [nvarchar](50) NULL
+            );
+        END
+      `;
+    } catch (addrGrpErr) {
+      console.warn(`⚠️ [SCHEMA WARNING] Address/CarGroup check skipped:`, addrGrpErr.message);
     }
 
     try {
@@ -1202,8 +1408,8 @@ class AzTableService {
       connectionTimeout: 3500,
       requestTimeout: 30000,
       pool: {
-        max: 20,
-        min: 2,
+        max: 50,
+        min: 3,
         idleTimeoutMillis: 30000
       },
       options: {
@@ -1790,6 +1996,11 @@ const azService = new AzTableService();
 azService.getPool().catch(() => { });
 
 function sanitizeBody(req, callback) {
+  const branchCtx = (req && req._branchContext) || branchContextStorage.getStore();
+  const invokeCb = (err, parsed) => {
+    if (branchCtx) return branchContextStorage.run(branchCtx, () => callback(err, parsed));
+    return callback(err, parsed);
+  };
   let body = '';
   let size = 0;
   req.on('data', chunk => {
@@ -1803,12 +2014,12 @@ function sanitizeBody(req, callback) {
   req.on('end', () => {
     try {
       const parsed = body ? JSON.parse(body) : {};
-      callback(null, parsed);
+      invokeCb(null, parsed);
     } catch (e) {
-      callback(e, null);
+      invokeCb(e, null);
     }
   });
-  req.on('error', err => callback(err, null));
+  req.on('error', err => invokeCb(err, null));
 }
 
 async function verifyAdminPassword(adminPassword) {
@@ -1830,7 +2041,7 @@ async function verifyAdminPassword(adminPassword) {
   if (masterAdmin) return true;
 
   // 2. Check SQL Server [dbo].[Tbl_User]
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -1852,7 +2063,7 @@ async function verifyAdminPassword(adminPassword) {
   }
 
   // 3. Fallback to dbo.image_user if connected
-  if (isSqlServerConnected && sql) {
+  if (isEffectiveSqlConnected() && sql) {
     try {
       const request = new sql.Request();
       const result = await request.query(`
@@ -1919,8 +2130,180 @@ function isAllowedOrigin(origin) {
   return false;
 }
 
+const branchConfigCache = new Map();
+const branchPoolCache = new Map();
+
+async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
+  const id = parseInt(String(branchIdRaw || '').trim(), 10);
+  const nameKey = String(branchNameRaw || '').trim();
+  if ((!Number.isFinite(id) || id <= 0) && !nameKey) return null;
+  if (!sql) return null;
+
+  // If the requested branch matches this server's own already-configured branch, use the primary local pool directly
+  if (nameKey && (!Number.isFinite(id) || id <= 0)) {
+    const localBranchName = String((dbConfig && dbConfig.branchName) || '').trim().toLowerCase();
+    const localBranchCode = String((dbConfig && dbConfig.branchCode) || '').trim().toLowerCase();
+    if ((localBranchName && nameKey.toLowerCase() === localBranchName) || (localBranchCode && nameKey.toLowerCase() === localBranchCode)) {
+      return null;
+    }
+  }
+
+  // If Taqega central DB is not directly connected on this machine (e.g. client desktop), skip remote branch lookup
+  const azPool = await azService.getPool();
+  if (!azPool) return null;
+
+  const cacheKey = (Number.isFinite(id) && id > 0) ? `id:${id}` : `name:${nameKey.toLowerCase()}`;
+  let cached = branchConfigCache.get(cacheKey);
+  if (!cached || (Date.now() - cached.fetchedAt) > 60000) {
+    let branch = null;
+    if (Number.isFinite(id) && id > 0) {
+      branch = await azService.getBranchConfigById(id);
+    } else if (nameKey) {
+      const all = await azService.listBranchConfigs();
+      const found = (all || []).find(b => String(b.branch_name || '').trim().toLowerCase() === nameKey.toLowerCase() || String(b.branch_code || '').trim().toLowerCase() === nameKey.toLowerCase());
+      if (found) branch = await azService.getBranchConfigById(found.id);
+    }
+    if (!branch || !branch.server_ip || !branch.database_name) return null;
+    cached = { branch, fetchedAt: Date.now() };
+    branchConfigCache.set(cacheKey, cached);
+  }
+  const branch = cached.branch;
+  const poolKey = `${branch.id}:${branch.server_ip}:${branch.database_name}:${branch.port || 1433}`;
+  let entry = branchPoolCache.get(poolKey);
+  if (entry && entry.pool && entry.pool.connected) {
+    return { branch, pool: entry.pool };
+  }
+  if (entry && entry.pool && !entry.pool.connected && !entry.connectingPromise) {
+    try { entry.pool.close().catch(() => {}); } catch (_) {}
+    branchPoolCache.delete(poolKey);
+    entry = null;
+  }
+  if (!entry || !entry.connectingPromise) {
+    const rawHost = String(branch.server_ip).trim();
+    const localDbHost = String(dbConfig.server || '').trim().toLowerCase();
+    const localAzHost = String(process.env.AZ_SERVER || '').trim().toLowerCase();
+    const isThisLocalCentralHost = (
+      rawHost === '62.201.232.190' &&
+      (['127.0.0.1', 'localhost', '.'].includes(localDbHost) || ['127.0.0.1', 'localhost', '.'].includes(localAzHost))
+    );
+    const primaryHost = isThisLocalCentralHost ? '127.0.0.1' : rawHost;
+    const makePool = (host, timeoutMs = 10000) => {
+      const p = new sql.ConnectionPool({
+        server: host,
+        database: String(branch.database_name).trim(),
+        user: String(branch.sql_user || '').trim(),
+        password: String(branch.sql_password || ''),
+        port: parseInt(branch.port, 10) || 1433,
+        connectionTimeout: timeoutMs,
+        requestTimeout: 30000,
+        pool: { max: 50, min: 2, idleTimeoutMillis: 30000 },
+        options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
+      });
+      p.on('error', (poolErr) => {
+        console.warn(`Branch pool error (${poolKey}):`, poolErr && poolErr.message ? poolErr.message : poolErr);
+      });
+      return p;
+    };
+    const pool = makePool(primaryHost, isThisLocalCentralHost ? 5000 : 10000);
+    const connectingPromise = pool.connect().then(() => {
+      branchPoolCache.set(poolKey, { pool, connectingPromise: null });
+      return pool;
+    }).catch(async (err) => {
+      if (primaryHost !== '127.0.0.1' && rawHost === '62.201.232.190') {
+        try {
+          const localPool = makePool('127.0.0.1', 5000);
+          await localPool.connect();
+          branchPoolCache.set(poolKey, { pool: localPool, connectingPromise: null });
+          return localPool;
+        } catch (_) {}
+      }
+      branchPoolCache.delete(poolKey);
+      throw err;
+    });
+    branchPoolCache.set(poolKey, { pool, connectingPromise });
+    entry = branchPoolCache.get(poolKey);
+  }
+  const connectedPool = await entry.connectingPromise;
+  return { branch, pool: connectedPool };
+}
+
 const server = http.createServer((req, res) => {
   const clientIp = getClientIp(req);
+
+  // --- AUTOMATIC GZIP COMPRESSION FOR TEXT/JSON/JS/CSS (>= 1KB) ---
+  const acceptEnc = String((req.headers && req.headers['accept-encoding']) || '');
+  if (acceptEnc.includes('gzip') && req.method !== 'HEAD') {
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    const origWriteHead = res.writeHead.bind(res);
+    let wroteChunks = false;
+    let pendingStatus = null;
+    let pendingHeaders = null;
+
+    res.writeHead = (statusCode, reasonOrHeaders, maybeHeaders) => {
+      if (typeof reasonOrHeaders === 'string') {
+        pendingStatus = statusCode;
+        pendingHeaders = maybeHeaders || null;
+      } else {
+        pendingStatus = statusCode;
+        pendingHeaders = reasonOrHeaders || null;
+      }
+      if (pendingHeaders && typeof pendingHeaders === 'object') {
+        for (const [k, v] of Object.entries(pendingHeaders)) {
+          res.setHeader(k, v);
+        }
+      }
+      return res;
+    };
+
+    res.write = (...args) => {
+      wroteChunks = true;
+      if (pendingStatus !== null) {
+        origWriteHead(pendingStatus);
+        pendingStatus = null;
+      }
+      return origWrite(...args);
+    };
+
+    res.end = (chunk, encoding, cb) => {
+      if (typeof encoding === 'function') {
+        cb = encoding;
+        encoding = undefined;
+      }
+      const cType = String(res.getHeader('Content-Type') || '').toLowerCase();
+      const hasEnc = !!res.getHeader('Content-Encoding');
+      const isCompressible = cType.startsWith('text/') || cType.includes('application/json') || cType.includes('application/javascript') || cType.includes('image/svg+xml');
+      const buf = chunk ? (Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), encoding || 'utf8')) : null;
+
+      if (!wroteChunks && !hasEnc && isCompressible && buf && buf.length >= 1024) {
+        zlib.gzip(buf, { level: 6 }, (gzErr, gzBuf) => {
+          if (gzErr || !gzBuf || gzBuf.length >= buf.length) {
+            if (pendingStatus !== null) {
+              origWriteHead(pendingStatus);
+              pendingStatus = null;
+            }
+            return origEnd(buf, cb);
+          }
+          res.removeHeader('Content-Length');
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Content-Length', gzBuf.length);
+          const varyVal = String(res.getHeader('Vary') || '');
+          if (!varyVal.toLowerCase().includes('accept-encoding')) {
+            res.setHeader('Vary', varyVal ? `${varyVal}, Accept-Encoding` : 'Accept-Encoding');
+          }
+          origWriteHead(pendingStatus !== null ? pendingStatus : (res.statusCode || 200));
+          pendingStatus = null;
+          return origEnd(gzBuf, cb);
+        });
+        return res;
+      }
+      if (pendingStatus !== null) {
+        origWriteHead(pendingStatus);
+        pendingStatus = null;
+      }
+      return origEnd(chunk, encoding, cb);
+    };
+  }
 
   // --- HARDENED SECURITY HEADERS & ALLOWLISTED CORS ---
   const reqOrigin = req.headers && req.headers.origin;
@@ -1929,18 +2312,78 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', reqOrigin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id, X-Branch-Name');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://nominatim.openstreetmap.org https://worldtimeapi.org https://timeapi.io");
+  if (req.socket && req.socket.encrypted) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: http: https:; font-src 'self' data:; frame-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' http: https:");
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     return res.end();
   }
+
+  const branchIdHeader = req.headers && req.headers['x-branch-id'];
+  const branchNameHeader = req.headers && req.headers['x-branch-name'];
+  const reqPathname = (req.url || '').split('?')[0];
+  const skipBranchRouting = (
+    reqPathname === '/api/status' ||
+    reqPathname === '/api/working-hours-status' ||
+    reqPathname === '/api/branch-print-profile' ||
+    reqPathname === '/api/print-direct' ||
+    reqPathname === '/api/test-connection' ||
+    reqPathname === '/api/save-config' ||
+    reqPathname === '/api/list-databases' ||
+    reqPathname === '/api/apply-branch-config' ||
+    reqPathname === '/api/save-branch-config' ||
+    reqPathname === '/api/upload-cert-asset' ||
+    reqPathname === '/api/central-search' ||
+    reqPathname === '/api/central-image' ||
+    reqPathname === '/api/central-image-b64' ||
+    reqPathname.startsWith('/api/system/') ||
+    reqPathname.startsWith('/api/central-hub/') ||
+    reqPathname.startsWith('/api/branch-config')
+  );
+  if ((branchIdHeader || branchNameHeader) && reqPathname.startsWith('/api/') && !skipBranchRouting) {
+    req.pause();
+    getBranchContextForRequest(branchIdHeader, branchNameHeader)
+      .then((ctx) => {
+        if (ctx && ctx.pool) {
+          req._branchContext = ctx;
+          return branchContextStorage.run(ctx, () => {
+            req.resume();
+            return handleHttpRequest(req, res, clientIp);
+          });
+        }
+        req.resume();
+        return handleHttpRequest(req, res, clientIp);
+      })
+      .catch((err) => {
+        req.resume();
+        console.warn('Branch context connection error:', err.message);
+        if (reqPathname === '/api/setup-status') {
+          req._branchConnectError = err && err.message ? err.message : 'Branch database connection failed';
+          return handleHttpRequest(req, res, clientIp);
+        }
+        if (isSqlServerConnected && /central database is not connected/i.test(err && err.message ? err.message : '')) {
+          return handleHttpRequest(req, res, clientIp);
+        }
+        if (!res.headersSent) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Branch database connection failed: ' + err.message }));
+        }
+      });
+    return;
+  }
+
+  return handleHttpRequest(req, res, clientIp);
+});
+
+function handleHttpRequest(req, res, clientIp) {
 
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
@@ -1991,9 +2434,34 @@ const server = http.createServer((req, res) => {
 
   // --- CENTRAL UPDATE HUB (FOLDER-BASED: updates-repo/) ---
   if (pathname.startsWith('/updates/') && req.method === 'GET') {
-    const rawRel = decodeURIComponent(pathname.slice('/updates/'.length)).replace(/^\/+/, '');
-    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) ||
-        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx)$/i.test(rawRel)) {
+    const rawRel = decodeURIComponent(pathname.slice('/updates/'.length)).replace(/^\/+/, '').replace(/\\/g, '/');
+    const isAllowedUpdatePath = (
+      rawRel === 'version.json' ||
+      rawRel === 'package.json' ||
+      rawRel === 'server.js' ||
+      rawRel === 'auto-updater.js' ||
+      rawRel === 'github-sync.js' ||
+      rawRel === 'central-sync.js' ||
+      rawRel === 'app-release.apk' ||
+      rawRel === 'CarManagement.exe' ||
+      rawRel === 'Start-App.exe' ||
+      rawRel === 'Setup.exe' ||
+      rawRel === 'CreateAppShortcuts.exe' ||
+      rawRel === 'MakeShortcut.exe' ||
+      rawRel === 'Microsoft.Web.WebView2.Core.dll' ||
+      rawRel === 'Microsoft.Web.WebView2.WinForms.dll' ||
+      rawRel === 'Start-App-Silent.vbs' ||
+      rawRel === 'Start-Desktop-App-Silent.vbs' ||
+      rawRel === 'start-background-silent.vbs' ||
+      rawRel === 'Start-App.bat' ||
+      rawRel === 'Start-Desktop-App.bat' ||
+      rawRel.startsWith('public/') ||
+      rawRel.startsWith('android-system/www/') ||
+      rawRel.startsWith('android-system/android/app/src/main/assets/public/') ||
+      rawRel.startsWith('runtimes/')
+    );
+    if (!rawRel || rawRel.includes('..') || path.isAbsolute(rawRel) || !isAllowedUpdatePath ||
+        /(^|[\\/])(\.env|config\.json|.*\.jks|.*\.pfx|.*\.log)$/i.test(rawRel)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'Forbidden update path' }));
     }
@@ -2097,14 +2565,13 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/api/system/check-update' && req.method === 'POST') {
-    if (!requireAdmin(req, res)) return;
-
     sanitizeBody(req, (err, parsed) => {
       if (err) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ success: false, error: 'Invalid payload' }));
       }
       const isForce = !!(parsed && parsed.force);
+      if (isForce && !requireAdmin(req, res)) return;
 
       try {
         try {
@@ -2181,6 +2648,15 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/setup-status' && req.method === 'GET') {
     const session = verifySession(req);
     const isAdmin = session && (session.role === 'admin' || session.username.toLowerCase() === 'admin' || session.username.toLowerCase() === 'nazhad');
+    const branchCtx = branchContextStorage.getStore();
+    const activeBranch = branchCtx && branchCtx.branch ? branchCtx.branch : null;
+    const effectiveConnected = req._branchConnectError
+      ? false
+      : (activeBranch ? !!(branchCtx.pool && branchCtx.pool.connected) : isSqlServerConnected);
+    const effectiveBranchName = activeBranch ? activeBranch.branch_name : (req._branchConnectError ? null : (dbConfig.branchName || null));
+    const effectiveBranchCode = activeBranch ? activeBranch.branch_code : (req._branchConnectError ? null : (dbConfig.branchCode || null));
+    const effectiveServer = activeBranch ? activeBranch.server_ip : dbConfig.server;
+    const effectiveDb = activeBranch ? activeBranch.database_name : dbConfig.database;
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
 
@@ -2188,12 +2664,12 @@ const server = http.createServer((req, res) => {
     if (!isAdmin) {
       return res.end(JSON.stringify({
         setupCompleted: true,
-        isSqlServerConnected,
-        lastSqlError: isSqlServerConnected ? null : 'Server connectivity requires administrator authentication.',
-        serverHost: isSqlServerConnected ? 'Protected-Server' : null,
-        dbName: isSqlServerConnected ? 'Protected-Database' : null,
-        branchName: dbConfig.branchName || null,
-        branchCode: dbConfig.branchCode || null,
+        isSqlServerConnected: effectiveConnected,
+        lastSqlError: effectiveConnected ? null : (req._branchConnectError || 'Server connectivity requires administrator authentication.'),
+        serverHost: effectiveConnected ? 'Protected-Server' : null,
+        dbName: effectiveConnected ? 'Protected-Database' : null,
+        branchName: effectiveBranchName,
+        branchCode: effectiveBranchCode,
         savedServers: []
       }));
     }
@@ -2212,12 +2688,12 @@ const server = http.createServer((req, res) => {
 
     return res.end(JSON.stringify({
       setupCompleted: dbConfig.setupCompleted,
-      isSqlServerConnected,
-      lastSqlError: isSqlServerConnected ? null : (lastSqlError ? 'Connection failed' : null),
-      serverHost: dbConfig.server,
-      dbName: dbConfig.database,
-      branchName: dbConfig.branchName || null,
-      branchCode: dbConfig.branchCode || null,
+      isSqlServerConnected: effectiveConnected,
+      lastSqlError: effectiveConnected ? null : (lastSqlError ? 'Connection failed' : null),
+      serverHost: effectiveServer,
+      dbName: effectiveDb,
+      branchName: effectiveBranchName,
+      branchCode: effectiveBranchCode,
       port: dbConfig.port || 1433,
       user: dbConfig.user,
       windowsAuth: !!dbConfig.windowsAuth,
@@ -2259,7 +2735,7 @@ const server = http.createServer((req, res) => {
       }
 
       // 3. Check SQL Server [dbo].[Tbl_User]
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), username);
@@ -2288,7 +2764,7 @@ const server = http.createServer((req, res) => {
       }
 
       // 4. Fallback to SQL Server dbo.image_user
-      if (!isValid && isSqlServerConnected && sql) {
+      if (!isValid && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), username);
@@ -2543,9 +3019,9 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT ADMIN ONLY) ---
+  // --- API 5: DELETE A SAVED SERVER PROFILE (STRICT MASTER ADMIN ONLY) ---
   if (pathname === '/api/delete-server' && req.method === 'POST') {
-    if (!requireAdmin(req, res)) return;
+    if (!requireMasterAdmin(req, res)) return;
 
     sanitizeBody(req, async (err, data) => {
       if (err || !data || !data.serverId) {
@@ -2629,9 +3105,131 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- CENTRAL HUB PROXY FOR WINDOWS DESKTOP & TABLET (BYPASSES BROWSER CORS/CSP/HAIRPIN NAT) ---
+  if (pathname === '/api/central-hub/probe' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      const rawUrl = String((body && body.url) || '').trim().replace(/\/+$/, '');
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: 'Invalid server URL' }));
+      }
+      const candidates = [rawUrl];
+      if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(rawUrl)) {
+        candidates.push('http://127.0.0.1:3002');
+      }
+      const fetchWithTimeout = (target) => new Promise((resolve, reject) => {
+        const mod = target.startsWith('https:') ? https : http;
+        const r = mod.get(`${target}/api/setup-status?t=${Date.now()}`, { timeout: 4500 }, (resp) => {
+          let buf = '';
+          resp.on('data', c => { buf += c; });
+          resp.on('end', () => {
+            if (resp.statusCode >= 200 && resp.statusCode < 300) {
+              try { resolve({ url: target, data: JSON.parse(buf) }); } catch (_) { resolve({ url: target, data: {} }); }
+            } else {
+              reject(new Error(`HTTP ${resp.statusCode}`));
+            }
+          });
+        });
+        r.on('timeout', () => { r.destroy(); reject(new Error('Connection timeout')); });
+        r.on('error', reject);
+      });
+      let lastErr = null;
+      for (const candidate of candidates) {
+        try {
+          const ok = await fetchWithTimeout(candidate);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: true, resolvedUrl: ok.url, status: ok.data }));
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      // Final fallback: direct SQL check to Taqega.dbo.BranchConfigs if HTTP is blocked
+      try {
+        const branches = await azService.listBranchConfigs();
+        if (Array.isArray(branches)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: true, resolvedUrl: rawUrl, viaSql: true, branchCount: branches.length }));
+        }
+      } catch (_) {}
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: false, error: lastErr ? lastErr.message : 'Connection failed' }));
+    });
+    return;
+  }
+
+  async function fetchCentralBranchesFromHub(rawUrl = 'http://62.201.232.190:3002') {
+    const cleanUrl = String(rawUrl || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    const candidates = [cleanUrl];
+    if (/^https?:\/\/62\.201\.232\.190(:3002)?$/i.test(cleanUrl)) {
+      candidates.push('http://127.0.0.1:3002');
+    }
+    const fetchBranches = (target) => new Promise((resolve, reject) => {
+      const mod = target.startsWith('https:') ? https : http;
+      const r = mod.get(`${target}/api/branch-configs/public?t=${Date.now()}`, { timeout: 5000 }, (resp) => {
+        let buf = '';
+        resp.on('data', c => { buf += c; });
+        resp.on('end', () => {
+          if (resp.statusCode >= 200 && resp.statusCode < 300) {
+            try {
+              const j = JSON.parse(buf);
+              if (j && Array.isArray(j.branches)) return resolve(j.branches);
+            } catch (_) {}
+          }
+          reject(new Error(`HTTP ${resp.statusCode}`));
+        });
+      });
+      r.on('timeout', () => { r.destroy(); reject(new Error('Timeout')); });
+      r.on('error', reject);
+    });
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        return await fetchBranches(candidate);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Central hub unreachable');
+  }
+
+  async function listBranchConfigsWithFallback(hubUrl) {
+    try {
+      return await azService.listBranchConfigs();
+    } catch (sqlErr) {
+      try {
+        return await fetchCentralBranchesFromHub(hubUrl);
+      } catch (_) {
+        throw sqlErr;
+      }
+    }
+  }
+
+  if (pathname === '/api/central-hub/branches' && req.method === 'GET') {
+    const rawUrl = String(parsedUrl.query.url || 'http://62.201.232.190:3002').trim().replace(/\/+$/, '');
+    (async () => {
+      try {
+        const branches = await fetchCentralBranchesFromHub(rawUrl);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches }));
+      } catch (_) {
+        const branches = await azService.listBranchConfigs();
+        const safeList = (branches || []).map(b => ({
+          id: b.id, branch_code: b.branch_code, branch_name: b.branch_name,
+          server_ip: b.server_ip, database_name: b.database_name, port: b.port || 1433
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, branches: safeList }));
+      }
+    })().catch((e) => {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, error: e.message }));
+    });
+    return;
+  }
+
   // --- API 5.5: CENTRAL BRANCH CONFIGS FROM dbo.BranchConfigs (62.201.232.190 / Taqega) ---
   if (pathname === '/api/branch-configs/public' && req.method === 'GET') {
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         const safeList = (branches || []).map(b => ({
           id: b.id,
@@ -2658,7 +3256,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Admin authentication required' }));
     }
-    azService.listBranchConfigs()
+    listBranchConfigsWithFallback()
       .then((branches) => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true, branches }));
@@ -2690,7 +3288,7 @@ const server = http.createServer((req, res) => {
       }
       clearFailedLogin(clientIp);
       try {
-        const branches = await azService.listBranchConfigs();
+        const branches = await listBranchConfigsWithFallback();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, branches }));
       } catch (e) {
@@ -2819,11 +3417,6 @@ const server = http.createServer((req, res) => {
 
   // --- API 6: LOGIN (ISSUES CRYPTOGRAPHIC SESSION TOKEN & PROTECTS FROM BRUTE-FORCE) ---
   if (pathname === '/api/login' && req.method === 'POST') {
-    if (isIpThrottled(clientIp)) {
-      res.writeHead(429, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 3 minutes.' }));
-    }
-
     sanitizeBody(req, async (err, body) => {
       if (err || !body) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -2834,6 +3427,12 @@ const server = http.createServer((req, res) => {
       if (!username || !password) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Username and password required' }));
+      }
+
+      const throttleKey = getThrottleKey(clientIp, username);
+      if (isIpThrottled(throttleKey)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Too many failed login attempts. Please wait 1 minute.' }));
       }
 
       let user = null;
@@ -2853,7 +3452,7 @@ const server = http.createServer((req, res) => {
       }
 
       // 2. Query [dbo].[Tbl_User] first with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_id', sql.NVarChar(50), String(username).trim());
@@ -2891,12 +3490,12 @@ const server = http.createServer((req, res) => {
       }
 
       // 3. Fallback to dbo.image_user with parameterized SQL query
-      if (!user && isSqlServerConnected && sql) {
+      if (!user && isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), String(username).trim());
           const result = await request.query(`
-            SELECT id, User_, permetion, on_off, password 
+            SELECT * 
             FROM dbo.image_user 
             WHERE LOWER(User_) = LOWER(@User_)
               AND (on_off = 'on' OR on_off = 'yes' OR on_off = 'YES' OR on_off = '1' OR on_off = 'true' OR on_off IS NULL)
@@ -2919,7 +3518,8 @@ const server = http.createServer((req, res) => {
                 Permission: perm,
                 Role: perm,
                 permetion: perm,
-                on_off: row.on_off || 'on'
+                on_off: row.on_off || 'on',
+                formPermissions: extractFormPermissionsFromRow(row)
               };
               break;
             }
@@ -2932,6 +3532,21 @@ const server = http.createServer((req, res) => {
       if (user) {
         const effectivePerm = String(user.Permission || user.permetion || user.Role || 'User').trim();
         const resolvedUsername = String(user.User_id || user.User_ || user.Username || '').trim();
+        if (!user.formPermissions && isEffectiveSqlConnected() && sql && resolvedUsername) {
+          try {
+            const fpReq = new sql.Request();
+            fpReq.input('uName', sql.NVarChar(50), resolvedUsername);
+            const fpRes = await fpReq.query(`
+              IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM [dbo].[Tbl_User] WHERE LOWER(User_id) = LOWER(@uName);
+              ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+                SELECT TOP 1 * FROM dbo.image_user WHERE LOWER(User_) = LOWER(@uName);
+            `);
+            if (fpRes.recordset && fpRes.recordset[0]) {
+              user.formPermissions = extractFormPermissionsFromRow(fpRes.recordset[0]);
+            }
+          } catch (_) { }
+        }
         const isAdminAccount = (['admin', 'manager'].includes(effectivePerm.toLowerCase()) || resolvedUsername.toLowerCase() === 'admin' || resolvedUsername.toLowerCase() === 'nazhad');
 
         if (!isAdminAccount) {
@@ -2947,6 +3562,7 @@ const server = http.createServer((req, res) => {
           }
         }
 
+        clearFailedLogin(throttleKey);
         clearFailedLogin(clientIp);
         const token = createSession(user);
 
@@ -2959,11 +3575,12 @@ const server = http.createServer((req, res) => {
             Username: resolvedUsername,
             Role: effectivePerm,
             Permission: effectivePerm,
-            Status: user.on_off || 'on'
+            Status: user.on_off || 'on',
+            formPermissions: user.formPermissions || {}
           }
         }));
       } else {
-        recordFailedLogin(clientIp);
+        recordFailedLogin(throttleKey);
         res.writeHead(401, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Invalid username or password, or account is deactivated' }));
       }
@@ -2975,31 +3592,57 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/users' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.query(`
         IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
         BEGIN
-          SELECT id, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
+          SELECT *, User_id as User_, Permission as permetion, 'on' as on_off, Password as password
           FROM [dbo].[Tbl_User] 
           ORDER BY id ASC;
         END
         ELSE IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
         BEGIN
-          SELECT TOP 500 id, User_, permetion, on_off, password FROM dbo.image_user ORDER BY 1 DESC;
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
         END
         ELSE
         BEGIN
           SELECT 0 as id, 'admin' as User_, 'Admin' as permetion, 'on' as on_off, '' as password WHERE 1=0;
         END
+        IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
+        BEGIN
+          SELECT TOP 500 * FROM dbo.image_user ORDER BY 1 DESC;
+        END
       `).then(result => {
-        let rows = (result && result.recordset) ? result.recordset.map((r, idx) => ({
-          id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
-          User_: r.User_ || r.user_ || r.Username || r.username || '',
-          permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
-          on_off: r.on_off || r.On_Off || r.status || 'on',
-          password: r.password || r.Password || ''
-        })) : [];
+        const sets = result && result.recordsets ? result.recordsets : [];
+        const mainRows = sets[0] || [];
+        const imgRows = sets[1] || mainRows;
+        const imgMap = new Map();
+        for (const ir of imgRows) {
+          const unameKey = String(ir.User_ || ir.user_ || '').trim().toLowerCase();
+          if (unameKey && !imgMap.has(unameKey)) imgMap.set(unameKey, ir);
+        }
+
+        let rows = mainRows.map((r, idx) => {
+          const uname = r.User_ || r.user_ || r.Username || r.username || '';
+          const imgRow = imgMap.get(String(uname).trim().toLowerCase()) || null;
+          const tblPerms = extractFormPermissionsFromRow(r);
+          const imgPerms = extractFormPermissionsFromRow(imgRow);
+          const mergedPerms = {};
+          for (const item of FORM_PERMISSIONS_CATALOG) {
+            mergedPerms[item.key] = (tblPerms[item.key] !== null && tblPerms[item.key] !== undefined)
+              ? tblPerms[item.key]
+              : (imgPerms[item.key] !== undefined ? imgPerms[item.key] : null);
+          }
+          return {
+            id: r.id !== undefined ? r.id : (r.ID !== undefined ? r.ID : idx + 1),
+            User_: uname,
+            permetion: r.permetion || r.Permetion || r.role || r.Role || 'User',
+            on_off: (imgRow && imgRow.on_off) || r.on_off || r.On_Off || r.status || 'on',
+            password: r.password || r.Password || '',
+            formPermissions: mergedPerms
+          };
+        });
 
         if (rows.length === 0) {
           rows = inMemoryImageUsers.map(u => ({ id: u.id, User_: u.User_, permetion: u.permetion, on_off: u.on_off, password: u.password || '' }));
@@ -3051,7 +3694,7 @@ const server = http.createServer((req, res) => {
       }
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('User_', sql.NVarChar(50), User_);
           request.input('hashedPass', sql.NVarChar(255), hashedPassword);
@@ -3095,6 +3738,7 @@ const server = http.createServer((req, res) => {
               END
             END
           `);
+          await saveUserFormPermissionsToSql(User_, body.formPermissions, hashedPassword, permetion, on_off);
         }
 
         purgeUserSessions(User_);
@@ -3145,7 +3789,7 @@ const server = http.createServer((req, res) => {
         const { id, on_off } = body;
         const parsedId = parseInt(id, 10);
         let toggledUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           request.input('on_off', sql.NVarChar(50), String(on_off || 'on'));
@@ -3179,49 +3823,56 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 8.2: DELETE USER from Tbl_User and image_user (ADMIN ONLY) ---
+  // --- API 8.2: UPDATE USER (PASSWORD / ROLE / STATUS / FORM PERMISSIONS) ---
   if (pathname === '/api/users/update-password' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
     sanitizeBody(req, async (err, body) => {
-      if (err || !body || (!body.id && !body.username) || !body.password) {
+      if (err || !body || (!body.id && !body.username)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر و وشەی نهێنی نوێ بنووسرێت' }));
+        return res.end(JSON.stringify({ success: false, error: 'پێویستە بەکارهێنەر دیاری بکرێت' }));
       }
       try {
         const parsedId = body.id ? parseInt(body.id, 10) : null;
         const uname = body.username ? String(body.username).trim() : '';
-        const newPass = String(body.password).trim();
+        const newPass = body.password ? String(body.password).trim() : '';
         const newPerm = body.permission ? String(body.permission).trim() : '';
-        const hashedPassword = bcrypt.hashSync(newPass, 10);
+        const newStatus = body.on_off ? String(body.on_off).trim() : '';
+        const hashedPassword = newPass ? bcrypt.hashSync(newPass, 10) : null;
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId || 0);
           request.input('uname', sql.NVarChar(50), uname);
-          request.input('pass', sql.NVarChar(255), hashedPassword);
+          request.input('pass', sql.NVarChar(255), hashedPassword || '');
           request.input('perm', sql.NVarChar(50), newPerm);
+          request.input('on_off', sql.NVarChar(50), newStatus);
           await request.query(`
             IF OBJECT_ID(N'[dbo].[Tbl_User]', N'U') IS NOT NULL
             BEGIN
               UPDATE [dbo].[Tbl_User]
-              SET [Password] = @pass,
+              SET [Password] = CASE WHEN @pass <> '' THEN @pass ELSE [Password] END,
                   [Permission] = CASE WHEN @perm <> '' THEN @perm ELSE [Permission] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_id) = LOWER(@uname));
             END
             IF OBJECT_ID(N'dbo.image_user', N'U') IS NOT NULL
             BEGIN
               UPDATE dbo.image_user
-              SET [password] = @pass,
-                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END
+              SET [password] = CASE WHEN @pass <> '' THEN @pass ELSE [password] END,
+                  [permetion] = CASE WHEN @perm <> '' THEN @perm ELSE [permetion] END,
+                  [on_off] = CASE WHEN @on_off <> '' THEN @on_off ELSE [on_off] END
               WHERE (@id > 0 AND id = @id) OR (@uname <> '' AND LOWER(User_) = LOWER(@uname));
             END
           `);
+          if (uname && body.formPermissions && typeof body.formPermissions === 'object') {
+            await saveUserFormPermissionsToSql(uname, body.formPermissions, hashedPassword, newPerm || null, newStatus || null);
+          }
         }
 
         inMemoryImageUsers.forEach(u => {
           if ((parsedId && u.id === parsedId) || (uname && String(u.User_ || '').toLowerCase() === uname.toLowerCase())) {
-            u.password = hashedPassword;
+            if (hashedPassword) u.password = hashedPassword;
             if (newPerm) u.permetion = newPerm;
+            if (newStatus) u.on_off = newStatus;
           }
         });
         if (uname) purgeUserSessions(uname);
@@ -3247,7 +3898,7 @@ const server = http.createServer((req, res) => {
       try {
         const parsedId = parseInt(body.id, 10);
         let deletedUsername = '';
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, parsedId);
           const uRes = await request.query(`
@@ -3290,7 +3941,7 @@ const server = http.createServer((req, res) => {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id ASC`);
           items = result.recordset.map(r => ({
@@ -3318,7 +3969,7 @@ const server = http.createServer((req, res) => {
     (async () => {
       try {
         let groups = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, df FROM dbo.Group_ WHERE df IS NOT NULL AND LTRIM(RTRIM(df)) <> '' ORDER BY df ASC`);
           const seen = new Set();
@@ -3352,7 +4003,7 @@ const server = http.createServer((req, res) => {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, Xx_, Group_ FROM dbo.XXX WHERE Xx_ IS NOT NULL AND LTRIM(RTRIM(Xx_)) <> '' ORDER BY id DESC`);
           items = (result.recordset || []).map(r => ({
@@ -3408,7 +4059,7 @@ const server = http.createServer((req, res) => {
 
       try {
         let newItem = null;
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           if (hasCustomId) {
             const dupIdReq = new sql.Request();
             dupIdReq.input('id', sql.Int, customId);
@@ -3521,7 +4172,7 @@ const server = http.createServer((req, res) => {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
 
       try {
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const delReq = new sql.Request();
           delReq.input('id', sql.Int, id);
           await delReq.query(`DELETE FROM dbo.XXX WHERE id = @id`);
@@ -3546,7 +4197,7 @@ const server = http.createServer((req, res) => {
     (async () => {
       try {
         let items = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           const result = await request.query(`SELECT id, par FROM dbo.parz WHERE par IS NOT NULL AND LTRIM(RTRIM(par)) <> '' ORDER BY id DESC`);
           const seen = new Set();
@@ -3573,6 +4224,181 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- API 8.3c: FETCH CAR GROUPS FROM dbo.CarGroup (ORDER BY id DESC) ---
+  if (pathname === '/api/car-groups-list' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
+    (async () => {
+      try {
+        const groups = [];
+        if (isEffectiveSqlConnected() && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, group_name FROM dbo.CarGroup WHERE group_name IS NOT NULL AND LTRIM(RTRIM(group_name)) <> '' ORDER BY id DESC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = String(r.group_name || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              groups.push(val);
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups }));
+      } catch (err) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, groups: [] }));
+      }
+    })();
+    return;
+  }
+
+  // --- API 8.3d: FETCH ADDRESSES FROM dbo.Address (ORDER BY id DESC) ---
+  if (pathname === '/api/address-list' && req.method === 'GET') {
+    if (!requireAuth(req, res)) return;
+    (async () => {
+      try {
+        const addresses = [];
+        if (isEffectiveSqlConnected() && sql) {
+          const request = new sql.Request();
+          const result = await request.query(`SELECT id, address_name FROM dbo.Address WHERE address_name IS NOT NULL AND LTRIM(RTRIM(address_name)) <> '' ORDER BY id DESC`);
+          const seen = new Set();
+          for (const r of (result.recordset || [])) {
+            const val = String(r.address_name || '').trim();
+            if (val && !seen.has(val)) {
+              seen.add(val);
+              addresses.push(val);
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, addresses }));
+      } catch (err) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: true, addresses: [] }));
+      }
+    })();
+    return;
+  }
+
+  // --- API 8.3e: CAR STATISTICS & REVENUE BY DATE RANGE FROM dbo.CAR_ ---
+  if (pathname === '/api/car-statistics' && req.method === 'GET') {
+    const session = requireAuth(req, res, ['admin']);
+    if (!session) return;
+    (async () => {
+      try {
+        if (!isEffectiveSqlConnected() || !sql) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, error: 'SQL Server is not connected' }));
+        }
+        const todayIso = getLocalISODate();
+        const rawFrom = String((parsedUrl.query && parsedUrl.query.fromDate) || todayIso).trim();
+        const rawTo = String((parsedUrl.query && parsedUrl.query.toDate) || todayIso).trim();
+        const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : todayIso;
+        const toDate = /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : todayIso;
+
+        const colReq = new sql.Request();
+        const colRes = await colReq.query(`
+          SELECT
+            COL_LENGTH('dbo.CAR_', 'Car_group') AS hasCapGroup,
+            COL_LENGTH('dbo.CAR_', 'car_group') AS hasLowerGroup
+        `);
+        const colInfo = (colRes.recordset && colRes.recordset[0]) || {};
+        const hasCap = colInfo.hasCapGroup !== null && colInfo.hasCapGroup !== undefined;
+        const hasLow = colInfo.hasLowerGroup !== null && colInfo.hasLowerGroup !== undefined;
+        let carGroupExpr = `N'دیارینەکراو'`;
+        if (hasCap && hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasCap) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(Car_group)), N''), N'دیارینەکراو')`;
+        } else if (hasLow) {
+          carGroupExpr = `COALESCE(NULLIF(LTRIM(RTRIM(car_group)), N''), N'دیارینەکراو')`;
+        }
+
+        const request = new sql.Request();
+        request.input('fromDate', sql.Date, fromDate);
+        request.input('toDate', sql.Date, toDate);
+        const rawNPshknin = String((parsedUrl.query && parsedUrl.query.nPshknin) || '').trim();
+        const hasNPshkninFilter = rawNPshknin && rawNPshknin !== 'هەموو' && rawNPshknin.toLowerCase() !== 'all';
+        if (hasNPshkninFilter) {
+          request.input('nPshknin', sql.NVarChar(50), rawNPshknin);
+        }
+        const whereClause = hasNPshkninFilter
+          ? `WHERE date_into >= @fromDate AND date_into <= @toDate AND LTRIM(RTRIM(N_pshknin)) = @nPshknin`
+          : `WHERE date_into >= @fromDate AND date_into <= @toDate`;
+
+        const statsResult = await request.query(`
+          SELECT
+            COUNT(*) AS totalCount,
+            ISNULL(SUM(TRY_CAST(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(price, N''))), N',', N''), N' ', N'') AS BIGINT)), 0) AS totalRevenue
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause};
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(price)), N''), N'0')
+          ORDER BY cnt DESC, label ASC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(bash)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(N_pshknin)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو') AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(result)), N''), N'دیارینەکراو')
+          ORDER BY cnt DESC;
+
+          SELECT
+            ${carGroupExpr} AS label,
+            COUNT(*) AS cnt
+          FROM dbo.CAR_ WITH (NOLOCK)
+          ${whereClause}
+          GROUP BY ${carGroupExpr}
+          ORDER BY cnt DESC;
+        `);
+
+        const sets = statsResult.recordsets || [];
+        const summary = (sets[0] && sets[0][0]) || { totalCount: 0, totalRevenue: 0 };
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          success: true,
+          fromDate,
+          toDate,
+          totalCount: Number(summary.totalCount || 0),
+          totalRevenue: Number(summary.totalRevenue || 0),
+          byPrice: sets[1] || [],
+          byBash: sets[2] || [],
+          byNPshknin: sets[3] || [],
+          byResult: sets[4] || [],
+          byCarGroup: sets[5] || []
+        }));
+      } catch (err) {
+        console.error('Error in /api/car-statistics:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    })();
+    return;
+  }
+
   // --- API 8.4: BATCH SAVE DEFECTS INTO dbo.BB ---
   if (pathname === '/api/defects-batch' && req.method === 'POST') {
     const session = requireAuth(req, res, ['admin', 'data']);
@@ -3591,7 +4417,7 @@ const server = http.createServer((req, res) => {
       }
 
       const Psulla = parsedPsulla;
-      const date_ = body.date_ || getLocalISODate();
+      const date_ = toValidDateOrNull(body.date_) || getBaghdadTodayStr();
       const user_ = session.username || 'user';
       const AA = String(body.AA || '').trim();
       const BBB = alignWithAATable(String(body.BBB || '').trim());
@@ -3604,24 +4430,52 @@ const server = http.createServer((req, res) => {
       try {
         let insertedCount = 0;
 
-        if (isSqlServerConnected && sql) {
-          for (const defectText of defects) {
-            const request = new sql.Request();
-            request.input('Psulla', sql.Int, Psulla);
-            request.input('Xx_', sql.NVarChar(250), defectText);
-            request.input('date_', sql.Date, date_);
-            request.input('user_', sql.NVarChar(50), user_);
-            request.input('AA', sql.NVarChar(50), AA);
-            request.input('BBB', sql.NVarChar(50), BBB);
-            request.input('CCC', sql.NVarChar(50), CCC);
-            request.input('DDD', sql.NVarChar(50), DDD);
-            request.input('EEE', sql.NVarChar(50), EEE);
+        if (isEffectiveSqlConnected() && sql) {
+          const tx = new sql.Transaction();
+          await tx.begin();
+          try {
+            const idMetaReq = new sql.Request(tx);
+            const idMetaRes = await idMetaReq.query("SELECT COLUMNPROPERTY(OBJECT_ID('dbo.BB'), 'id', 'IsIdentity') AS isIdentity");
+            const isIdentity = !!(idMetaRes.recordset && idMetaRes.recordset[0] && Number(idMetaRes.recordset[0].isIdentity) === 1);
+            let nextManualId = 1;
+            if (!isIdentity) {
+              const maxReq = new sql.Request(tx);
+              const maxRes = await maxReq.query("SELECT ISNULL(MAX(id), 0) + 1 AS nextId FROM dbo.BB WITH (UPDLOCK, HOLDLOCK)");
+              nextManualId = (maxRes.recordset && maxRes.recordset[0] && Number(maxRes.recordset[0].nextId)) || 1;
+            }
 
-            await request.query(`
-              INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
-              VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
-            `);
-            insertedCount++;
+            for (const defectText of defects) {
+              const request = new sql.Request(tx);
+              if (!isIdentity) {
+                request.input('id', sql.Int, nextManualId++);
+              }
+              request.input('Psulla', sql.Int, Psulla);
+              request.input('Xx_', sql.NVarChar(250), defectText.slice(0, 250));
+              request.input('date_', sql.Date, date_);
+              request.input('user_', sql.NVarChar(50), user_.slice(0, 50));
+              request.input('AA', sql.NVarChar(50), AA.slice(0, 50));
+              request.input('BBB', sql.NVarChar(50), BBB.slice(0, 50));
+              request.input('CCC', sql.NVarChar(50), CCC.slice(0, 50));
+              request.input('DDD', sql.NVarChar(50), DDD.slice(0, 50));
+              request.input('EEE', sql.NVarChar(50), EEE.slice(0, 50));
+
+              if (isIdentity) {
+                await request.query(`
+                  INSERT INTO dbo.BB (Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
+                  VALUES (@Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
+                `);
+              } else {
+                await request.query(`
+                  INSERT INTO dbo.BB (id, Psulla, Xx_, date_, user_, AA, BBB, CCC, DDD, EEE)
+                  VALUES (@id, @Psulla, @Xx_, @date_, @user_, @AA, @BBB, @CCC, @DDD, @EEE)
+                `);
+              }
+              insertedCount++;
+            }
+            await tx.commit();
+          } catch (txErr) {
+            try { await tx.rollback(); } catch (_) {}
+            throw txErr;
           }
         } else {
           for (const defectText of defects) {
@@ -3667,7 +4521,7 @@ const server = http.createServer((req, res) => {
         }
         const todayStr = getBaghdadTodayStr();
         let records = [];
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
           const queryStr = `
@@ -3713,7 +4567,7 @@ const server = http.createServer((req, res) => {
       if (!(await enforceWorkingHoursForNonAdmin(req, res))) return;
       try {
         const id = parseInt(body.id, 10);
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, id);
           await request.query('DELETE FROM dbo.BB WHERE id = @id');
@@ -3792,7 +4646,7 @@ const server = http.createServer((req, res) => {
           }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           // پشکنینی ڕێگری تەیبڵی AZ لەسەر سێرڤەری هەمیشەیی 62.201.232.190 لە کاتی تۆمارکردنی ئۆتۆمبێل
           try {
             const azMatch = await azService.checkCarInAz(cleanCarNo, cleanBash, cleanPlet);
@@ -3854,7 +4708,7 @@ const server = http.createServer((req, res) => {
           if (existingRecord) {
             const updateReq = new sql.Request();
             updateReq.input('targetId', sql.Int, existingRecord.id);
-            updateReq.input('carNo', sql.NVarChar(50), cleanCarNo);
+            updateReq.input('carNo', sql.NVarChar(8), cleanCarNo.slice(0, 8));
             updateReq.input('bash', sql.NVarChar(30), cleanBash);
             updateReq.input('plet', sql.NVarChar(30), cleanPlet);
             updateReq.input('pic', sql.Image, picBuffer || null);
@@ -3876,7 +4730,7 @@ const server = http.createServer((req, res) => {
             updateReq.input('inspector_name', sql.NVarChar(100), inspector_name ? String(inspector_name).trim().slice(0, 100) : null);
             updateReq.input('price', sql.NVarChar(50), price ? String(price).trim().slice(0, 50) : null);
             updateReq.input('result', sql.NVarChar(50), result ? String(result).trim().slice(0, 50) : null);
-            updateReq.input('expire_date', sql.Date, expire_date ? expire_date : null);
+            updateReq.input('expire_date', sql.Date, toValidDateOrNull(expire_date));
             updateReq.input('lab_name', sql.NVarChar(100), lab_name ? String(lab_name).trim().slice(0, 100) : null);
             updateReq.input('car_type', sql.NVarChar(100), car_type ? String(car_type).trim().slice(0, 100) : null);
             updateReq.input('Car_group', sql.NVarChar(40), (Car_group || car_group) ? String(Car_group || car_group).trim().slice(0, 40) : null);
@@ -4115,7 +4969,7 @@ const server = http.createServer((req, res) => {
           return res.end(JSON.stringify({ success: false, error: 'پێویستە ژمارەی ئۆتۆمبێل دیاری بکرێت!' }));
         }
 
-        if (isSqlServerConnected && sql) {
+        if (isEffectiveSqlConnected() && sql) {
           const request = new sql.Request();
           request.input('id', sql.Int, targetRecordId);
           request.input('carNo', sql.NVarChar(50), cleanCarNo);
@@ -4220,14 +5074,6 @@ const server = http.createServer((req, res) => {
             END
           `;
 
-          // دڵنیابوون لە بوونی کۆڵۆمەکانی شوێنپێهەڵگرتنی VA و AZ لە خشتەی CAR_
-          await sql.query`
-            IF COL_LENGTH('dbo.CAR_', 'va_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [va_inserted] [bit] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'va_id') IS NULL ALTER TABLE dbo.CAR_ ADD [va_id] [int] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'az_inserted') IS NULL ALTER TABLE dbo.CAR_ ADD [az_inserted] [bit] NULL;
-            IF COL_LENGTH('dbo.CAR_', 'az_id') IS NULL ALTER TABLE dbo.CAR_ ADD [az_id] [int] NULL;
-          `;
-
           const result = await request.query(updateQuery);
           const row = result.recordset && result.recordset[0];
           if (row && row.found) {
@@ -4326,6 +5172,14 @@ const server = http.createServer((req, res) => {
               }
             }
 
+            // خەزنکردنی خۆکاری ناونیشانی نوێ لە dbo.Address (بێ دواخستنی وەڵام)
+            const addrVal = address ? String(address).trim().slice(0, 50) : '';
+            if (addrVal) {
+              const adReq = new sql.Request();
+              adReq.input('aName', sql.NVarChar(50), addrVal);
+              adReq.query(`IF NOT EXISTS (SELECT 1 FROM dbo.Address WHERE LOWER(LTRIM(RTRIM(address_name))) = LOWER(@aName)) INSERT INTO dbo.Address (address_name) VALUES (@aName);`).catch(() => {});
+            }
+
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({
               success: true,
@@ -4405,8 +5259,13 @@ const server = http.createServer((req, res) => {
     const qPlet = (parsedUrl.query.plet || '').trim();
 
     // دەبێت هەرسێ مەرجەکە (ژمارەی ئۆتۆمبێل + بەش + پارێزگا) هەبن تاوەکو پشکنینی AZ ئەنجام بدرێت و بەتەنها بە ژمارە قفڵ نەبێت
+    const azHeaders = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      'Pragma': 'no-cache'
+    };
     if (!qCarNo || !qBash || !qPlet) {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, azHeaders);
       return res.end(JSON.stringify({ inAz: false, reason: 'Requires all 3 fields: carNo, bash, and plet' }));
     }
 
@@ -4414,7 +5273,7 @@ const server = http.createServer((req, res) => {
       try {
         const row = await azService.checkCarInAz(qCarNo, qBash, qPlet);
         if (row) {
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.writeHead(200, azHeaders);
           return res.end(JSON.stringify({
             inAz: true,
             record: {
@@ -4433,11 +5292,11 @@ const server = http.createServer((req, res) => {
             }
           }));
         }
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       } catch (err) {
         console.error('check-az service error:', err);
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, azHeaders);
         res.end(JSON.stringify({ inAz: false }));
       }
     })();
@@ -4512,7 +5371,7 @@ const server = http.createServer((req, res) => {
       }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       request.input('carNo', sql.NVarChar(50), qCarNo);
       request.input('bash', sql.NVarChar(30), qBash);
@@ -4626,7 +5485,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- API 10a-4: FETCH CAR MASTER DETAILS FROM [T_2023].[dbo].[RR] BY (carNo + plet + bash) ---
+  // --- API 10a-4: FETCH CAR MASTER DETAILS FROM [Taqega].[dbo].[RR] BY (carNo + plet + bash) ---
   if (pathname === '/api/find-car-rr' && req.method === 'GET') {
     if (!requireAuth(req, res, ['admin', 'data'])) return;
     const rawQCarNo = (parsedUrl.query.carNo || parsedUrl.query.q || '').trim();
@@ -4643,42 +5502,73 @@ const server = http.createServer((req, res) => {
       }));
     }
 
-    if (isSqlServerConnected && sql) {
-      const request = new sql.Request();
-      request.input('carNo', sql.NVarChar(50), qCarNo);
+    const normalizeRrText = (str) => {
+      if (!str) return '';
+      return String(str)
+        .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
+        .replace(/ـ/g, '')
+        .replace(/[ەھه]/g, 'ه')
+        .replace(/[ییيىێ]/g, 'ی')
+        .replace(/[ۆوؤ]/g, 'و')
+        .replace(/[کك]/g, 'ک')
+        .replace(/[ڵل]/g, 'ل')
+        .replace(/[ڕر]/g, 'ر')
+        .toLowerCase()
+        .trim();
+    };
+    const targetBash = normalizeRrText(qBash);
+    const targetPlet = normalizeRrText(qPlet);
+    const rrCacheKey = `${qCarNo}|${targetBash}|${targetPlet}`;
+    global.__rrLookupCache = global.__rrLookupCache || new Map();
+    const cachedRr = global.__rrLookupCache.get(rrCacheKey);
+    if (cachedRr && (Date.now() - cachedRr.ts) < 5 * 60 * 1000) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: true, cached: true, record: cachedRr.record }));
+    }
 
-      request.query(`
-        SELECT TOP 50 id, CarModul, Mobile, OwnerName, CarClass, CarNo, GerType, SashiNo, QamarNo, CelenderNo, Color, fuelType, GroupCar, bash, plet
-        FROM [T_2023].[dbo].[RR]
-        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(CarNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
-        ORDER BY id DESC;
-      `).then(result => {
-        if (!result.recordset || result.recordset.length === 0) {
-          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک بەم ژمارەیە نەدۆزرایەوە' }));
+    (async () => {
+      try {
+        let taqegaPool = await azService.getPool();
+        let useCrossDb = false;
+        if (!taqegaPool) {
+          if (isEffectiveSqlConnected() && sql) {
+            useCrossDb = true;
+          } else {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ success: false, notFound: true, error: 'پەیوەندی بە داتابەیسی تاقیگە (Taqega) نەکرا' }));
+          }
         }
 
-        const normalizeText = (str) => {
-          if (!str) return '';
-          return String(str)
-            .replace(/[\u200c\u200d\u200e\u200f\ufeff\u00a0]/g, '')
-            .replace(/ـ/g, '')
-            .replace(/[ەھه]/g, 'ه')
-            .replace(/[ییيىێ]/g, 'ی')
-            .replace(/[ۆوؤ]/g, 'و')
-            .replace(/[کك]/g, 'ک')
-            .replace(/[ڵل]/g, 'ل')
-            .replace(/[ڕر]/g, 'ر')
-            .toLowerCase()
-            .trim();
-        };
+        const request = useCrossDb ? new sql.Request() : taqegaPool.request();
+        request.input('carNo', sql.NVarChar(50), qCarNo);
+        const rrTable = useCrossDb ? '[Taqega].[dbo].[RR]' : 'dbo.RR';
 
-        const targetBash = normalizeText(qBash);
-        const targetPlet = normalizeText(qPlet);
+        let result = await request.query(`
+          SELECT TOP 50 id, model, Mobile, Name_, car_type, Auto_no, Gear, shassy, qamara, Celender, Color, Feul, [Group], bash, plet
+          FROM ${rrTable}
+          WHERE Auto_no = @carNo
+          ORDER BY id DESC;
+        `);
+
+        if (!result.recordset || result.recordset.length === 0) {
+          const fallbackReq = useCrossDb ? new sql.Request() : taqegaPool.request();
+          fallbackReq.input('carNo', sql.NVarChar(50), qCarNo);
+          result = await fallbackReq.query(`
+            SELECT TOP 50 id, model, Mobile, Name_, car_type, Auto_no, Gear, shassy, qamara, Celender, Color, Feul, [Group], bash, plet
+            FROM ${rrTable}
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(Auto_no, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', ''))
+            ORDER BY id DESC;
+          `);
+        }
+
+        if (!result.recordset || result.recordset.length === 0) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'هیچ ئۆتۆمبێلێک بەم ژمارەیە لە خشتەی RR نەدۆزرایەوە' }));
+        }
 
         const matched = result.recordset.find(row => {
-          const rBash = normalizeText(row.bash);
-          const rPlet = normalizeText(row.plet);
+          const rBash = normalizeRrText(row.bash);
+          const rPlet = normalizeRrText(row.plet);
           const bMatch = !targetBash || rBash === targetBash;
           const pMatch = !targetPlet || rPlet === targetPlet;
           return bMatch && pMatch;
@@ -4686,38 +5576,43 @@ const server = http.createServer((req, res) => {
 
         if (!matched) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ success: false, notFound: true, error: 'ئەم ئۆتۆمبێلە بە مەرجەکانی (بەش + پارێزگا) نەدۆزرایەوە' }));
+          return res.end(JSON.stringify({ success: false, notFound: true, error: 'ئەم ئۆتۆمبێلە بە مەرجەکانی (بەش + پارێزگا) لە خشتەی RR نەدۆزرایەوە' }));
         }
+
+        const rawShassy = matched.shassy ? String(matched.shassy).trim() : (matched.qamara ? String(matched.qamara).trim() : '');
+        const rrRecord = {
+          id: matched.id,
+          CarNo: matched.Auto_no ? String(matched.Auto_no).trim() : qCarNo,
+          bash: matched.bash,
+          plet: matched.plet,
+          SashiNo: rawShassy || null,
+          CarClass: matched.car_type ? String(matched.car_type).trim() : null,
+          CelenderNo: (matched.Celender !== null && matched.Celender !== undefined && String(matched.Celender).trim() !== '') ? matched.Celender : null,
+          Color: matched.Color ? String(matched.Color).trim() : null,
+          fuelType: matched.Feul ? String(matched.Feul).trim() : null,
+          GroupCar: matched.Group ? String(matched.Group).trim() : null,
+          CarModul: matched.model ? String(matched.model).trim() : null,
+          GerType: matched.Gear ? String(matched.Gear).trim() : null,
+          OwnerName: matched.Name_ ? String(matched.Name_).trim() : null,
+          Mobile: matched.Mobile ? String(matched.Mobile).trim() : null
+        };
+        if (global.__rrLookupCache.size >= 500) {
+          const firstKey = global.__rrLookupCache.keys().next().value;
+          if (firstKey) global.__rrLookupCache.delete(firstKey);
+        }
+        global.__rrLookupCache.set(rrCacheKey, { ts: Date.now(), record: rrRecord });
 
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
           success: true,
-          record: {
-            id: matched.id,
-            CarNo: matched.CarNo,
-            bash: matched.bash,
-            plet: matched.plet,
-            SashiNo: matched.SashiNo ? String(matched.SashiNo).trim() : null,
-            CarClass: matched.CarClass ? String(matched.CarClass).trim() : null,
-            CelenderNo: (matched.CelenderNo !== null && matched.CelenderNo !== undefined && String(matched.CelenderNo).trim() !== '') ? matched.CelenderNo : null,
-            Color: matched.Color ? String(matched.Color).trim() : null,
-            fuelType: matched.fuelType ? String(matched.fuelType).trim() : null,
-            GroupCar: matched.GroupCar ? String(matched.GroupCar).trim() : null,
-            CarModul: matched.CarModul ? String(matched.CarModul).trim() : null,
-            GerType: matched.GerType ? String(matched.GerType).trim() : null,
-            OwnerName: matched.OwnerName ? String(matched.OwnerName).trim() : null,
-            Mobile: matched.Mobile ? String(matched.Mobile).trim() : null
-          }
+          record: rrRecord
         }));
-      }).catch(err => {
+      } catch (err) {
         console.error('/api/find-car-rr error:', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: false, error: 'Database query failed' }));
-      });
-    } else {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: false, notFound: true, error: 'سێرڤەری SQL Server پەیوەست نەکراوە' }));
-    }
+      }
+    })();
     return;
   }
 
@@ -4734,7 +5629,7 @@ const server = http.createServer((req, res) => {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'Pragma': 'no-cache'
       };
-      if (isSqlServerConnected && sql) {
+      if (isEffectiveSqlConnected() && sql) {
         try {
           const request = new sql.Request();
           request.input('todayDate', sql.Date, todayStr);
@@ -4774,7 +5669,7 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: 'Record id or carNo is required' }));
     }
 
-    if (isSqlServerConnected && sql) {
+    if (isEffectiveSqlConnected() && sql) {
       const request = new sql.Request();
       let queryStr = '';
       if (recordId) {
@@ -4943,7 +5838,12 @@ const server = http.createServer((req, res) => {
     const carNo = String(parsedUrl.query.carNo || parsedUrl.query.car_no || '').trim();
     const bash = String(parsedUrl.query.bash || '').trim();
     const plet = String(parsedUrl.query.plet || parsedUrl.query.province || '').trim();
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     const q = String(parsedUrl.query.q || '').trim();
     const todayOnly = String(parsedUrl.query.todayOnly || '').trim() === '1';
 
@@ -4953,51 +5853,89 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify([]));
     }
 
-    if (isSqlServerConnected && sql) {
-      const request = new sql.Request();
-      const whereParts = [];
-      if (barcode) {
-        request.input('barcode', sql.NVarChar(255), barcode);
-        whereParts.push("LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode");
-      }
-      if (carNo) {
-        request.input('carNo', sql.NVarChar(50), carNo);
-        whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
-      }
-      if (bash) {
-        request.input('bash', sql.NVarChar(50), bash);
-        whereParts.push("(bash = @bash OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
-      }
-      if (plet) {
-        request.input('plet', sql.NVarChar(50), plet);
-        whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
-      }
-      if (q) {
-        const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
-        request.input('q', sql.NVarChar(100), escapedQ);
-        whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
-      }
-
-      if (todayOnly) {
-        request.input('todayDate', sql.Date, getBaghdadTodayStr());
-        whereParts.push("CAST(date_into AS DATE) = @todayDate");
-      }
-      const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
-      request.query(`
+    if (isEffectiveSqlConnected() && sql) {
+      const selectCols = `
         SELECT TOP 100 id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin, user_reg,
                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
                inspector_name, price, result, expire_date, lab_name
-        FROM dbo.CAR_
-        ${whereSql}
-        ORDER BY id DESC
-      `).then(result => {
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(result.recordset || []));
-      }).catch(err => {
-        console.error('/api/search error:', err);
-        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: 'Database search failed' }));
-      });
+        FROM dbo.CAR_`;
+
+      const runNormalizedSearch = () => {
+        const request = new sql.Request();
+        const whereParts = [];
+        if (barcode) {
+          request.input('barcode', sql.NVarChar(255), barcode);
+          whereParts.push("LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode");
+        }
+        if (carNo) {
+          request.input('carNo', sql.NVarChar(50), carNo);
+          whereParts.push("(carNo = @carNo OR UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(carNo, ''))), ' ', ''), '-', '')) = UPPER(REPLACE(REPLACE(@carNo, ' ', ''), '-', '')))");
+        }
+        if (bash) {
+          request.input('bash', sql.NVarChar(50), bash);
+          whereParts.push("(bash = @bash OR REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(bash, ''))), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە') = REPLACE(REPLACE(REPLACE(REPLACE(@bash, ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'))");
+        }
+        if (plet) {
+          request.input('plet', sql.NVarChar(50), plet);
+          whereParts.push("(plet = @plet OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(plet, ''))), NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه') = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@plet, NCHAR(0x200C), N''), N'ـ', N''), ' ', ''), N'ی', N'ى'), N'ک', N'ك'), N'ة', N'ە'), N'ە', N'ه'), N'هه', N'ه'))");
+        }
+        if (q) {
+          const escapedQ = q.replace(/[\[\]%_\\]/g, '\\$&');
+          request.input('q', sql.NVarChar(100), escapedQ);
+          whereParts.push("(carNo LIKE '%' + @q + '%' ESCAPE '\\' OR bar_ LIKE '%' + @q + '%' ESCAPE '\\' OR chassis LIKE '%' + @q + '%' ESCAPE '\\' OR driver_name LIKE '%' + @q + '%' ESCAPE '\\' OR uuser LIKE '%' + @q + '%' ESCAPE '\\')");
+        }
+        if (todayOnly) {
+          request.input('todayDate', sql.Date, getBaghdadTodayStr());
+          whereParts.push("CAST(date_into AS DATE) = @todayDate");
+        }
+        const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+        return request.query(`${selectCols} ${whereSql} ORDER BY id DESC`);
+      };
+
+      (async () => {
+        try {
+          let rows = null;
+          // Fast SARGable index-seek path when searching by exact carNo or barcode without wildcard q
+          if ((carNo || barcode) && !q) {
+            const fastReq = new sql.Request();
+            const fastParts = [];
+            if (barcode) {
+              fastReq.input('barcode', sql.NVarChar(255), barcode);
+              fastParts.push('bar_ = @barcode');
+            }
+            if (carNo) {
+              fastReq.input('carNo', sql.NVarChar(50), carNo.toUpperCase());
+              fastParts.push('carNo = @carNo');
+            }
+            if (bash) {
+              fastReq.input('bash', sql.NVarChar(50), bash);
+              fastParts.push('bash = @bash');
+            }
+            if (plet) {
+              fastReq.input('plet', sql.NVarChar(50), plet);
+              fastParts.push('plet = @plet');
+            }
+            if (todayOnly) {
+              fastReq.input('todayDate', sql.Date, getBaghdadTodayStr());
+              fastParts.push('date_into = @todayDate');
+            }
+            const fastRes = await fastReq.query(`${selectCols} WHERE ${fastParts.join(' AND ')} ORDER BY id DESC`);
+            if (fastRes && fastRes.recordset && fastRes.recordset.length > 0) {
+              rows = fastRes.recordset;
+            }
+          }
+          if (!rows) {
+            const fallbackRes = await runNormalizedSearch();
+            rows = (fallbackRes && fallbackRes.recordset) ? fallbackRes.recordset : [];
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(rows));
+        } catch (err) {
+          console.error('/api/search error:', err);
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Database search failed' }));
+        }
+      })();
     } else {
       const cleanCarNo = carNo.toLowerCase();
       const cleanBash = bash.toLowerCase();
@@ -5007,6 +5945,7 @@ const server = http.createServer((req, res) => {
       const todayStr = getLocalISODate();
       const filtered = carRecords.filter(r => {
         if (todayOnly && (!r.date_into || String(r.date_into).slice(0, 10) !== todayStr)) return false;
+        if (barcode && (!r.bar_ || String(r.bar_).trim() !== barcode)) return false;
         if (cleanCarNo && (!r.carNo || !r.carNo.toLowerCase().includes(cleanCarNo))) return false;
         if (cleanBash && (!r.bash || !r.bash.toLowerCase().includes(cleanBash))) return false;
         if (cleanPlet && (!r.plet || !r.plet.toLowerCase().includes(cleanPlet))) return false;
@@ -5033,8 +5972,8 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ success: false, error: 'چاپی ڕاستەوخۆ تەنها لەسەر سیستەمی ویندۆز بەردەستە' }));
       }
 
-      const isFailed = String(body.result || '').includes('دەرنەچووە');
-      const copies = (body.copies === 1 || body.copies === 2) ? body.copies : (isFailed ? 1 : 2);
+      const isFailed = String(body.result || '').includes('دەرنەچوو') || String(body.result || '').includes('نەچوو');
+      const copies = isFailed ? 1 : ((body.copies === 1 || body.copies === 2) ? body.copies : 2);
       const carNo = String(body.carNo || 'CarReport').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || 'CarReport';
 
       const browserCandidates = [
@@ -5105,7 +6044,7 @@ const server = http.createServer((req, res) => {
               width: 210mm !important;
               height: 297mm !important;
               margin: 0 !important;
-              padding: 4mm 8mm 18mm 8mm !important;
+              padding: 4mm 8mm 5mm 8mm !important;
               background: #ffffff !important;
               overflow: hidden !important;
               box-sizing: border-box !important;
@@ -5114,8 +6053,8 @@ const server = http.createServer((req, res) => {
             .cert-container {
               width: 194mm !important;
               max-width: 194mm !important;
-              height: 268mm !important;
-              max-height: 268mm !important;
+              height: 288mm !important;
+              max-height: 288mm !important;
               margin: 0 auto !important;
               padding: 0 !important;
               box-shadow: none !important;
@@ -5395,13 +6334,65 @@ try {
     return;
   }
 
+  async function resolveCentralSqlPool() {
+    if (!sql) return { available: false, pool: null };
+    if (isSqlServerConnected) {
+      return { available: true, pool: null };
+    }
+    try {
+      const azPool = await azService.getPool();
+      if (azPool && azPool.connected) {
+        return { available: true, pool: azPool };
+      }
+    } catch (_) {}
+    return { available: false, pool: null };
+  }
+
+  let __cachedBranchCarDbs = null;
+  let __cachedBranchCarDbsAt = 0;
+  async function getAllBranchCarDbs(poolOverride = null) {
+    if (__cachedBranchCarDbs && (Date.now() - __cachedBranchCarDbsAt < 5 * 60 * 1000)) {
+      return __cachedBranchCarDbs;
+    }
+    if (!sql) return [];
+    let targetPool = poolOverride;
+    if (!isSqlServerConnected && !targetPool) {
+      const resolved = await resolveCentralSqlPool();
+      if (!resolved.available) return [];
+      targetPool = resolved.pool;
+    }
+    const mkReq = () => targetPool ? new sql.Request(targetPool) : new sql.Request();
+    const resDbs = await mkReq().query(`
+      SELECT name FROM sys.databases
+      WHERE database_id > 4 AND state_desc = 'ONLINE'
+        AND name NOT IN (N'Taqega', N'ReportServer', N'ReportServerTempDB')
+      ORDER BY name
+    `);
+    const candidates = (resDbs.recordset || []).map(r => r.name);
+    if (candidates.length === 0) return [];
+    const checkSql = candidates.map(n => {
+      const safe = `[${n.replace(/\]/g, ']]')}]`;
+      const lit = n.replace(/'/g, "''");
+      return `SELECT N'${lit}' AS dbName WHERE OBJECT_ID(N'${safe}.dbo.CAR_', N'U') IS NOT NULL`;
+    }).join('\nUNION ALL\n');
+    const checkRes = await mkReq().query(checkSql);
+    __cachedBranchCarDbs = (checkRes.recordset || []).map(r => r.dbName);
+    __cachedBranchCarDbsAt = Date.now();
+    return __cachedBranchCarDbs;
+  }
+
   if (pathname === '/api/central-search' && req.method === 'GET') {
     const settings = centralSync.getSyncSettings(dbConfig);
     const providedToken = String(req.headers['x-sync-token'] || '').trim();
     const isSyncPeer = !!(settings.syncToken && providedToken === settings.syncToken);
     if (!isSyncPeer && !requireMasterAdmin(req, res)) return;
 
-    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '').trim();
+    const barcode = String(parsedUrl.query.barcode || parsedUrl.query.bar_ || '')
+      .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+      .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+      .trim()
+      .replace(/^\*+|\*+$/g, '')
+      .trim();
     if (!barcode) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'barcode parameter is required' }));
@@ -5411,19 +6402,56 @@ try {
       try {
         const results = [];
         const seen = new Set();
+        const centralSql = await resolveCentralSqlPool();
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
 
-        if (isSqlServerConnected && sql) {
-          if (settings.isCentralServer || isSyncPeer) {
+        if (centralSql.available && sql) {
+          // Fast, zero-duplication cross-database barcode search across all branch DBs on this SQL Server
+          try {
+            const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+            if (branchDbs.length > 0) {
+              const unionParts = branchDbs.map(dbName => {
+                const safeDb = `[${dbName.replace(/\]/g, ']]')}]`;
+                const litDb = dbName.replace(/'/g, "''");
+                return `
+                  SELECT TOP 20
+                    N'${litDb}' AS branch_id,
+                    N'${litDb}' AS branch_name,
+                    id AS local_id,
+                    carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                    driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                    inspector_name, price, result, expire_date, lab_name, car_type,
+                    CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+                  FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK)
+                  WHERE bar_ = @barcode
+                `;
+              });
+              const bReq = mkCentralReq();
+              bReq.input('barcode', sql.NVarChar(255), barcode);
+              const bRes = await bReq.query(unionParts.join('\nUNION ALL\n'));
+              for (const row of (bRes.recordset || [])) {
+                const key = `${row.branch_id}:${row.local_id}`;
+                if (!seen.has(key)) {
+                  seen.add(key);
+                  results.push(row);
+                }
+              }
+            }
+          } catch (crossDbErr) {
+            console.warn('Cross-DB central-search warning:', crossDbErr.message);
+          }
+
+          if (isSqlServerConnected && (settings.isCentralServer || isSyncPeer)) {
             const cReq = new sql.Request();
             cReq.input('barcode', sql.NVarChar(255), barcode);
             const cRes = await cReq.query(`
               SELECT TOP 50
                 branch_id, branch_name, local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
                 driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-                inspector_name, price, result, expire_date, lab_name,
+                inspector_name, price, result, expire_date, lab_name, car_type,
                 CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
-              FROM dbo.CAR_CENTRAL
-              WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
+              FROM dbo.CAR_CENTRAL WITH (NOLOCK)
+              WHERE bar_ = @barcode
               ORDER BY updated_at DESC
             `);
             for (const row of (cRes.recordset || [])) {
@@ -5435,26 +6463,28 @@ try {
             }
           }
 
-          // Also search local dbo.CAR_
-          const lReq = new sql.Request();
-          lReq.input('barcode', sql.NVarChar(255), barcode);
-          const lRes = await lReq.query(`
-            SELECT TOP 50
-              id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
-              driver_name, mobile, address, chassis, color, gear, fuel, pistons,
-              inspector_name, price, result, expire_date, lab_name,
-              CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
-            FROM dbo.CAR_
-            WHERE LTRIM(RTRIM(ISNULL(bar_, ''))) = @barcode
-            ORDER BY id DESC
-          `);
-          const localBranchId = settings.branchId || 'LOCAL';
-          const localBranchName = settings.branchName || 'Local';
-          for (const row of (lRes.recordset || [])) {
-            const key = `${localBranchId}:${row.local_id}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+          // Also search local dbo.CAR_ when primary DB is connected
+          if (isSqlServerConnected) {
+            const lReq = new sql.Request();
+            lReq.input('barcode', sql.NVarChar(255), barcode);
+            const lRes = await lReq.query(`
+              SELECT TOP 50
+                id AS local_id, carNo, bash, plet, date_into, Nnote, uuser, bar_, N_pshknin,
+                driver_name, mobile, address, chassis, color, gear, fuel, pistons,
+                inspector_name, price, result, expire_date, lab_name, car_type,
+                CASE WHEN pic IS NOT NULL THEN 1 ELSE 0 END AS hasPic
+              FROM dbo.CAR_ WITH (NOLOCK)
+              WHERE bar_ = @barcode
+              ORDER BY id DESC
+            `);
+            const localBranchId = settings.branchId || 'LOCAL';
+            const localBranchName = settings.branchName || 'Local';
+            for (const row of (lRes.recordset || [])) {
+              const key = `${localBranchId}:${row.local_id}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                results.push({ branch_id: localBranchId, branch_name: localBranchName, isLocal: true, ...row });
+              }
             }
           }
         }
@@ -5505,6 +6535,23 @@ try {
     const settings = centralSync.getSyncSettings(dbConfig);
     (async () => {
       try {
+        const centralSql = await resolveCentralSqlPool();
+        if (centralSql.available && sql) {
+          const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+          const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+          const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
+          if (matchedDb) {
+            const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
+            const dbImgReq = mkCentralReq();
+            dbImgReq.input('local_id', sql.Int, localId);
+            const r = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
+            const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+            if (pic) {
+              res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
+              return res.end(Buffer.from(pic));
+            }
+          }
+        }
         if (isSqlServerConnected && sql && (settings.isCentralServer || branchId === 'LOCAL' || branchId === settings.branchId)) {
           const imgReq = new sql.Request();
           imgReq.input('branch_id', sql.NVarChar(50), branchId);
@@ -5558,17 +6605,35 @@ try {
     }
     const branchId = String(parsedUrl.query.branchId || '').trim();
     const localId = parseInt(parsedUrl.query.localId, 10);
-    if (!isSqlServerConnected || !sql || !branchId || !Number.isFinite(localId)) {
+    if (!sql || !branchId || !Number.isFinite(localId)) {
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'Not found' }));
     }
     (async () => {
       try {
-        const imgReq = new sql.Request();
-        imgReq.input('branch_id', sql.NVarChar(50), branchId);
-        imgReq.input('local_id', sql.Int, localId);
-        const r = await imgReq.query('SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WHERE branch_id = @branch_id AND local_id = @local_id');
-        const pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+        const centralSql = await resolveCentralSqlPool();
+        if (!centralSql.available) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Not found' }));
+        }
+        const mkCentralReq = () => centralSql.pool ? new sql.Request(centralSql.pool) : new sql.Request();
+        const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+        const matchedDb = branchDbs.find(d => d.toLowerCase() === branchId.toLowerCase());
+        let pic = null;
+        if (matchedDb) {
+          const safeDb = `[${matchedDb.replace(/\]/g, ']]')}]`;
+          const dbImgReq = mkCentralReq();
+          dbImgReq.input('local_id', sql.Int, localId);
+          const dr = await dbImgReq.query(`SELECT TOP 1 pic FROM ${safeDb}.dbo.CAR_ WITH (NOLOCK) WHERE id = @local_id`);
+          pic = dr.recordset && dr.recordset[0] ? dr.recordset[0].pic : null;
+        }
+        if (!pic && isSqlServerConnected) {
+          const imgReq = new sql.Request();
+          imgReq.input('branch_id', sql.NVarChar(50), branchId);
+          imgReq.input('local_id', sql.Int, localId);
+          const r = await imgReq.query('SELECT TOP 1 pic FROM dbo.CAR_CENTRAL WITH (NOLOCK) WHERE branch_id = @branch_id AND local_id = @local_id');
+          pic = r.recordset && r.recordset[0] ? r.recordset[0].pic : null;
+        }
         if (!pic) {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ error: 'Image not found' }));
@@ -5656,7 +6721,7 @@ try {
       res.end(content);
     }
   });
-});
+}
 
 let centralSyncTimer = null;
 function startCentralSyncTimerIfConfigured() {
@@ -5696,6 +6761,11 @@ server.on('error', (err) => {
     process.exit(1);
   }
 });
+
+http.globalAgent.maxSockets = 256;
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.maxRequestsPerSocket = 0;
 
 server.listen(PORT, '0.0.0.0', () => {
   listenRetries = 0;

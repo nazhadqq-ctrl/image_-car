@@ -39,6 +39,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
 
@@ -53,6 +55,9 @@ public class MainActivity extends Activity {
     private static final Set<String> LIVE_OTA_PATHS = new HashSet<>(Arrays.asList(
         "/index.html", "/app.js", "/rdlc-report.js", "/styles.css"
     ));
+    private volatile boolean otaVersionChecked = false;
+    private volatile boolean allowLiveOtaForSession = false;
+    private volatile int cachedBundledBuild = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -124,7 +129,10 @@ public class MainActivity extends Activity {
                     String clean = url == null ? "" : url.trim().replaceAll("/+$", "");
                     if (clean.startsWith("http://") || clean.startsWith("https://")) {
                         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                        prefs.edit().putString(KEY_LIVE_SERVER_URL, clean).commit();
+                        prefs.edit()
+                            .putString(KEY_LIVE_SERVER_URL, clean)
+                            .putString("cfg_car_app_server_url", clean)
+                            .commit();
                     }
                 } catch (Exception ignored) { }
             }
@@ -133,7 +141,9 @@ public class MainActivity extends Activity {
             public String getLiveServerUrl() {
                 try {
                     SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    return prefs.getString(KEY_LIVE_SERVER_URL, "");
+                    String live = prefs.getString(KEY_LIVE_SERVER_URL, "");
+                    if (live != null && !live.trim().isEmpty()) return live;
+                    return prefs.getString("cfg_car_app_server_url", "");
                 } catch (Exception e) {
                     return "";
                 }
@@ -143,8 +153,17 @@ public class MainActivity extends Activity {
             public void setPref(String key, String value) {
                 try {
                     if (key == null || key.trim().isEmpty()) return;
+                    String cleanKey = key.trim();
+                    String val = value == null ? "" : value;
                     SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    prefs.edit().putString("cfg_" + key.trim(), value == null ? "" : value).commit();
+                    SharedPreferences.Editor ed = prefs.edit().putString("cfg_" + cleanKey, val);
+                    if ("car_app_server_url".equals(cleanKey)) {
+                        String cleanUrl = val.trim().replaceAll("/+$", "");
+                        if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
+                            ed.putString(KEY_LIVE_SERVER_URL, cleanUrl);
+                        }
+                    }
+                    ed.commit();
                 } catch (Exception ignored) { }
             }
 
@@ -152,8 +171,13 @@ public class MainActivity extends Activity {
             public String getPref(String key) {
                 try {
                     if (key == null || key.trim().isEmpty()) return "";
+                    String cleanKey = key.trim();
                     SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    return prefs.getString("cfg_" + key.trim(), "");
+                    String val = prefs.getString("cfg_" + cleanKey, "");
+                    if ((val == null || val.isEmpty()) && "car_app_server_url".equals(cleanKey)) {
+                        return prefs.getString(KEY_LIVE_SERVER_URL, "");
+                    }
+                    return val;
                 } catch (Exception e) {
                     return "";
                 }
@@ -163,8 +187,13 @@ public class MainActivity extends Activity {
             public void removePref(String key) {
                 try {
                     if (key == null || key.trim().isEmpty()) return;
+                    String cleanKey = key.trim();
                     SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    prefs.edit().remove("cfg_" + key.trim()).commit();
+                    SharedPreferences.Editor ed = prefs.edit().remove("cfg_" + cleanKey);
+                    if ("car_app_server_url".equals(cleanKey)) {
+                        ed.remove(KEY_LIVE_SERVER_URL);
+                    }
+                    ed.commit();
                 } catch (Exception ignored) { }
             }
         }, "AndroidBridge");
@@ -295,6 +324,77 @@ public class MainActivity extends Activity {
         webView.loadUrl("https://localhost/index.html");
     }
 
+    private int getBundledAppBuild() {
+        if (cachedBundledBuild >= 0) return cachedBundledBuild;
+        int parsed = 0;
+        try {
+            InputStream is = getAssets().open("public/config.js");
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[2048];
+            int len;
+            while ((len = is.read(buf)) != -1) {
+                bos.write(buf, 0, len);
+            }
+            is.close();
+            String cfg = bos.toString("UTF-8");
+            Matcher m = Pattern.compile("appBuild\\s*:\\s*(\\d+)").matcher(cfg);
+            if (m.find()) {
+                parsed = Integer.parseInt(m.group(1));
+            }
+        } catch (Exception ignored) { }
+        cachedBundledBuild = parsed;
+        return parsed;
+    }
+
+    private synchronized boolean shouldUseLiveOta(String baseUrl, File cacheDir) {
+        if (otaVersionChecked) return allowLiveOtaForSession;
+        otaVersionChecked = true;
+        allowLiveOtaForSession = false;
+        int bundledBuild = getBundledAppBuild();
+        if (baseUrl == null || baseUrl.trim().isEmpty()) return false;
+        try {
+            URL url = new URL(baseUrl.trim() + "/api/system/version?_ota=" + System.currentTimeMillis());
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2500);
+            conn.setUseCaches(false);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() == 200) {
+                InputStream is = conn.getInputStream();
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[2048];
+                int len;
+                while ((len = is.read(buf)) != -1) {
+                    bos.write(buf, 0, len);
+                }
+                is.close();
+                conn.disconnect();
+                String verJson = bos.toString("UTF-8");
+                Matcher m = Pattern.compile("\"build\"\\s*:\\s*(\\d+)").matcher(verJson);
+                if (m.find()) {
+                    int serverBuild = Integer.parseInt(m.group(1));
+                    if (serverBuild > bundledBuild) {
+                        allowLiveOtaForSession = true;
+                    }
+                }
+            } else {
+                conn.disconnect();
+            }
+        } catch (Exception ignored) { }
+
+        if (!allowLiveOtaForSession && cacheDir != null && cacheDir.exists()) {
+            try {
+                File[] files = cacheDir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        f.delete();
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        return allowLiveOtaForSession;
+    }
+
     private byte[] fetchAndCacheLiveAsset(String path) {
         String safeName = path.replace("/", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
         File cacheDir = new File(getFilesDir(), "ota_web_cache");
@@ -306,6 +406,12 @@ public class MainActivity extends Activity {
         try {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String baseUrl = prefs.getString(KEY_LIVE_SERVER_URL, "");
+            if (baseUrl == null || baseUrl.trim().isEmpty()) {
+                baseUrl = prefs.getString("cfg_car_app_server_url", "");
+            }
+            if (!shouldUseLiveOta(baseUrl, cacheDir)) {
+                return null;
+            }
             if (baseUrl != null && !baseUrl.trim().isEmpty()) {
                 URL url = new URL(baseUrl.trim() + path + "?_ota=" + System.currentTimeMillis());
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();

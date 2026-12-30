@@ -1157,11 +1157,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
       state.activeTab = viewId;
 
-      if (viewId === 'scanner') {
+      if (viewId === 'login') {
+        if (typeof fetchServerStatus === 'function') fetchServerStatus();
+      } else if (viewId === 'scanner') {
         loadCarRecords();
       } else if (viewId === 'users') {
         loadUsersList();
       } else if (viewId === 'sql-config') {
+        const androidServerEl = document.getElementById('android-api-server-ip');
+        if (androidServerEl) {
+          androidServerEl.value = safeStorageGet('localStorage', 'car_app_server_url') || getApiBase() || '';
+        }
+        if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
         fetchServerStatus();
       } else if (viewId === 'search') {
         // Do not auto-load records on view load to prevent heavy database/network lag.
@@ -1959,6 +1966,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showView('login');
       } else {
         updateSessionUI();
+        if (typeof fetchServerStatus === 'function') fetchServerStatus().catch(() => { });
         const perm = getEffectivePermission();
         let defaultView = (perm === 'data') ? 'car-details' : 'scanner';
         let hash = window.location.hash.replace('#', '') || defaultView;
@@ -2124,17 +2132,81 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    function updateLoginConnectionStatus(statusData, errMsg = null) {
+      const loginConnEl = document.getElementById('login-connection-status');
+      const savedUrl = (safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
+      const savedBranchName = (safeStorageGet('localStorage', 'activeBranchName') || '').trim();
+      const effectiveBase = (getApiBase() || '').trim();
+
+      if (errMsg) {
+        if (headerStatus) {
+          headerStatus.innerHTML = `<span style="color:#f87171; font-weight:700;">🔴 Server Offline</span>`;
+        }
+        if (loginConnEl) {
+          loginConnEl.style.background = 'rgba(239,68,68,0.14)';
+          loginConnEl.style.borderColor = 'rgba(239,68,68,0.45)';
+          loginConnEl.style.color = '#fca5a5';
+          const targetLabel = savedUrl || effectiveBase || 'سێرڤەر';
+          loginConnEl.innerHTML = `🔴 پەیوەندی بە سێرڤەر (${escapeHtml(targetLabel)}) نەکرا`;
+        }
+        return;
+      }
+
+      if (statusData && statusData.isSqlServerConnected) {
+        const matchedProfile = (statusData.savedServers || []).find(s => s.server === statusData.serverHost && s.database === statusData.dbName);
+        const labLabel = (statusData.branchName && String(statusData.branchName).trim())
+          ? String(statusData.branchName).trim()
+          : (savedBranchName || ((matchedProfile && matchedProfile.name)
+            ? matchedProfile.name
+            : (typeof getActiveLabName === 'function' ? getActiveLabName() : (statusData.dbName || 'Server'))));
+        const serverDisplay = savedUrl
+          ? savedUrl.replace(/^https?:\/\//i, '')
+          : ((statusData.serverHost && statusData.serverHost !== 'Protected-Server') ? statusData.serverHost : (effectiveBase ? effectiveBase.replace(/^https?:\/\//i, '') : ''));
+
+        if (headerStatus) {
+          headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected: ${escapeHtml(labLabel)}</span>`;
+        }
+        if (loginConnEl) {
+          loginConnEl.style.background = 'rgba(16,185,129,0.14)';
+          loginConnEl.style.borderColor = 'rgba(16,185,129,0.45)';
+          loginConnEl.style.color = '#34d399';
+          loginConnEl.innerHTML = `🟢 پەیوەستیت بە سێرڤەری داواکراو: <strong>${escapeHtml(labLabel)}</strong>${serverDisplay ? ` <span dir="ltr" style="opacity:0.9;">(${escapeHtml(serverDisplay)})</span>` : ''}`;
+        }
+      } else {
+        if (headerStatus) {
+          headerStatus.innerHTML = `<span style="color:var(--accent-amber); font-weight:700;">⚠️ Standby Mode</span>`;
+        }
+        if (loginConnEl) {
+          loginConnEl.style.background = 'rgba(245,158,11,0.14)';
+          loginConnEl.style.borderColor = 'rgba(245,158,11,0.45)';
+          loginConnEl.style.color = '#fbbf24';
+          if (savedUrl || savedBranchName) {
+            loginConnEl.innerHTML = `⚠️ Standby Mode — پەیوەندی بە داتابەیسی (${escapeHtml(savedBranchName || savedUrl)}) تەواو نەبووە`;
+          } else {
+            loginConnEl.innerHTML = `⚠️ Standby Mode — سێرڤەر و لق هەڵنەبژێردراوە (بە یوزەری Nazhad بچۆ ژوورەوە بۆ ڕێکخستن)`;
+          }
+        }
+      }
+    }
+
     async function fetchServerStatus() {
       try {
-        const res = await authFetch('/api/setup-status');
+        const res = await authFetch('/api/setup-status?t=' + Date.now());
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
         const data = await res.json();
         state.serverStatus = data;
-        if (data.branchName) {
+        if (data.branchName && String(data.branchName).trim()) {
           safeStorageSet('localStorage', 'activeBranchName', String(data.branchName).trim());
         }
+        if (data.branchCode && String(data.branchCode).trim()) {
+          safeStorageSet('localStorage', 'activeBranchCode', String(data.branchCode).trim());
+        }
         applyActiveLabNameToForms();
+        updateLoginConnectionStatus(data);
 
-        // Update Header Status
+        // Update Header Status / SQL Config Banner
         if (data.isSqlServerConnected) {
           const matchedProfile = (data.savedServers || []).find(s => s.server === data.serverHost && s.database === data.dbName);
           const labLabel = (data.branchName && String(data.branchName).trim())
@@ -2142,13 +2214,11 @@ document.addEventListener('DOMContentLoaded', () => {
             : (matchedProfile && matchedProfile.name)
               ? matchedProfile.name
               : (typeof getActiveLabName === 'function' ? getActiveLabName() : (data.dbName || 'Server'));
-          headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected: ${escapeHtml(labLabel)}</span>`;
           if (sqlStatusBanner) {
             sqlStatusBanner.className = 'config-status-banner connected';
             sqlStatusText.textContent = `Connected to: ${labLabel}`;
           }
         } else {
-          headerStatus.innerHTML = `<span style="color:var(--accent-amber); font-weight:700;">⚠️ Standby Mode</span>`;
           if (sqlStatusBanner) {
             sqlStatusBanner.className = 'config-status-banner error';
             sqlStatusText.textContent = data.lastSqlError || 'Not configured — enter details below';
@@ -2179,6 +2249,7 @@ document.addEventListener('DOMContentLoaded', () => {
           loadBranchConfigs(true);
         }
       } catch (err) {
+        updateLoginConnectionStatus(null, err.message || 'Offline');
         if (sqlStatusBanner) {
           sqlStatusBanner.className = 'config-status-banner error';
           sqlStatusText.textContent = '⚠️ پەیوەندی بە سێرڤەرەوە نەکرا';
@@ -2205,6 +2276,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnResetServerUrl) {
         btnResetServerUrl.addEventListener('click', async () => {
           safeStorageRemove('localStorage', 'car_app_server_url');
+          safeStorageRemove('localStorage', 'activeBranchId');
+          safeStorageRemove('localStorage', 'activeBranchName');
+          safeStorageRemove('localStorage', 'activeBranchCode');
+          safeStorageRemove('localStorage', 'activeBranchPrintProfile');
           if (androidServerInput) androidServerInput.value = '';
           syncResetServerBtnVisibility();
           await fetchServerStatus();
@@ -2235,12 +2310,14 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           try {
             let connectedOk = false;
+            let probeData = null;
             try {
               const probeCtrl = new AbortController();
               const probeTimer = setTimeout(() => probeCtrl.abort(), 4500);
               const testRes = await fetch(`${raw}/api/setup-status?t=${Date.now()}`, { cache: 'no-store', signal: probeCtrl.signal });
               clearTimeout(probeTimer);
               if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+              probeData = await testRes.json().catch(() => ({}));
               connectedOk = true;
             } catch (directErr) {
               if (!isAndroidApk()) {
@@ -2254,6 +2331,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!proxyRes.ok || !proxyData.success) {
                   throw new Error(proxyData.error || directErr.message || 'Connection failed');
                 }
+                probeData = proxyData.status || {};
                 connectedOk = true;
               } else {
                 throw directErr;
@@ -2262,17 +2340,39 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!connectedOk) throw new Error('Connection failed');
             safeStorageSet('localStorage', 'car_app_server_url', raw);
             safeStorageRemove('localStorage', 'activeBranchId');
+            safeStorageRemove('localStorage', 'activeBranchName');
+            safeStorageRemove('localStorage', 'activeBranchCode');
+            safeStorageRemove('localStorage', 'activeBranchPrintProfile');
+            window.__ACTIVE_BRANCH_PRINT_PROFILE = null;
+            if (probeData && probeData.branchName) {
+              safeStorageSet('localStorage', 'activeBranchName', String(probeData.branchName).trim());
+            }
+            if (probeData && probeData.branchCode) {
+              safeStorageSet('localStorage', 'activeBranchCode', String(probeData.branchCode).trim());
+            }
             if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
               window.AndroidBridge.setLiveServerUrl(raw);
             }
             if (androidServerInput) androidServerInput.value = raw;
             syncResetServerBtnVisibility();
-            if (sqlStatusBanner && sqlStatusText) {
-              sqlStatusBanner.className = 'config-status-banner connected';
-              sqlStatusText.textContent = `✅ پەیوەندی بە سەرکەوتوویی بەسترا (${raw}) — ئێستا لە خوارەوە لق هەڵبژێرە`;
-            }
+            await fetchServerStatus();
+            await loadActiveBranchPrintProfile(true);
+            applyActiveLabNameToForms();
             await loadBranchConfigs(false);
-            alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا لە لیستی لقەکاندا (خوارەوە) لق و داتابەیسی داواکراو هەڵبژێرە.`);
+            if (probeData && probeData.isSqlServerConnected) {
+              const bLabel = (probeData.branchName && String(probeData.branchName).trim()) || raw;
+              if (sqlStatusBanner && sqlStatusText) {
+                sqlStatusBanner.className = 'config-status-banner connected';
+                sqlStatusText.textContent = `Connected to: ${bLabel}`;
+              }
+              alert(`✅ پەیوەندی بە سێرڤەری (${bLabel} — ${raw}) پاشەکەوت کرا!\nئەگەر دەتەوێت لقێکی تر هەڵبژێریت لە خوارەوە هەڵیبژێرە، یان بە یوزەری خۆت بچۆ ژوورەوە.`);
+            } else {
+              if (sqlStatusBanner && sqlStatusText) {
+                sqlStatusBanner.className = 'config-status-banner connected';
+                sqlStatusText.textContent = `✅ سێرڤەر پاشەکەوت کرا (${raw}) — ئێستا لە خوارەوە لق هەڵبژێرە`;
+              }
+              alert(`✅ سێرڤەر پاشەکەوت کرا (${raw})!\nئێستا لە لیستی لقەکاندا (خوارەوە) لق و داتابەیسی داواکراو هەڵبژێرە.`);
+            }
           } catch (err) {
             if (sqlStatusBanner && sqlStatusText) {
               sqlStatusBanner.className = 'config-status-banner error';
@@ -2363,6 +2463,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const optionsHtml = `<option value="">-- لق هەڵبژێرە (${list.length} لق بەردەستە) --</option>` +
           list.map(b => `<option value="${escapeHtml(String(b.id))}">${escapeHtml(b.branch_code)} — ${escapeHtml(b.branch_name)} [${escapeHtml(b.server_ip)}]</option>`).join('');
         cfgBranchSelect.innerHTML = optionsHtml;
+        const savedBranchId = (safeStorageGet('localStorage', 'activeBranchId') || '').trim();
+        if (savedBranchId && list.some(b => String(b.id) === savedBranchId)) {
+          cfgBranchSelect.value = savedBranchId;
+        }
         const bcEditSel = document.getElementById('bc-select-edit');
         if (bcEditSel) bcEditSel.innerHTML = optionsHtml;
         const adminBcMgr = document.getElementById('admin-branch-configs-manager');
@@ -2384,51 +2488,79 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('⚠️ ناونیشانی سێرڤەری ئەم لقە نەدۆزرایەوە!');
         return;
       }
-      const targetUrl = `http://${String(picked.server_ip).trim()}:3002`;
-      if (androidServerInput) androidServerInput.value = targetUrl;
+      const directUrl = `http://${String(picked.server_ip).trim()}:3002`;
+      const savedBase = (safeStorageGet('localStorage', 'car_app_server_url') || getApiBase() || '').trim().replace(/\/+$/, '');
+      const candidateUrls = Array.from(new Set([directUrl, savedBase].filter(u => u && /^https?:\/\//i.test(u))));
+      const branchIdStr = String(picked.id);
+
+      if (androidServerInput) androidServerInput.value = directUrl;
       if (sqlStatusBanner && sqlStatusText) {
         sqlStatusBanner.className = 'config-status-banner';
-        sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${targetUrl})...`;
+        sqlStatusText.textContent = `⏳ بەستنەوە بە ${picked.branch_name} (${directUrl})...`;
       }
       try {
-        const branchIdStr = String(picked.id);
-        let connectedOk = false;
-        try {
-          const testRes = await fetch(`${targetUrl}/api/setup-status?t=${Date.now()}`, {
-            cache: 'no-store',
-            headers: { 'X-Branch-Id': branchIdStr }
-          });
-          if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
-          connectedOk = true;
-        } catch (directErr) {
-          if (!isAndroidApk()) {
-            const proxyRes = await fetch('/api/central-hub/probe', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: targetUrl }),
-              cache: 'no-store'
+        let finalTargetUrl = directUrl;
+        let statusData = null;
+        let lastErr = null;
+
+        for (const candUrl of candidateUrls) {
+          try {
+            const ctrl = new AbortController();
+            const tmr = setTimeout(() => ctrl.abort(), 5500);
+            const testRes = await fetch(`${candUrl}/api/setup-status?t=${Date.now()}`, {
+              cache: 'no-store',
+              headers: { 'X-Branch-Id': branchIdStr },
+              signal: ctrl.signal
             });
-            const proxyData = await proxyRes.json().catch(() => ({}));
-            if (!proxyRes.ok || !proxyData.success) {
-              throw new Error(proxyData.error || directErr.message || 'Connection failed');
+            clearTimeout(tmr);
+            if (!testRes.ok) throw new Error('HTTP ' + testRes.status);
+            const json = await testRes.json().catch(() => ({}));
+            if (json && json.isSqlServerConnected === false) {
+              throw new Error(json.lastSqlError || `سێرڤەری ${candUrl} نەیتوانی پەیوەندی بە داتابەیسی (${picked.branch_name}) بکات`);
             }
-            connectedOk = true;
-          } else {
-            throw directErr;
+            finalTargetUrl = candUrl;
+            statusData = json;
+            break;
+          } catch (directErr) {
+            if (!isAndroidApk() && candUrl === directUrl) {
+              try {
+                const proxyRes = await fetch('/api/central-hub/probe', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ url: candUrl }),
+                  cache: 'no-store'
+                });
+                const proxyData = await proxyRes.json().catch(() => ({}));
+                if (proxyRes.ok && proxyData.success) {
+                  finalTargetUrl = candUrl;
+                  statusData = proxyData.status || {};
+                  break;
+                }
+              } catch (_) { }
+            }
+            lastErr = directErr;
           }
         }
-        if (!connectedOk) throw new Error('Connection failed');
-        safeStorageSet('localStorage', 'car_app_server_url', targetUrl);
-        safeStorageSet('localStorage', 'activeBranchId', branchIdStr);
-        if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
-        if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
-          window.AndroidBridge.setLiveServerUrl(targetUrl);
+
+        if (!statusData) {
+          throw lastErr || new Error('Connection failed');
         }
+
+        safeStorageSet('localStorage', 'car_app_server_url', finalTargetUrl);
+        safeStorageSet('localStorage', 'activeBranchId', branchIdStr);
         if (picked.branch_name) {
           safeStorageSet('localStorage', 'activeBranchName', String(picked.branch_name).trim());
         }
         if (picked.branch_code) {
           safeStorageSet('localStorage', 'activeBranchCode', String(picked.branch_code).trim());
+        }
+        safeStorageRemove('localStorage', 'activeBranchPrintProfile');
+        window.__ACTIVE_BRANCH_PRINT_PROFILE = null;
+
+        if (androidServerInput) androidServerInput.value = finalTargetUrl;
+        if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
+        if (window.AndroidBridge && typeof window.AndroidBridge.setLiveServerUrl === 'function') {
+          window.AndroidBridge.setLiveServerUrl(finalTargetUrl);
         }
         if (sqlStatusBanner && sqlStatusText) {
           sqlStatusBanner.className = 'config-status-banner connected';
@@ -2436,19 +2568,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         await loadActiveBranchPrintProfile(true);
         applyActiveLabNameToForms();
-        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name} — ${finalTargetUrl})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
         state.currentUser = null;
         state.sessionToken = '';
         safeStorageRemove('sessionStorage', 'car_app_user');
         safeStorageRemove('sessionStorage', 'car_app_token');
         updateSessionUI();
+        updateLoginConnectionStatus({
+          isSqlServerConnected: true,
+          branchName: picked.branch_name,
+          branchCode: picked.branch_code,
+          serverHost: finalTargetUrl
+        });
         showView('login');
       } catch (err) {
         if (sqlStatusBanner && sqlStatusText) {
           sqlStatusBanner.className = 'config-status-banner error';
-          sqlStatusText.textContent = `❌ پەیوەندی بە ${targetUrl} نەکرا`;
+          sqlStatusText.textContent = `❌ پەیوەندی بە ${directUrl} نەکرا`;
         }
-        alert(`⚠️ پەیوەندی بە ${targetUrl} نەکرا: ${err.message}\nدڵنیابە پۆرتی 3002 لەسەر سێرڤەری ئەم لقە کراوەتەوە.`);
+        alert(`⚠️ پەیوەندی بە ${directUrl} نەکرا: ${err.message}\nدڵنیابە پۆرتی 3002 لەسەر سێرڤەری ئەم لقە کراوەتەوە و داتابەیس کاردەکات.`);
       }
     }
 
@@ -2948,7 +3086,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       if (!window.__IS_NATIVE_WEBVIEW2 && payload.server && !payload.server.startsWith('127.') && !payload.server.startsWith('localhost')) {
-        localStorage.setItem('car_app_server_url', 'http://' + payload.server + ':3002');
+        safeStorageSet('localStorage', 'car_app_server_url', 'http://' + payload.server + ':3002');
       }
 
       sqlStatusBanner.className = 'config-status-banner connected';
@@ -8158,7 +8296,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadActiveBranchPrintProfile(forceRefresh = false) {
       let cachedProfile = null;
       try {
-        const cached = localStorage.getItem('activeBranchPrintProfile');
+        const cached = safeStorageGet('localStorage', 'activeBranchPrintProfile');
         if (cached) {
           cachedProfile = JSON.parse(cached);
           if (cachedProfile) {
@@ -8195,9 +8333,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (prof.branch_code) {
               safeStorageSet('localStorage', 'activeBranchCode', String(prof.branch_code).trim());
             }
-            try {
-              localStorage.setItem('activeBranchPrintProfile', JSON.stringify(prof));
-            } catch (_) { }
+            safeStorageSet('localStorage', 'activeBranchPrintProfile', JSON.stringify(prof));
             applyActiveLabNameToForms();
           }
         }

@@ -1,7 +1,7 @@
 {
-  "version": "1.9.10",
-  "build": 1445,
+  "version": "1.9.11",
+  "build": 1446,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.10: Archive scanner text-change search, mobile camera 1D Code 128 autofocus/ZXing fix, and central-search azService SQL pool fallback",
-  "lastSha": "v1.9.10-scanner-and-central-fix"
+  "description": "v1.9.11: Fix Android server/branch persistence, branch-aware /api/setup-status & /api/login, login connection banner, and safe OTA version guard",
+  "lastSha": "v1.9.11-android-config-fix"
 }
