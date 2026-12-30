@@ -770,15 +770,32 @@ function saveLocalConfig() {
 
 const PRINT_PROFILE_CACHE_PATH = path.join(path.dirname(CONFIG_PATH), 'branch-print-profile.json');
 let cachedBranchPrintProfile = null;
+const branchPrintProfileCacheMap = new Map();
 try {
   if (fs.existsSync(PRINT_PROFILE_CACHE_PATH)) {
     cachedBranchPrintProfile = JSON.parse(fs.readFileSync(PRINT_PROFILE_CACHE_PATH, 'utf8'));
+    if (cachedBranchPrintProfile) {
+      if (cachedBranchPrintProfile.branch_code) branchPrintProfileCacheMap.set(String(cachedBranchPrintProfile.branch_code).trim().toLowerCase(), cachedBranchPrintProfile);
+      if (cachedBranchPrintProfile.branch_name) branchPrintProfileCacheMap.set(String(cachedBranchPrintProfile.branch_name).trim().toLowerCase(), cachedBranchPrintProfile);
+    }
   }
 } catch (_) {
   cachedBranchPrintProfile = null;
 }
 
-function savePrintProfileCache(profile) {
+function getCachedPrintProfileForKey(key) {
+  const k = String(key || '').trim().toLowerCase();
+  if (k && branchPrintProfileCacheMap.has(k)) return branchPrintProfileCacheMap.get(k);
+  if (matchesPrintProfileKey(cachedBranchPrintProfile, k)) return cachedBranchPrintProfile;
+  return null;
+}
+
+function savePrintProfileCache(profile, writeDisk = true) {
+  if (profile) {
+    if (profile.branch_code) branchPrintProfileCacheMap.set(String(profile.branch_code).trim().toLowerCase(), profile);
+    if (profile.branch_name) branchPrintProfileCacheMap.set(String(profile.branch_name).trim().toLowerCase(), profile);
+  }
+  if (!writeDisk) return;
   cachedBranchPrintProfile = profile || null;
   try {
     if (profile) {
@@ -2100,7 +2117,7 @@ function isApiThrottled(clientIp) {
     record.count++;
   }
   apiRateLimits.set(clientIp, record);
-  return record.count > 300; // max 300 requests per minute per IP
+  return record.count > 3000; // supports 30+ concurrent users behind a single branch office NAT IP
 }
 
 // Periodic cleanup of expired sessions, login attempts, and rate limit entries
@@ -2168,6 +2185,15 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
     branchConfigCache.set(cacheKey, cached);
   }
   const branch = cached.branch;
+  if (isSqlServerConnected && dbConfig) {
+    const localDb = String(dbConfig.database || '').trim().toLowerCase();
+    const localCode = String(dbConfig.branchCode || '').trim().toLowerCase();
+    const branchDb = String(branch.database_name || '').trim().toLowerCase();
+    const branchCode = String(branch.branch_code || '').trim().toLowerCase();
+    if (localDb && branchDb === localDb && (!localCode || !branchCode || localCode === branchCode)) {
+      return null;
+    }
+  }
   const poolKey = `${branch.id}:${branch.server_ip}:${branch.database_name}:${branch.port || 1433}`;
   let entry = branchPoolCache.get(poolKey);
   if (entry && entry.pool && entry.pool.connected) {
@@ -2182,9 +2208,12 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
     const rawHost = String(branch.server_ip).trim();
     const localDbHost = String(dbConfig.server || '').trim().toLowerCase();
     const localAzHost = String(process.env.AZ_SERVER || '').trim().toLowerCase();
+    const runtimeAzHost = String((azService && azService.config && azService.config.server) || '').trim().toLowerCase();
     const isThisLocalCentralHost = (
       rawHost === '62.201.232.190' &&
-      (['127.0.0.1', 'localhost', '.'].includes(localDbHost) || ['127.0.0.1', 'localhost', '.'].includes(localAzHost))
+      (['127.0.0.1', 'localhost', '.'].includes(localDbHost) ||
+       ['127.0.0.1', 'localhost', '.'].includes(localAzHost) ||
+       ['127.0.0.1', 'localhost', '.'].includes(runtimeAzHost))
     );
     const primaryHost = isThisLocalCentralHost ? '127.0.0.1' : rawHost;
     const makePool = (host, timeoutMs = 10000) => {
@@ -2196,11 +2225,14 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
         port: parseInt(branch.port, 10) || 1433,
         connectionTimeout: timeoutMs,
         requestTimeout: 30000,
-        pool: { max: 50, min: 2, idleTimeoutMillis: 30000 },
+        pool: { max: 40, min: 0, idleTimeoutMillis: 30000 },
         options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true }
       });
       p.on('error', (poolErr) => {
         console.warn(`Branch pool error (${poolKey}):`, poolErr && poolErr.message ? poolErr.message : poolErr);
+        if (!p.connected) {
+          branchPoolCache.delete(poolKey);
+        }
       });
       return p;
     };
@@ -3076,29 +3108,33 @@ function handleHttpRequest(req, res, clientIp) {
     return;
   }
 
-  // --- API 5.5a: ACTIVE BRANCH PRINT PROFILE (header_pic, footer_pic, manager_name FROM dbo.BranchConfigs WITH LOCAL DISK CACHE) ---
+  // --- API 5.5a: ACTIVE BRANCH PRINT PROFILE (header_pic, footer_pic, manager_name FROM dbo.BranchConfigs WITH PER-BRANCH CACHE) ---
   if (pathname === '/api/branch-print-profile' && req.method === 'GET') {
-    const key = String(parsedUrl.query.branchCode || dbConfig.branchCode || dbConfig.branchId || dbConfig.branchName || '').trim();
+    const requestedBranchCode = String(parsedUrl.query.branchCode || '').trim();
+    const headerBranchName = String((req.headers && req.headers['x-branch-name']) || '').trim();
+    const key = String(requestedBranchCode || headerBranchName || dbConfig.branchCode || dbConfig.branchId || dbConfig.branchName || '').trim();
     const forceRefresh = parsedUrl.query.refresh === '1';
+    const isLocalBranchProfile = !requestedBranchCode || matchesPrintProfileKey({ branch_code: dbConfig.branchCode, branch_name: dbConfig.branchName }, key);
     if (!key) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ success: true, profile: cachedBranchPrintProfile || null, cached: !!cachedBranchPrintProfile }));
     }
-    if (!forceRefresh && matchesPrintProfileKey(cachedBranchPrintProfile, key)) {
+    const memCached = getCachedPrintProfileForKey(key);
+    if (!forceRefresh && memCached) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ success: true, profile: cachedBranchPrintProfile, cached: true }));
+      return res.end(JSON.stringify({ success: true, profile: memCached, cached: true }));
     }
     azService.getBranchPrintProfile(key).then(profile => {
       if (profile) {
-        savePrintProfileCache(profile);
+        savePrintProfileCache(profile, isLocalBranchProfile);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ success: true, profile, cached: false }));
       }
-      const fallback = matchesPrintProfileKey(cachedBranchPrintProfile, key) ? cachedBranchPrintProfile : null;
+      const fallback = getCachedPrintProfileForKey(key);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ success: true, profile: fallback, cached: !!fallback }));
     }).catch(() => {
-      const fallback = matchesPrintProfileKey(cachedBranchPrintProfile, key) ? cachedBranchPrintProfile : null;
+      const fallback = getCachedPrintProfileForKey(key);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ success: true, profile: fallback, cached: !!fallback }));
     });

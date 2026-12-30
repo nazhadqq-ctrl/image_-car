@@ -1,7 +1,7 @@
 {
-  "version": "1.9.11",
-  "build": 1446,
+  "version": "1.9.12",
+  "build": 1447,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.11: Fix Android server/branch persistence, branch-aware /api/setup-status & /api/login, login connection banner, and safe OTA version guard",
-  "lastSha": "v1.9.11-android-config-fix"
+  "description": "v1.9.12: Harden 23-branch pooling, NAT loopback fast-path, per-branch print profile cache, Android pref sync & login retry",
+  "lastSha": "v1.9.12-23branch-hardening"
 }

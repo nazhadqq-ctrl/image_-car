@@ -39,6 +39,23 @@ document.addEventListener('DOMContentLoaded', () => {
         try { window.AndroidBridge.removePref(key); } catch (_) { }
       }
     }
+    // Bidirectional sync of critical connection keys between localStorage and Android SharedPreferences
+    (function syncAndroidNativePrefs() {
+      if (!(window.AndroidBridge && typeof window.AndroidBridge.getPref === 'function' && typeof window.AndroidBridge.setPref === 'function')) return;
+      ['car_app_server_url', 'activeBranchId', 'activeBranchName', 'activeBranchCode'].forEach((k) => {
+        try {
+          const nativeVal = String(window.AndroidBridge.getPref(k) || '').trim();
+          let webVal = '';
+          try { webVal = String(window.localStorage.getItem(k) || '').trim(); } catch (_) { }
+          if (nativeVal && !webVal) {
+            try { window.localStorage.setItem(k, nativeVal); } catch (_) { }
+            __memStorage.set('localStorage:' + k, nativeVal);
+          } else if (webVal && !nativeVal) {
+            window.AndroidBridge.setPref(k, webVal);
+          }
+        } catch (_) { }
+      });
+    })();
     // Professional Log Filtering for Production
     if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       console.log = function () { };
@@ -2146,8 +2163,10 @@ document.addEventListener('DOMContentLoaded', () => {
           loginConnEl.style.background = 'rgba(239,68,68,0.14)';
           loginConnEl.style.borderColor = 'rgba(239,68,68,0.45)';
           loginConnEl.style.color = '#fca5a5';
+          loginConnEl.style.cursor = 'pointer';
+          loginConnEl.onclick = () => fetchServerStatus();
           const targetLabel = savedUrl || effectiveBase || 'سێرڤەر';
-          loginConnEl.innerHTML = `🔴 پەیوەندی بە سێرڤەر (${escapeHtml(targetLabel)}) نەکرا`;
+          loginConnEl.innerHTML = `🔴 پەیوەندی بە سێرڤەر (${escapeHtml(targetLabel)}) نەکرا <span style="text-decoration:underline; margin-right:4px;">(🔄 پشکنینەوە)</span>`;
         }
         return;
       }
@@ -2189,11 +2208,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    async function fetchServerStatus() {
+    let __statusRetryTimer = null;
+    async function fetchServerStatus(isRetry = false) {
       try {
         const res = await authFetch('/api/setup-status?t=' + Date.now());
         if (!res.ok) {
           throw new Error('HTTP ' + res.status);
+        }
+        if (__statusRetryTimer) {
+          clearTimeout(__statusRetryTimer);
+          __statusRetryTimer = null;
         }
         const data = await res.json();
         state.serverStatus = data;
@@ -2250,6 +2274,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch (err) {
         updateLoginConnectionStatus(null, err.message || 'Offline');
+        if (!isRetry && state.activeTab === 'login') {
+          if (__statusRetryTimer) clearTimeout(__statusRetryTimer);
+          __statusRetryTimer = setTimeout(() => {
+            if (state.activeTab === 'login') fetchServerStatus(true);
+          }, 2500);
+        }
         if (sqlStatusBanner) {
           sqlStatusBanner.className = 'config-status-banner error';
           sqlStatusText.textContent = '⚠️ پەیوەندی بە سێرڤەرەوە نەکرا';
@@ -2568,7 +2598,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         await loadActiveBranchPrintProfile(true);
         applyActiveLabNameToForms();
-        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name} — ${finalTargetUrl})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.`);
+        let versionWarn = '';
+        try {
+          const minBuild = (window.APP_CONFIG && window.APP_CONFIG.appBuild) ? Number(window.APP_CONFIG.appBuild) : 1446;
+          const verRes = await fetch(`${finalTargetUrl}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
+          if (verRes.ok) {
+            const verJson = await verRes.json().catch(() => ({}));
+            if (verJson && Number(verJson.build || 0) > 0 && Number(verJson.build) < minBuild) {
+              versionWarn = `\n⚠️ تێبینی: ئەم سێرڤەرە لەسەر وەشانی کۆنە (Build ${verJson.build}) — تکایە ئاپدەیتی بکە بۆ کارکردنی تەواو.`;
+            }
+          }
+        } catch (_) { }
+        alert(`✅ لقەکە بەسترایەوە (${picked.branch_name} — ${finalTargetUrl})!\nئێستا بە یوزەر و پاسۆردی خۆت بچۆ ژوورەوە.${versionWarn}`);
         state.currentUser = null;
         state.sessionToken = '';
         safeStorageRemove('sessionStorage', 'car_app_user');
@@ -8460,6 +8501,20 @@ document.addEventListener('DOMContentLoaded', () => {
           setTimeout(checkAndReload, 2500);
 
         } else if (data.success && !data.hasUpdate) {
+          // If Android APK WebView is behind the server's build, reload immediately to pull live OTA assets
+          if (isAndroidApk()) {
+            try {
+              const verRes = await fetch(`${getApiBase()}/api/system/version?t=${Date.now()}`, { cache: 'no-store' });
+              if (verRes.ok) {
+                const verData = await verRes.json().catch(() => ({}));
+                const localBuild = (window.APP_CONFIG && Number(window.APP_CONFIG.appBuild)) || 0;
+                if (verData && Number(verData.build || 0) > localBuild) {
+                  window.location.href = window.location.origin + window.location.pathname + '?t=' + Date.now();
+                  return;
+                }
+              }
+            } catch (_) { }
+          }
           // Already latest version
           const latestHtml = `
           <div style="font-size:1.05rem; font-weight:800; margin-bottom:0.3rem; color:#38bdf8;">
