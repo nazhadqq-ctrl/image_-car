@@ -2151,9 +2151,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateLoginConnectionStatus(statusData, errMsg = null) {
       const loginConnEl = document.getElementById('login-connection-status');
-      const savedUrl = (safeStorageGet('localStorage', 'car_app_server_url') || '').trim();
       const savedBranchName = (safeStorageGet('localStorage', 'activeBranchName') || '').trim();
-      const effectiveBase = (getApiBase() || '').trim();
 
       if (errMsg) {
         if (headerStatus) {
@@ -2165,8 +2163,8 @@ document.addEventListener('DOMContentLoaded', () => {
           loginConnEl.style.color = '#fca5a5';
           loginConnEl.style.cursor = 'pointer';
           loginConnEl.onclick = () => fetchServerStatus();
-          const targetLabel = savedUrl || effectiveBase || 'سێرڤەر';
-          loginConnEl.innerHTML = `🔴 پەیوەندی بە سێرڤەر (${escapeHtml(targetLabel)}) نەکرا <span style="text-decoration:underline; margin-right:4px;">(🔄 پشکنینەوە)</span>`;
+          const targetLabel = savedBranchName || 'سێرڤەر';
+          loginConnEl.innerHTML = `🔴 پەیوەندی بە ${escapeHtml(targetLabel)} نەکرا <span style="text-decoration:underline; margin-right:4px;">(🔄 پشکنینەوە)</span>`;
         }
         return;
       }
@@ -2178,9 +2176,6 @@ document.addEventListener('DOMContentLoaded', () => {
           : (savedBranchName || ((matchedProfile && matchedProfile.name)
             ? matchedProfile.name
             : (typeof getActiveLabName === 'function' ? getActiveLabName() : (statusData.dbName || 'Server'))));
-        const serverDisplay = savedUrl
-          ? savedUrl.replace(/^https?:\/\//i, '')
-          : ((statusData.serverHost && statusData.serverHost !== 'Protected-Server') ? statusData.serverHost : (effectiveBase ? effectiveBase.replace(/^https?:\/\//i, '') : ''));
 
         if (headerStatus) {
           headerStatus.innerHTML = `<span style="color:var(--accent-emerald); font-weight:700;">🟢 Server connected: ${escapeHtml(labLabel)}</span>`;
@@ -2189,7 +2184,9 @@ document.addEventListener('DOMContentLoaded', () => {
           loginConnEl.style.background = 'rgba(16,185,129,0.14)';
           loginConnEl.style.borderColor = 'rgba(16,185,129,0.45)';
           loginConnEl.style.color = '#34d399';
-          loginConnEl.innerHTML = `🟢 پەیوەستیت بە سێرڤەری داواکراو: <strong>${escapeHtml(labLabel)}</strong>${serverDisplay ? ` <span dir="ltr" style="opacity:0.9;">(${escapeHtml(serverDisplay)})</span>` : ''}`;
+          loginConnEl.style.cursor = 'default';
+          loginConnEl.onclick = null;
+          loginConnEl.innerHTML = `🟢 پەیوەستیت بە سێرڤەری داواکراو: <strong>${escapeHtml(labLabel)}</strong>`;
         }
       } else {
         if (headerStatus) {
@@ -2199,8 +2196,10 @@ document.addEventListener('DOMContentLoaded', () => {
           loginConnEl.style.background = 'rgba(245,158,11,0.14)';
           loginConnEl.style.borderColor = 'rgba(245,158,11,0.45)';
           loginConnEl.style.color = '#fbbf24';
-          if (savedUrl || savedBranchName) {
-            loginConnEl.innerHTML = `⚠️ Standby Mode — پەیوەندی بە داتابەیسی (${escapeHtml(savedBranchName || savedUrl)}) تەواو نەبووە`;
+          loginConnEl.style.cursor = 'pointer';
+          loginConnEl.onclick = () => fetchServerStatus();
+          if (savedBranchName) {
+            loginConnEl.innerHTML = `⚠️ Standby Mode — پەیوەندی بە داتابەیسی (${escapeHtml(savedBranchName)}) تەواو نەبووە`;
           } else {
             loginConnEl.innerHTML = `⚠️ Standby Mode — سێرڤەر و لق هەڵنەبژێردراوە (بە یوزەری Nazhad بچۆ ژوورەوە بۆ ڕێکخستن)`;
           }

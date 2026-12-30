@@ -1,7 +1,7 @@
 {
-  "version": "1.9.12",
-  "build": 1447,
+  "version": "1.9.13",
+  "build": 1448,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.12: Harden 23-branch pooling, NAT loopback fast-path, per-branch print profile cache, Android pref sync & login retry",
-  "lastSha": "v1.9.12-23branch-hardening"
+  "description": "v1.9.13: Hide server IP from login connection status banner for security",
+  "lastSha": "v1.9.13-hide-login-ip"
 }
