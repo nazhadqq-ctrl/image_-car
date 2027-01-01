@@ -280,6 +280,17 @@ async function checkForUpdates(force = false) {
       }
       updatedFiles.push(relPath);
 
+      if (updateSource === 'github' && fs.existsSync(path.join(rootResolved, 'updates-repo'))) {
+        try {
+          const hubPath = path.resolve(path.join(rootResolved, 'updates-repo'), relPath);
+          if (hubPath.startsWith(path.resolve(rootResolved, 'updates-repo') + path.sep)) {
+            const hubDir = path.dirname(hubPath);
+            if (!fs.existsSync(hubDir)) fs.mkdirSync(hubDir, { recursive: true });
+            fs.writeFileSync(hubPath, content);
+          }
+        } catch (_) {}
+      }
+
       // If auto-updater.js itself changed, enqueue any newly added safe files immediately
       if (relPath === 'auto-updater.js') {
         try {
@@ -305,6 +316,10 @@ async function checkForUpdates(force = false) {
   if (remoteVer) {
     try {
       fs.writeFileSync(path.join(__dirname, 'version.json'), JSON.stringify(remoteVer, null, 2), 'utf8');
+      const hubVerPath = path.join(__dirname, 'updates-repo', 'version.json');
+      if (updateSource === 'github' && fs.existsSync(path.join(__dirname, 'updates-repo'))) {
+        fs.writeFileSync(hubVerPath, JSON.stringify(remoteVer, null, 2), 'utf8');
+      }
     } catch (e) {}
   }
 

@@ -2616,6 +2616,7 @@ function handleHttpRequest(req, res, clientIp) {
       rawRel === 'auto-updater.js' ||
       rawRel === 'github-sync.js' ||
       rawRel === 'central-sync.js' ||
+      rawRel === 'local-backup.js' ||
       rawRel === 'app-release.apk' ||
       rawRel === 'CarManagement.exe' ||
       rawRel === 'Start-App.exe' ||
