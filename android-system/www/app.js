@@ -7456,6 +7456,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
+    let highlightedDefectIdx = 0;
     function renderDefectsComboboxMenu(filterText = '') {
       if (!dfXxMenu) return;
       const list = getActiveDefectsList();
@@ -7466,17 +7467,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rawFilter) {
         if (/^\d+$/.test(rawFilter)) {
           const num = parseInt(rawFilter);
-          filtered = list.filter(item => item.id === num || String(item.id).startsWith(rawFilter) || normalizeKurdish(item.Xx_).includes(nQ));
+          filtered = list.filter(item => item.id === num || String(item.id).startsWith(rawFilter) || normalizeKurdish(item.Xx_).startsWith(nQ));
         } else {
-          filtered = list.filter(item => normalizeKurdish(item.Xx_).includes(nQ));
+          filtered = list.filter(item => normalizeKurdish(item.Xx_).startsWith(nQ));
         }
       }
 
+      highlightedDefectIdx = filtered.length > 0 ? 0 : -1;
       if (filtered.length === 0) {
         dfXxMenu.innerHTML = `<div class="custom-dropdown-empty">دەتوانیت هەر ئەم کەموکوڕییە بنووسیت: "<strong>${escapeHtml(rawFilter)}</strong>"</div>`;
       } else {
-        dfXxMenu.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" data-value="${escapeHtml(item.Xx_)}">
+        dfXxMenu.innerHTML = filtered.map((item, idx) => `
+        <div class="custom-dropdown-item ${idx === 0 ? 'highlighted-item' : ''}" data-value="${escapeHtml(item.Xx_)}" style="${idx === 0 ? 'background: rgba(245, 158, 11, 0.18);' : ''}">
           <span><strong style="color:var(--accent-amber); font-family:monospace;">#${item.id}</strong> ── ${escapeHtml(item.Xx_)}</span>
           <span style="font-size:0.75rem; color:var(--text-muted); opacity:0.5;">✓</span>
         </div>
@@ -7528,7 +7530,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (dfXxInput && dfXxMenu) {
-      let highlightedDefectIdx = 0;
       dfXxInput.addEventListener('focus', () => renderDefectsComboboxMenu(dfXxInput.value.trim()));
       const debouncedRenderDefectsComboboxMenu = debounce((val) => renderDefectsComboboxMenu(val), 150);
       dfXxInput.addEventListener('click', () => debouncedRenderDefectsComboboxMenu(dfXxInput.value.trim()));
@@ -7549,6 +7550,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (items.length > 0) {
             highlightedDefectIdx = (highlightedDefectIdx + 1) % items.length;
             items.forEach((it, idx) => {
+              it.classList.toggle('highlighted-item', idx === highlightedDefectIdx);
               it.style.background = (idx === highlightedDefectIdx) ? 'rgba(245, 158, 11, 0.25)' : '';
               if (idx === highlightedDefectIdx) it.scrollIntoView({ block: 'nearest' });
             });
@@ -7563,6 +7565,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (items.length > 0) {
             highlightedDefectIdx = (highlightedDefectIdx - 1 + items.length) % items.length;
             items.forEach((it, idx) => {
+              it.classList.toggle('highlighted-item', idx === highlightedDefectIdx);
               it.style.background = (idx === highlightedDefectIdx) ? 'rgba(245, 158, 11, 0.25)' : '';
               if (idx === highlightedDefectIdx) it.scrollIntoView({ block: 'nearest' });
             });

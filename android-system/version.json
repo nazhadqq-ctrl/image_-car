@@ -1,7 +1,7 @@
 {
-  "version": "1.9.14",
-  "build": 1449,
+  "version": "1.9.15",
+  "build": 1450,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.14: Unified package across Desktop, Windows Tablet, iPhone Safari, and Android APK",
-  "lastSha": "v1.9.14-unified-all-platforms"
+  "description": "v1.9.15: Strict prefix-only (startsWith) auto-suggest in defects combobox (df-Xx_)",
+  "lastSha": "v1.9.15-defects-prefix-search"
 }
