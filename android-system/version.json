@@ -1,7 +1,7 @@
 {
-  "version": "1.9.17",
-  "build": 1452,
+  "version": "1.9.18",
+  "build": 1453,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.17: Central Update Hub auto-mirroring + local-backup.js OTA support + Daily Local LAN SQL Backup",
-  "lastSha": "v1.9.17-local-backup-hub-sync"
+  "description": "v1.9.18: Unified Central Update Hub sync + Daily Local LAN SQL Backup across all platforms",
+  "lastSha": "v1.9.18-unified-backup-release"
 }
