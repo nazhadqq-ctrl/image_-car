@@ -15,6 +15,8 @@ $files = @(
   "version.json",
   "package.json",
   "server.js",
+  "central-sync.js",
+  "local-backup.js",
   "auto-updater.js",
   "public/index.html",
   "public/app.js",

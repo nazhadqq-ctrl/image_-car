@@ -6,6 +6,7 @@ dist-server/
 .railwayignore
 config.json
 .env
+.central-backup-secret
 cloudflared.exe
 server-cert.pfx
 android-system/android/.gradle/

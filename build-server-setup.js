@@ -31,6 +31,7 @@ if (fs.existsSync(systemNodeExe)) {
 const filesToCopy = [
   'server.js',
   'central-sync.js',
+  'local-backup.js',
   'auto-updater.js',
   'github-sync.js',
   'version.json',
@@ -65,7 +66,7 @@ fs.mkdirSync(path.join(updatesRepoDir, 'public'), { recursive: true });
 fs.mkdirSync(path.join(updatesRepoDir, 'android-system', 'www'), { recursive: true });
 fs.mkdirSync(path.join(updatesRepoDir, 'android-system', 'android', 'app', 'src', 'main', 'assets', 'public'), { recursive: true });
 
-['version.json', 'package.json', 'server.js', 'auto-updater.js', 'github-sync.js', 'central-sync.js'].forEach((f) => {
+['version.json', 'package.json', 'server.js', 'auto-updater.js', 'github-sync.js', 'central-sync.js', 'local-backup.js'].forEach((f) => {
   const src = path.join(rootDir, f);
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(updatesRepoDir, f));
 });

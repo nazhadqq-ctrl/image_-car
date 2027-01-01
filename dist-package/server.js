@@ -32,6 +32,7 @@ const { execFile } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const bcrypt = require('bcryptjs');
 const centralSync = require('./central-sync');
+const localBackup = require('./local-backup');
 const branchContextStorage = new AsyncLocalStorage();
 
 // Prevent crash if stdout/stderr is detached or closed in GUI/background mode
@@ -324,6 +325,48 @@ function requireMasterAdmin(req, res) {
     return false;
   }
   return true;
+}
+
+const remoteBackupAuthCache = new Map();
+async function verifyLocalOrRemoteSession(req, sourceUrlHint = '') {
+  const localSess = verifySession(req);
+  if (localSess) return localSess;
+
+  const authHdr = String((req.headers && req.headers.authorization) || '').trim();
+  const bearer = authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : '';
+  const sourceUrl = String(
+    sourceUrlHint ||
+    (req.headers && req.headers['x-source-url']) ||
+    (typeof localBackupManager !== 'undefined' && localBackupManager ? localBackupManager.getConfig().sourceUrl : '') ||
+    ''
+  ).trim().replace(/\/+$/, '');
+  if (!bearer || !sourceUrl || !/^https?:\/\//i.test(sourceUrl)) return null;
+
+  const cacheKey = `${sourceUrl}|${crypto.createHash('sha256').update(bearer).digest('hex')}`;
+  const cached = remoteBackupAuthCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) return cached.session;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${sourceUrl}/api/verify-session`, {
+      headers: { 'Authorization': `Bearer ${bearer}` },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.valid) {
+      const sess = {
+        userId: data.userId,
+        username: data.username,
+        role: normalizeRoleName(data.role, data.username)
+      };
+      remoteBackupAuthCache.set(cacheKey, { session: sess, expiresAt: Date.now() + 5 * 60 * 1000 });
+      return sess;
+    }
+  } catch (_) {}
+  return null;
 }
 
 function getClientIp(req) {
@@ -997,6 +1040,57 @@ try {
   sql.Transaction.prototype = OrigSqlTransaction.prototype;
 } catch (e) {
   console.warn("MSSQL driver module load issue:", e.message);
+}
+
+const localBackupManager = sql
+  ? localBackup.createLocalBackupManager({
+      sql,
+      getDbConfig: () => dbConfig,
+      saveLocalConfig,
+      getLocalISODate,
+      getLocalISOTime
+    })
+  : null;
+if (localBackupManager) {
+  localBackupManager.startDailyScheduler();
+}
+
+const MAX_CONCURRENT_BACKUP_EXPORTS = 3;
+let activeBackupExportCount = 0;
+const backupExportWaitQueue = [];
+function acquireBackupExportSlot() {
+  if (activeBackupExportCount < MAX_CONCURRENT_BACKUP_EXPORTS) {
+    activeBackupExportCount++;
+    return Promise.resolve();
+  }
+  return new Promise(resolve => {
+    backupExportWaitQueue.push(resolve);
+  });
+}
+function releaseBackupExportSlot() {
+  const next = backupExportWaitQueue.shift();
+  if (next) {
+    next();
+  } else {
+    activeBackupExportCount = Math.max(0, activeBackupExportCount - 1);
+  }
+}
+function sendJsonMaybeGzip(req, res, statusCode, payloadObj) {
+  const raw = JSON.stringify(payloadObj);
+  const acceptEnc = String((req.headers && req.headers['accept-encoding']) || '').toLowerCase();
+  if (acceptEnc.includes('gzip') && Buffer.byteLength(raw, 'utf8') > 1024) {
+    try {
+      const gz = zlib.gzipSync(Buffer.from(raw, 'utf8'));
+      res.writeHead(statusCode, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Encoding': 'gzip',
+        'Vary': 'Accept-Encoding'
+      });
+      return res.end(gz);
+    } catch (_) {}
+  }
+  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+  return res.end(raw);
 }
 
 let isSqlServerConnected = false;
@@ -2259,8 +2353,53 @@ async function getBranchContextForRequest(branchIdRaw, branchNameRaw = '') {
   return { branch, pool: connectedPool };
 }
 
+const KASHF_PROXY_HOST = process.env.KASHF_PROXY_HOST || '127.0.0.1';
+const KASHF_PROXY_PORT = parseInt(process.env.KASHF_PROXY_PORT || '3000', 10);
+
+function proxyKashfRequest(clientReq, clientRes, clientIp) {
+  const headers = Object.assign({}, clientReq.headers);
+  headers['x-forwarded-for'] = clientIp || (clientReq.socket && clientReq.socket.remoteAddress) || '';
+  headers['x-forwarded-proto'] = (clientReq.socket && clientReq.socket.encrypted) ? 'https' : 'http';
+  if (clientReq.headers && clientReq.headers.host) {
+    headers['x-forwarded-host'] = clientReq.headers.host;
+  }
+
+  const proxyReq = http.request({
+    hostname: KASHF_PROXY_HOST,
+    port: KASHF_PROXY_PORT,
+    path: clientReq.url || '/kashf/',
+    method: clientReq.method,
+    headers
+  }, (proxyRes) => {
+    clientRes.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+    proxyRes.pipe(clientRes, { end: true });
+  });
+
+  proxyReq.on('error', (err) => {
+    console.warn(`⚠️ [KASHF PROXY] Upstream error (${KASHF_PROXY_HOST}:${KASHF_PROXY_PORT}): ${err.message}`);
+    if (!clientRes.headersSent) {
+      clientRes.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    if (!clientRes.writableEnded) {
+      clientRes.end(`TrafficCheck (/kashf) unavailable: ${err.message}`);
+    }
+  });
+
+  clientReq.on('aborted', () => {
+    proxyReq.destroy();
+  });
+
+  clientReq.pipe(proxyReq, { end: true });
+}
+
 const server = http.createServer((req, res) => {
   const clientIp = getClientIp(req);
+
+  // --- REVERSE PROXY FOR /kashf -> TrafficCheck (127.0.0.1:3000) ---
+  const rawReqUrl = String(req.url || '/');
+  if (rawReqUrl === '/kashf' || rawReqUrl.startsWith('/kashf/') || rawReqUrl.startsWith('/kashf?')) {
+    return proxyKashfRequest(req, res, clientIp);
+  }
 
   // --- AUTOMATIC GZIP COMPRESSION FOR TEXT/JSON/JS/CSS (>= 1KB) ---
   const acceptEnc = String((req.headers && req.headers['accept-encoding']) || '');
@@ -2344,7 +2483,8 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', reqOrigin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id, X-Branch-Name');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Branch-Id, X-Branch-Name, X-Backup-Token, X-Source-Url');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
@@ -2378,6 +2518,8 @@ const server = http.createServer((req, res) => {
     reqPathname === '/api/central-image-b64' ||
     reqPathname.startsWith('/api/system/') ||
     reqPathname.startsWith('/api/central-hub/') ||
+    reqPathname.startsWith('/api/central-backup/') ||
+    reqPathname.startsWith('/api/local-backup/') ||
     reqPathname.startsWith('/api/branch-config')
   );
   if ((branchIdHeader || branchNameHeader) && reqPathname.startsWith('/api/') && !skipBranchRouting) {
@@ -6333,14 +6475,46 @@ try {
 
   if (pathname === '/api/central-sync/trigger' && req.method === 'POST') {
     if (!requireMasterAdmin(req, res)) return;
-    if (!isSqlServerConnected || !sql) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'SQL Server is not connected' }));
-    }
     sanitizeBody(req, async (_err, body) => {
-      const result = await centralSync.syncBranchToCentral(sql, dbConfig, { todayOnly: !!(body && body.todayOnly) });
-      res.writeHead(result.ok || result.skipped ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(result));
+      try {
+        const settings = centralSync.getSyncSettings(dbConfig);
+        if (settings.centralUrl && settings.branchId) {
+          if (!isSqlServerConnected || !sql) {
+            res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ error: 'SQL Server is not connected' }));
+          }
+          const result = await centralSync.syncBranchToCentral(sql, dbConfig, { todayOnly: !!(body && body.todayOnly) });
+          res.writeHead(result.ok || result.skipped ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify(result));
+        }
+
+        const centralSql = await resolveCentralSqlPool();
+        if (!centralSql.available || !sql) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'SQL Server is not connected' }));
+        }
+        __cachedBranchCarDbs = null;
+        __cachedBranchCarDbsAt = 0;
+        const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+        if (settings.isCentralServer || branchDbs.length > 1) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({
+            ok: true,
+            mode: 'direct-cross-db',
+            branchDbCount: branchDbs.length
+          }));
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          skipped: true,
+          reason: 'ئەم سێرڤەرە لۆکاڵە و ناونیشانی سێرڤەری ناوەندی (CENTRAL_SYNC_URL) بۆ نەبەستراوە.'
+        }));
+      } catch (e) {
+        console.error('/api/central-sync/trigger error:', e);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.message || 'Central sync trigger failed' }));
+      }
     });
     return;
   }
@@ -6350,17 +6524,29 @@ try {
     (async () => {
       const settings = centralSync.getSyncSettings(dbConfig);
       let unsyncedCount = null;
-      if (isSqlServerConnected && sql) {
+      let branchDbCount = 0;
+      let directCrossDbAvailable = false;
+      if (isSqlServerConnected && sql && settings.centralUrl && settings.branchId) {
         try {
           const r = await sql.query`SELECT COUNT(*) AS cnt FROM dbo.CAR_ WHERE synced_at IS NULL`;
           unsyncedCount = (r.recordset && r.recordset[0]) ? r.recordset[0].cnt : 0;
         } catch (_) {}
       }
+      try {
+        const centralSql = await resolveCentralSqlPool();
+        if (centralSql.available && sql) {
+          const branchDbs = await getAllBranchCarDbs(centralSql.pool);
+          branchDbCount = branchDbs.length;
+          directCrossDbAvailable = branchDbCount > 1 || (settings.isCentralServer && branchDbCount > 0);
+        }
+      } catch (_) {}
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         branchId: settings.branchId || null,
         branchName: settings.branchName || null,
-        isCentralServer: settings.isCentralServer,
+        isCentralServer: settings.isCentralServer || directCrossDbAvailable,
+        directCrossDbAvailable,
+        branchDbCount,
         centralUrlConfigured: !!settings.centralUrl,
         intervalMs: settings.intervalMs,
         unsyncedCount,
@@ -6681,6 +6867,249 @@ try {
         res.end(JSON.stringify({ error: 'Failed to load image' }));
       }
     })();
+    return;
+  }
+
+  // --- SESSION VERIFICATION FOR LOCAL BACKUP AGENT ---
+  if (pathname === '/api/verify-session' && req.method === 'GET') {
+    const session = verifySession(req);
+    if (!session) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ valid: false }));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({
+      valid: true,
+      userId: session.userId,
+      username: session.username,
+      role: session.role
+    }));
+  }
+
+  // --- CENTRAL BACKUP SOURCE ENDPOINTS (RUNS ON 62.201.232.190 TO SERVE BRANCHES) ---
+  if (pathname === '/api/central-backup/issue-token' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return;
+    const session = verifySession(req);
+    sanitizeBody(req, async (err, body) => {
+      if (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+      }
+      try {
+        let reqBranchId = body && body.branchId != null && body.branchId !== '' ? body.branchId : null;
+        let reqBranchCode = String((body && body.branchCode) || '').trim();
+        let reqBranchName = String((body && body.branchName) || '').trim();
+
+        if (!reqBranchId && !reqBranchCode && !reqBranchName) {
+          reqBranchId = dbConfig.branchId || null;
+          reqBranchCode = dbConfig.branchCode || '';
+          reqBranchName = dbConfig.branchName || '';
+        }
+        if ((reqBranchId || reqBranchCode) && typeof azService !== 'undefined') {
+          try {
+            const azPool = await azService.getPool();
+            if (azPool) {
+              const b = reqBranchId
+                ? await azService.getBranchConfigById(Number(reqBranchId))
+                : await azService.getBranchConfigByCode(reqBranchCode);
+              if (b) {
+                reqBranchId = b.id;
+                reqBranchCode = b.branch_code || reqBranchCode;
+                reqBranchName = b.branch_name || reqBranchName;
+              }
+            }
+          } catch (_) {}
+        }
+
+        const issued = localBackup.issueCentralBackupToken({
+          branchId: reqBranchId,
+          branchCode: reqBranchCode,
+          branchName: reqBranchName,
+          issuedBy: (session && session.username) || 'admin'
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          ok: true,
+          token: issued.token,
+          branchId: issued.payload.branchId,
+          branchCode: issued.payload.branchCode,
+          branchName: issued.payload.branchName,
+          expiresAt: issued.payload.exp
+        }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.message || 'Failed to issue backup token' }));
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/central-backup/export' && req.method === 'GET') {
+    const providedBackupToken = String(req.headers['x-backup-token'] || '').trim();
+    const tokenPayload = providedBackupToken ? localBackup.verifyCentralBackupToken(providedBackupToken) : null;
+    if (!tokenPayload && !requireAdmin(req, res)) return;
+
+    const qTable = String(parsedUrl.query.table || 'manifest').trim();
+    const qAfterId = parseInt(parsedUrl.query.afterId, 10) || 0;
+    const qFromDate = String(parsedUrl.query.fromDate || '').trim();
+    const qLimit = parseInt(parsedUrl.query.limit, 10) || 0;
+    let qBranchId = String(parsedUrl.query.branchId || '').trim();
+    let qBranchCode = String(parsedUrl.query.branchCode || '').trim();
+
+    if (tokenPayload) {
+      if (tokenPayload.branchId != null && tokenPayload.branchId !== '') {
+        if (qBranchId && String(qBranchId) !== String(tokenPayload.branchId)) {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Backup token is locked to another branch' }));
+        }
+        qBranchId = String(tokenPayload.branchId);
+      }
+      if (tokenPayload.branchCode) {
+        if (qBranchCode && qBranchCode.toLowerCase() !== String(tokenPayload.branchCode).toLowerCase()) {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Backup token is locked to another branch code' }));
+        }
+        qBranchCode = String(tokenPayload.branchCode);
+      }
+    }
+
+    (async () => {
+      await acquireBackupExportSlot();
+      try {
+        if (!sql) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'SQL driver unavailable' }));
+        }
+        let targetPool = null;
+        if (qBranchId || qBranchCode) {
+          const ctx = await getBranchContextForRequest(qBranchId, qBranchCode);
+          if (ctx && ctx.pool) {
+            targetPool = ctx.pool;
+          } else {
+            const localId = dbConfig.branchId != null ? String(dbConfig.branchId) : '';
+            const localCode = String(dbConfig.branchCode || '').trim().toLowerCase();
+            const matchesLocal = (
+              isSqlServerConnected &&
+              ((qBranchId && localId && qBranchId === localId) ||
+               (qBranchCode && localCode && qBranchCode.toLowerCase() === localCode))
+            );
+            if (!matchesLocal) {
+              res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+              return res.end(JSON.stringify({ error: 'لقی داواکراو نەدۆزرایەوە یان داتابەیس پەیوەست نییە' }));
+            }
+          }
+        } else if (!isSqlServerConnected) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'SQL Server is not connected' }));
+        }
+
+        if (qTable === 'manifest') {
+          const manifest = await localBackup.getBranchManifest(sql, targetPool);
+          return sendJsonMaybeGzip(req, res, 200, manifest);
+        }
+
+        if (!localBackup.ALLOWED_BACKUP_TABLES.includes(qTable)) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ error: 'Invalid table parameter' }));
+        }
+
+        const result = await localBackup.exportBranchTableBatch(sql, targetPool, {
+          table: qTable,
+          afterId: qAfterId,
+          fromDate: qFromDate,
+          limit: qLimit
+        });
+        return sendJsonMaybeGzip(req, res, 200, result);
+      } catch (e) {
+        console.error('/api/central-backup/export error:', e);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.message || 'Central backup export failed' }));
+      } finally {
+        releaseBackupExportSlot();
+      }
+    })();
+    return;
+  }
+
+  // --- LOCAL BACKUP DESTINATION ENDPOINTS (RUNS ON BRANCH LOCAL DESKTOP / LAN SERVER) ---
+  if (pathname === '/api/local-backup/status' && req.method === 'GET') {
+    (async () => {
+      const sess = await verifyLocalOrRemoteSession(req, String(parsedUrl.query.sourceUrl || '').trim());
+      if (!sess) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Authentication required' }));
+      }
+      if (!localBackupManager) {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Local backup manager unavailable' }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, ...localBackupManager.getMaskedStatus() }));
+    })();
+    return;
+  }
+
+  if (pathname === '/api/local-backup/config' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      if (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+      }
+      const sess = await verifyLocalOrRemoteSession(req, body && body.sourceUrl);
+      if (!sess) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Authentication required' }));
+      }
+      if (sess.role !== 'admin' && sess.role !== 'rr') {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Admin authorization required' }));
+      }
+      if (!localBackupManager) {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'SQL driver unavailable' }));
+      }
+      try {
+        const result = await localBackupManager.saveAndTestConfig(body || {});
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(result));
+      } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.message || 'نەتوانرا پەیوەندی بە سێرڤەری لۆکاڵەوە بکرێت' }));
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/local-backup/run' && req.method === 'POST') {
+    sanitizeBody(req, async (err, body) => {
+      if (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+      }
+      const sess = await verifyLocalOrRemoteSession(req, body && body.sourceUrl);
+      if (!sess) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Authentication required' }));
+      }
+      if (!localBackupManager) {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'SQL driver unavailable' }));
+      }
+      try {
+        const authHdr = String((req.headers && req.headers.authorization) || '').trim();
+        const bearer = authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : '';
+        const started = localBackupManager.startBackupAsync({
+          triggerType: 'manual',
+          authToken: bearer,
+          fullResync: !!(body && body.fullResync)
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, ...started }));
+      } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e.message || 'Failed to start backup' }));
+      }
+    });
     return;
   }
 

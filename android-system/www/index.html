@@ -127,6 +127,74 @@
           </div>
         </div>
 
+        <!-- Daily Local Backup SQL Server Configuration (Private LAN Server per Location) -->
+        <div id="local-backup-config-box" class="form-group full-width" style="margin-bottom: 1.25rem; background: rgba(245, 158, 11, 0.08); padding: 1.1rem; border-radius: var(--radius-sm); border: 1.5px solid rgba(245, 158, 11, 0.38);" dir="rtl">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.7rem; gap:0.5rem; flex-wrap:wrap;">
+            <label style="margin:0; font-weight:800; font-size:0.98rem; color:#fbbf24;">💾 باک‌ئەپی ڕۆژانە بۆ سێرڤەری تایبەتی لۆکاڵ (Local LAN SQL Server)</label>
+            <span id="lb-status-badge" style="font-size:0.76rem; padding:0.25rem 0.65rem; border-radius:999px; background:rgba(15,23,42,0.7); border:1px solid rgba(245,158,11,0.45); color:#fde68a; font-weight:700;">⏳ پشکنین...</span>
+          </div>
+          <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 0.85rem;">
+            داتا لە سێرڤەری سەرەکی (62.201.232.190) وەردەگرێت و ڕۆژانە دەینێرێتە ناو SQL Serverـی ناوخۆیی (Local IP) تایبەت بەم شوێنە.
+          </p>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:0.7rem; margin-bottom:0.85rem;">
+            <div>
+              <label style="font-size:0.8rem;">ئای‌پی سێرڤەری لۆکاڵ (Local SQL IP) *</label>
+              <input type="text" id="lb-server-ip" placeholder="نموونە: 192.168.1.50 یان 127.0.0.1" dir="ltr" autocomplete="off">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">ناوی داتابەیسی لۆکاڵ (Database Name) *</label>
+              <input type="text" id="lb-database" placeholder="نموونە: Charmo_Backup" dir="ltr" autocomplete="off">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">پۆرت (Port)</label>
+              <input type="number" id="lb-port" value="1433" dir="ltr" autocomplete="off">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">SQL Username</label>
+              <input type="text" id="lb-user" placeholder="نموونە: sa" dir="ltr" autocomplete="off">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">SQL Password</label>
+              <input type="password" id="lb-password" placeholder="لە کاتی دەستکاریدا بەتاڵ جێیبێڵە بۆ پاراستن" dir="ltr" autocomplete="new-password">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">سێرڤەری سەرچاوە (Source Server URL)</label>
+              <input type="text" id="lb-source-url" value="http://62.201.232.190:3002" dir="ltr" autocomplete="off">
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">لقی سەرچاوە (Source Branch)</label>
+              <select id="lb-branch-select" style="border-color: rgba(245, 158, 11, 0.45);">
+                <option value="">-- لق هەڵبژێرە (یان لقی ئێستا) --</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.8rem;">کاتەکانی باک‌ئەپی خۆکاری ڕۆژانە (بە کۆما جیای بکەرەوە)</label>
+              <input type="text" id="lb-schedule-times" value="10:00, 12:00, 14:00, 15:30" placeholder="10:00, 12:00, 14:00, 15:30" dir="ltr" autocomplete="off">
+            </div>
+            <div style="display:flex; flex-direction:column; justify-content:center; gap:0.35rem; padding-top:0.8rem;">
+              <label style="margin:0; font-size:0.8rem; display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                <input type="checkbox" id="lb-win-auth" style="width:auto;">
+                <span>Windows Authentication</span>
+              </label>
+              <label style="margin:0; font-size:0.8rem; display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                <input type="checkbox" id="lb-auto-enabled" checked style="width:auto;">
+                <span>باک‌ئەپی خۆکاری ڕۆژانە چالاک بێت</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:0.55rem; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btn-lb-save-test" class="btn btn-primary" style="padding:0.5rem 1.05rem; font-size:0.86rem; font-weight:800; background:linear-gradient(135deg,#d97706,#b45309);">
+              🔌 پشکنین و پاشەکەوت و بەستنەوە
+            </button>
+            <button type="button" id="btn-lb-run-now" class="btn btn-secondary" style="padding:0.5rem 1.05rem; font-size:0.86rem; font-weight:800; border-color:rgba(16,185,129,0.5); color:#34d399;">
+              💾 باک‌ئەپکردنی ئێستا
+            </button>
+            <span id="lb-progress-box" style="font-size:0.8rem; color:#fde68a; font-weight:700;"></span>
+          </div>
+        </div>
+
         <!-- Admin-Only Full dbo.BranchConfigs Manager (Header/Footer Images, Manager Name, IP, DB, Port, Password) -->
         <div id="admin-branch-configs-manager" class="form-group full-width" style="display:none; margin-bottom: 1.25rem; background: rgba(56, 189, 248, 0.08); padding: 1.15rem; border-radius: var(--radius-sm); border: 1.5px solid rgba(56, 189, 248, 0.35);" dir="rtl">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem; gap:0.5rem; flex-wrap:wrap;">
@@ -1380,6 +1448,12 @@
             <i data-lucide="bar-chart-3" style="width:16px;height:16px;"></i>
             <span>ووردەکاریەکان</span>
           </button>
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <button type="button" id="btn-dashboard-local-backup" class="stats-action-btn" style="background:linear-gradient(135deg,#d97706,#b45309); border-color:rgba(251,191,36,0.5);">
+              <span>💾 باک‌ئەپ بۆ سێرڤەری لۆکاڵ</span>
+            </button>
+            <span id="dashboard-local-backup-status" style="font-size:0.76rem; padding:0.32rem 0.65rem; border-radius:8px; background:rgba(15,23,42,0.75); border:1px solid rgba(245,158,11,0.35); color:#fde68a; font-weight:700;">⏳ باری باک‌ئەپ...</span>
+          </div>
           <div class="stats-total-cars-wrap">
             <span class="stats-summary-label">کۆی گشتی ئۆتۆمبێلی پشکنراو</span>
             <div id="stats-total-cars" class="stats-red-value-box">0</div>

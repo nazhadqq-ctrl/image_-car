@@ -29,6 +29,7 @@ if (fs.existsSync(systemNodeExe)) {
 
 fs.copyFileSync(path.join(rootDir, 'server.js'), path.join(distDir, 'server.js'));
 if (fs.existsSync(path.join(rootDir, 'central-sync.js'))) fs.copyFileSync(path.join(rootDir, 'central-sync.js'), path.join(distDir, 'central-sync.js'));
+if (fs.existsSync(path.join(rootDir, 'local-backup.js'))) fs.copyFileSync(path.join(rootDir, 'local-backup.js'), path.join(distDir, 'local-backup.js'));
 fs.copyFileSync(path.join(rootDir, 'auto-updater.js'), path.join(distDir, 'auto-updater.js'));
 fs.copyFileSync(path.join(rootDir, 'version.json'), path.join(distDir, 'version.json'));
 fs.copyFileSync(path.join(rootDir, 'github-sync.js'), path.join(distDir, 'github-sync.js'));

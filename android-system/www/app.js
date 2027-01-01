@@ -1197,6 +1197,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (typeof syncResetServerBtnVisibility === 'function') syncResetServerBtnVisibility();
         fetchServerStatus();
+        if (typeof refreshLocalBackupStatus === 'function') refreshLocalBackupStatus(true);
+      } else if (viewId === 'statistics') {
+        if (typeof refreshLocalBackupStatus === 'function') refreshLocalBackupStatus(false);
       } else if (viewId === 'search') {
         // Do not auto-load records on view load to prevent heavy database/network lag.
         // Search is executed on demand by user via performDatabaseSearch().
@@ -2508,6 +2511,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const bcEditSel = document.getElementById('bc-select-edit');
         if (bcEditSel) bcEditSel.innerHTML = optionsHtml;
+        const lbBranchSel = document.getElementById('lb-branch-select');
+        if (lbBranchSel) {
+          const prevLbVal = lbBranchSel.value || lbBranchSel.getAttribute('data-saved-branch-id') || savedBranchId;
+          lbBranchSel.innerHTML = optionsHtml;
+          if (prevLbVal && list.some(b => String(b.id) === String(prevLbVal))) {
+            lbBranchSel.value = String(prevLbVal);
+            const lbDbEl = document.getElementById('lb-database');
+            if (lbDbEl && !lbDbEl.value.trim()) {
+              const matchedB = list.find(b => String(b.id) === String(prevLbVal));
+              if (matchedB && matchedB.database_name) lbDbEl.value = String(matchedB.database_name).trim();
+            }
+          }
+        }
         const adminBcMgr = document.getElementById('admin-branch-configs-manager');
         if (adminBcMgr) adminBcMgr.style.display = isCurrentUserAdmin() ? 'block' : 'none';
         if (!silent && list.length === 0) {
@@ -9056,13 +9072,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await authFetch('/api/central-sync/status');
         if (!res.ok) return;
         const data = await res.json();
-        if (data.isCentralServer) {
+        if (data.directCrossDbAvailable) {
+          centralSyncStatusBadge.textContent = `🏢 گەڕانی ڕاستەوخۆ (${data.branchDbCount || 0} داتابەیس)`;
+          if (btnCentralSyncNow) btnCentralSyncNow.textContent = '🔄 نوێکردنەوەی لقەکان';
+        } else if (data.isCentralServer) {
           centralSyncStatusBadge.textContent = '🏢 سێرڤەری ناوەندی (Central)';
+          if (btnCentralSyncNow) btnCentralSyncNow.textContent = '🔄 نوێکردنەوەی لقەکان';
         } else if (data.centralUrlConfigured) {
           const cnt = (data.unsyncedCount != null) ? data.unsyncedCount : '?';
           centralSyncStatusBadge.textContent = `🔗 لق ${data.branchId || ''} | نەنێردراو: ${cnt}`;
+          if (btnCentralSyncNow) btnCentralSyncNow.textContent = '🔄 هاوتاکردنی ئێستا (Sync)';
         } else {
           centralSyncStatusBadge.textContent = '📍 لۆکاڵ (سێرڤەری ناوەندی دانەنراوە)';
+          if (btnCentralSyncNow) btnCentralSyncNow.textContent = '🔄 هاوتاکردنی ئێستا (Sync)';
         }
       } catch (_) { }
     }
@@ -9111,7 +9133,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!isMasterAdminUser()) return;
         btnCentralSyncNow.disabled = true;
         const oldText = btnCentralSyncNow.textContent;
-        btnCentralSyncNow.textContent = '⏳ خەریکی ناردنە...';
+        btnCentralSyncNow.textContent = '⏳ خەریکی پشکنینە...';
         try {
           const res = await authFetch('/api/central-sync/trigger', {
             method: 'POST',
@@ -9119,19 +9141,21 @@ document.addEventListener('DOMContentLoaded', () => {
             body: JSON.stringify({ todayOnly: false })
           });
           const data = await res.json();
-          if (data.ok) {
+          if (data.ok && data.mode === 'direct-cross-db') {
+            alert(`✅ گەڕانی ڕاستەوخۆ چالاکە! لیستی داتابەیسەکان نوێکرایەوە (${data.branchDbCount} داتابەیس لەسەر سێرڤەر ئۆنلاینە).`);
+          } else if (data.ok) {
             alert(`✅ هاوتاکردن تەواوبوو! ژمارەی تۆماری نێردراو: ${data.syncedCount}`);
           } else if (data.skipped) {
             alert(`ℹ️ ${data.reason}`);
           } else {
             alert(`❌ هەڵە: ${data.error || 'نەتوانرا هاوتا بکرێت'}`);
           }
-          refreshCentralSyncStatus();
         } catch (err) {
           alert('❌ هەڵە لە هاوتاکردن: ' + err.message);
         } finally {
           btnCentralSyncNow.disabled = false;
           btnCentralSyncNow.textContent = oldText;
+          refreshCentralSyncStatus();
         }
       });
     }
@@ -9343,6 +9367,316 @@ document.addEventListener('DOMContentLoaded', () => {
         const toEl = document.getElementById('stats-to-date');
         if (toEl && statsToPicker.value) toEl.value = statsToPicker.value;
       });
+    }
+
+    // ─── DAILY LOCAL SQL BACKUP CONTROLLER (FROM 62.201.232.190 TO BRANCH PRIVATE LAN SQL) ───
+    let localBackupPollTimer = null;
+
+    function getLocalBackupApiBase() {
+      const host = String(window.location.hostname || '').toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1') {
+        return '';
+      }
+      const base = (getApiBase() || '').replace(/\/+$/, '');
+      if (base && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/i.test(base)) {
+        return base;
+      }
+      return 'http://127.0.0.1:3002';
+    }
+
+    function getCentralBackupSourceUrl() {
+      const inputEl = document.getElementById('lb-source-url');
+      const typed = inputEl ? String(inputEl.value || '').trim().replace(/\/+$/, '') : '';
+      if (typed) return typed;
+      const base = (getApiBase() || '').replace(/\/+$/, '');
+      if (base && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(base)) return base;
+      return 'http://62.201.232.190:3002';
+    }
+
+    async function localBackupFetch(relPath, options = {}) {
+      const localBase = getLocalBackupApiBase();
+      const sourceUrl = getCentralBackupSourceUrl();
+      const headers = {
+        'X-Source-Url': sourceUrl,
+        ...(options.headers || {})
+      };
+      if (state.sessionToken) {
+        headers['Authorization'] = `Bearer ${state.sessionToken}`;
+      }
+      return fetch(`${localBase}${relPath}`, { cache: 'no-store', ...options, headers });
+    }
+
+    function renderLocalBackupStatus(data, populateInputs = false) {
+      const cfg = (data && data.config) || {};
+      const prog = (data && data.progress) || {};
+      const last = (data && data.lastBackup) || null;
+
+      const badgeEl = document.getElementById('lb-status-badge');
+      const dashBadgeEl = document.getElementById('dashboard-local-backup-status');
+      const progBoxEl = document.getElementById('lb-progress-box');
+      const dashBtn = document.getElementById('btn-dashboard-local-backup');
+      const runNowBtn = document.getElementById('btn-lb-run-now');
+
+      if (populateInputs) {
+        const ipEl = document.getElementById('lb-server-ip');
+        const dbEl = document.getElementById('lb-database');
+        const portEl = document.getElementById('lb-port');
+        const userEl = document.getElementById('lb-user');
+        const passEl = document.getElementById('lb-password');
+        const srcEl = document.getElementById('lb-source-url');
+        const brSel = document.getElementById('lb-branch-select');
+        const winEl = document.getElementById('lb-win-auth');
+        const autoEl = document.getElementById('lb-auto-enabled');
+        const timesEl = document.getElementById('lb-schedule-times');
+
+        if (ipEl && cfg.server) ipEl.value = cfg.server;
+        if (dbEl) {
+          if (cfg.database) {
+            dbEl.value = cfg.database;
+          } else if (!dbEl.value.trim()) {
+            const activeBid = cfg.branchId != null ? String(cfg.branchId) : (safeStorageGet('localStorage', 'activeBranchId') || '');
+            const matchedB = (state.centralBranches || []).find(b => String(b.id) === activeBid);
+            if (matchedB && matchedB.database_name) dbEl.value = String(matchedB.database_name).trim();
+          }
+        }
+        if (portEl && cfg.port) portEl.value = String(cfg.port);
+        if (userEl) userEl.value = cfg.user || userEl.value || 'sa';
+        if (passEl) {
+          passEl.value = '';
+          passEl.placeholder = cfg.hasPassword
+            ? '•••••••• (پاشەکەوتکراوە — بەتاڵ جێیبێڵە بۆ پاراستن)'
+            : 'SQL Password بنووسە';
+        }
+        if (srcEl) srcEl.value = cfg.sourceUrl || getCentralBackupSourceUrl();
+        if (brSel) {
+          const targetBid = cfg.branchId != null ? String(cfg.branchId) : (safeStorageGet('localStorage', 'activeBranchId') || '');
+          if (targetBid) {
+            brSel.setAttribute('data-saved-branch-id', targetBid);
+            if (Array.from(brSel.options).some(o => o.value === targetBid)) {
+              brSel.value = targetBid;
+            }
+          }
+        }
+        if (winEl) winEl.checked = !!cfg.windowsAuth;
+        if (autoEl) autoEl.checked = cfg.autoDailyEnabled !== false;
+        if (timesEl) {
+          const timesArr = Array.isArray(cfg.scheduleTimes) && cfg.scheduleTimes.length
+            ? cfg.scheduleTimes
+            : (cfg.scheduleTime ? [cfg.scheduleTime] : ['10:00', '12:00', '14:00', '15:30']);
+          timesEl.value = timesArr.join(', ');
+        }
+      }
+
+      if (prog.inProgress) {
+        const runningMsg = `⏳ خەریکی باک‌ئەپە (${prog.currentTable || '...'} — ${Number(prog.processedRows || 0).toLocaleString('en-US')} تۆمار)`;
+        if (badgeEl) badgeEl.textContent = runningMsg;
+        if (dashBadgeEl) dashBadgeEl.textContent = runningMsg;
+        if (progBoxEl) progBoxEl.textContent = runningMsg;
+        if (dashBtn) dashBtn.disabled = true;
+        if (runNowBtn) runNowBtn.disabled = true;
+        return;
+      }
+
+      if (dashBtn) dashBtn.disabled = false;
+      if (runNowBtn) runNowBtn.disabled = false;
+
+      if (!cfg.server || !cfg.database) {
+        const uncfgMsg = '⚙️ سێرڤەری لۆکاڵ ڕێکنەخراوە (لە فۆرمی Configuration IP و DB دابنێ)';
+        if (badgeEl) badgeEl.textContent = '⚙️ ڕێکنەخراوە';
+        if (dashBadgeEl) dashBadgeEl.textContent = uncfgMsg;
+        if (progBoxEl) progBoxEl.textContent = '';
+        return;
+      }
+
+      const targetLabel = `${cfg.server} / ${cfg.database}`;
+      const timesLabel = Array.isArray(cfg.scheduleTimes) && cfg.scheduleTimes.length
+        ? cfg.scheduleTimes.join('، ')
+        : (cfg.scheduleTime || '15:30');
+      if (badgeEl) {
+        badgeEl.textContent = cfg.autoDailyEnabled
+          ? `🟢 ${targetLabel} (${timesLabel})`
+          : `🟢 ${targetLabel}`;
+      }
+      if (last && last.ok) {
+        const okSummary = `✅ ${targetLabel} | کۆتا باک‌ئەپ: ${last.at} (${Number(last.totalRows || 0).toLocaleString('en-US')} تۆمار)`;
+        if (dashBadgeEl) dashBadgeEl.textContent = okSummary;
+        if (progBoxEl) progBoxEl.textContent = okSummary;
+      } else if (last && last.error) {
+        const errSummary = `⚠️ ${targetLabel} | کۆتا هەوڵ: ${last.error}`;
+        if (dashBadgeEl) dashBadgeEl.textContent = errSummary;
+        if (progBoxEl) progBoxEl.textContent = errSummary;
+      } else {
+        const readySummary = `🟢 ئامادەیە: ${targetLabel}${cfg.autoDailyEnabled ? ` | خۆکار: ${timesLabel}` : ''}`;
+        if (dashBadgeEl) dashBadgeEl.textContent = readySummary;
+        if (progBoxEl) progBoxEl.textContent = readySummary;
+      }
+    }
+
+    async function refreshLocalBackupStatus(populateInputs = false) {
+      try {
+        const srcUrl = encodeURIComponent(getCentralBackupSourceUrl());
+        const res = await localBackupFetch(`/api/local-backup/status?sourceUrl=${srcUrl}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        renderLocalBackupStatus(data, populateInputs);
+        return data;
+      } catch (_) {
+        const dashBadgeEl = document.getElementById('dashboard-local-backup-status');
+        const badgeEl = document.getElementById('lb-status-badge');
+        const msg = 'ℹ️ تەنها لەسەر ئەپی دیسکتۆپ/سێرڤەری ناوخۆیی لق بەردەستە';
+        if (dashBadgeEl) dashBadgeEl.textContent = msg;
+        if (badgeEl) badgeEl.textContent = 'ℹ️ ناوخۆیی نییە';
+        return null;
+      }
+    }
+
+    function startLocalBackupPolling(alertOnComplete = false) {
+      if (localBackupPollTimer) clearInterval(localBackupPollTimer);
+      localBackupPollTimer = setInterval(async () => {
+        const data = await refreshLocalBackupStatus(false);
+        if (!data || !data.progress || !data.progress.inProgress) {
+          clearInterval(localBackupPollTimer);
+          localBackupPollTimer = null;
+          if (alertOnComplete && data && data.lastBackup) {
+            if (data.lastBackup.ok) {
+              alert(`✅ باک‌ئەپ بۆ سێرڤەری لۆکاڵ تەواوبوو!\nسێرڤەر: ${data.lastBackup.server} / ${data.lastBackup.database}\nکۆی تۆمارەکان: ${data.lastBackup.totalRows} (CAR_: ${data.lastBackup.carRows}, BB: ${data.lastBackup.bbRows})`);
+            } else {
+              alert('❌ هەڵە لە کاتی باک‌ئەپدا: ' + (data.lastBackup.error || 'نەزانراو'));
+            }
+          }
+        }
+      }, 1200);
+    }
+
+    const lbBranchSelectEl = document.getElementById('lb-branch-select');
+    if (lbBranchSelectEl) {
+      lbBranchSelectEl.addEventListener('change', () => {
+        const picked = (state.centralBranches || []).find(b => String(b.id) === String(lbBranchSelectEl.value));
+        const dbEl = document.getElementById('lb-database');
+        if (dbEl && picked && picked.database_name) {
+          dbEl.value = String(picked.database_name).trim();
+        }
+      });
+    }
+
+    const btnLbSaveTest = document.getElementById('btn-lb-save-test');
+    if (btnLbSaveTest) {
+      btnLbSaveTest.addEventListener('click', async () => {
+        const server = (document.getElementById('lb-server-ip') ? document.getElementById('lb-server-ip').value : '').trim();
+        const database = (document.getElementById('lb-database') ? document.getElementById('lb-database').value : '').trim();
+        const port = parseInt(document.getElementById('lb-port') ? document.getElementById('lb-port').value : '1433', 10) || 1433;
+        const user = (document.getElementById('lb-user') ? document.getElementById('lb-user').value : '').trim();
+        const password = document.getElementById('lb-password') ? document.getElementById('lb-password').value : '';
+        const sourceUrl = getCentralBackupSourceUrl();
+        const brSel = document.getElementById('lb-branch-select');
+        const branchId = (brSel && brSel.value) ? brSel.value : (safeStorageGet('localStorage', 'activeBranchId') || '');
+        const pickedBranch = (state.centralBranches || []).find(b => String(b.id) === String(branchId));
+        const branchCode = pickedBranch ? (pickedBranch.branch_code || '') : (safeStorageGet('localStorage', 'activeBranchCode') || '');
+        const branchName = pickedBranch ? (pickedBranch.branch_name || '') : (safeStorageGet('localStorage', 'activeBranchName') || '');
+        const windowsAuth = !!(document.getElementById('lb-win-auth') && document.getElementById('lb-win-auth').checked);
+        const autoDailyEnabled = !!(document.getElementById('lb-auto-enabled') && document.getElementById('lb-auto-enabled').checked);
+        const scheduleTimes = (document.getElementById('lb-schedule-times') ? document.getElementById('lb-schedule-times').value : '10:00, 12:00, 14:00, 15:30') || '10:00, 12:00, 14:00, 15:30';
+
+        if (!server || !database) {
+          alert('⚠️ تکایە ئای‌پی سێرڤەری لۆکاڵ و ناوی داتابەیس بنووسە.');
+          return;
+        }
+        if (!windowsAuth && !user) {
+          alert('⚠️ تکایە SQL Username بنووسە یان Windows Authentication هەڵبژێرە.');
+          return;
+        }
+
+        btnLbSaveTest.disabled = true;
+        const oldText = btnLbSaveTest.textContent;
+        btnLbSaveTest.textContent = '⏳ خەریکی پشکنین و بەستنەوەیە...';
+
+        try {
+          let sourceBackupToken = '';
+          try {
+            const tokHeaders = { 'Content-Type': 'application/json' };
+            if (state.sessionToken) tokHeaders['Authorization'] = `Bearer ${state.sessionToken}`;
+            const tokRes = await fetch(`${sourceUrl}/api/central-backup/issue-token`, {
+              method: 'POST',
+              headers: tokHeaders,
+              body: JSON.stringify({ branchId, branchCode, branchName })
+            });
+            const tokData = await tokRes.json().catch(() => ({}));
+            if (tokRes.ok && tokData.token) {
+              sourceBackupToken = tokData.token;
+            }
+          } catch (_) { }
+
+          const res = await localBackupFetch('/api/local-backup/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              server,
+              database,
+              port,
+              user,
+              password,
+              windowsAuth,
+              sourceUrl,
+              branchId,
+              branchCode,
+              branchName,
+              sourceBackupToken,
+              autoDailyEnabled,
+              scheduleTimes
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'نەتوانرا پەیوەندی بە سێرڤەری لۆکاڵەوە بکرێت');
+          }
+          if (data.status) renderLocalBackupStatus(data.status, true);
+          const savedTimesStr = (data.status && data.status.config && Array.isArray(data.status.config.scheduleTimes))
+            ? data.status.config.scheduleTimes.join('، ')
+            : scheduleTimes;
+          alert(`✅ پەیوەندی و پاشەکەوت سەرکەوتوو بوو!\nسێرڤەری لۆکاڵ: ${data.server} / ${data.database}${data.createdDb ? '\n(داتابەیسە نوێیەکە خۆکارانە دروستکرا)' : ''}${autoDailyEnabled ? `\nباک‌ئەپی خۆکار ڕۆژانە لەم کاتانەدا چالاکە:\n${savedTimesStr}` : ''}`);
+        } catch (err) {
+          alert('❌ هەڵە: ' + (err.message || err));
+        } finally {
+          btnLbSaveTest.disabled = false;
+          btnLbSaveTest.textContent = oldText;
+        }
+      });
+    }
+
+    async function handleTriggerLocalBackupClick() {
+      try {
+        const res = await localBackupFetch('/api/local-backup/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceUrl: getCentralBackupSourceUrl() })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          const msg = data.error || 'نەتوانرا باک‌ئەپ دەستپێبکرێت';
+          alert('⚠️ ' + msg);
+          if (/Configuration|ئای‌پی/i.test(msg) && isNazhadUser()) {
+            showView('sql-config');
+            setTimeout(() => {
+              const ipEl = document.getElementById('lb-server-ip');
+              if (ipEl) ipEl.focus();
+            }, 150);
+          }
+          return;
+        }
+        if (data.status) renderLocalBackupStatus(data.status, false);
+        startLocalBackupPolling(true);
+      } catch (err) {
+        alert('❌ نەتوانرا پەیوەندی بە سێرڤەری ناوخۆیی (localhost:3002) بکرێت. دڵنیابە لەسەر ئەپی دیسکتۆپەکەیت: ' + err.message);
+      }
+    }
+
+    const btnLbRunNow = document.getElementById('btn-lb-run-now');
+    if (btnLbRunNow) {
+      btnLbRunNow.addEventListener('click', handleTriggerLocalBackupClick);
+    }
+    const btnDashboardLocalBackup = document.getElementById('btn-dashboard-local-backup');
+    if (btnDashboardLocalBackup) {
+      btnDashboardLocalBackup.addEventListener('click', handleTriggerLocalBackupClick);
     }
 
     // Launch app
