@@ -293,17 +293,35 @@ document.addEventListener('DOMContentLoaded', () => {
         const nPshkninEl = document.getElementById('car-N_pshknin');
         if (carEl && ctx.carNo) carEl.value = ctx.carNo;
         if (bashEl && ctx.bash) bashEl.value = ctx.bash;
-        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
+        if (pletEl && ctx.plet) {
+          pletEl.value = ctx.plet;
+          if (typeof pletEl._resetComboboxState === 'function') pletEl._resetComboboxState(ctx.plet);
+        }
         if (nPshkninEl && ctx.nPshknin) nPshkninEl.value = ctx.nPshknin;
+        if (ctx.carNo && ctx.bash && ctx.plet && typeof checkScannerCarImageStatus === 'function') {
+          checkScannerCarImageStatus(ctx.carNo);
+        }
       } else if (viewId === 'car-details') {
         const carEl = document.getElementById('cd-carNo');
         const bashEl = document.getElementById('cd-bash');
         const pletEl = document.getElementById('cd-plet');
         const nPshkninEl = document.getElementById('cd-N_pshknin');
         if (carEl && ctx.carNo) carEl.value = ctx.carNo;
-        if (bashEl && ctx.bash) bashEl.value = ctx.bash;
-        if (pletEl && ctx.plet) pletEl.value = ctx.plet;
-        if (nPshkninEl && ctx.nPshknin) nPshkninEl.value = ctx.nPshknin;
+        if (bashEl && ctx.bash) {
+          bashEl.value = ctx.bash;
+          if (typeof bashEl._resetComboboxState === 'function') bashEl._resetComboboxState(ctx.bash);
+        }
+        if (pletEl && ctx.plet) {
+          pletEl.value = ctx.plet;
+          if (typeof pletEl._resetComboboxState === 'function') pletEl._resetComboboxState(ctx.plet);
+        }
+        if (nPshkninEl && ctx.nPshknin) {
+          nPshkninEl.value = ctx.nPshknin;
+          if (typeof nPshkninEl._resetComboboxState === 'function') nPshkninEl._resetComboboxState(ctx.nPshknin);
+        }
+        if (ctx.carNo && ctx.bash && ctx.plet && typeof verifyCarInAzLive === 'function') {
+          verifyCarInAzLive(ctx.carNo, ctx.bash, ctx.plet, { triggerWarning: true }).catch(() => { });
+        }
       } else if (viewId === 'defects') {
         const carEl = document.getElementById('df-AA');
         const bashEl = document.getElementById('df-BBB');
@@ -3626,11 +3644,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ─── UTILITY: DEBOUNCE ───
     function debounce(fn, delay) {
-      let timer;
-      return function (...args) {
+      let timer = null;
+      const wrapped = function (...args) {
         clearTimeout(timer);
-        timer = setTimeout(() => fn.apply(this, args), delay);
+        timer = setTimeout(() => {
+          timer = null;
+          fn.apply(this, args);
+        }, delay);
       };
+      wrapped.cancel = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+      return wrapped;
     }
 
     function normalizeKurdish(str) {
@@ -4571,6 +4599,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     openCameraBtn.addEventListener('click', () => {
+      const cNoEl = document.getElementById('car-carNo');
+      const bashEl = document.getElementById('car-bash');
+      const pletEl = document.getElementById('car-plet');
+      if (cNoEl && bashEl && pletEl && typeof verifyCarInAzLive === 'function') {
+        verifyCarInAzLive(cNoEl.value, bashEl.value, pletEl.value, { triggerWarning: true }).catch(() => { });
+      }
       gpsDot.style.background = '#f59e0b';
       gpsText.textContent = '📡 جاری الحصول على الموقع واسم المنطقة...';
 
@@ -5100,16 +5134,31 @@ document.addEventListener('DOMContentLoaded', () => {
       let highlightedIndex = 0;
       let currentFiltered = dataList || [];
       let isSelecting = false;
+      let blurTimer = null;
       let lastValidValue = (dataList || []).includes(input.value) ? input.value : '';
+
+      input._resetComboboxState = (nextVal = '') => {
+        if (blurTimer) {
+          clearTimeout(blurTimer);
+          blurTimer = null;
+        }
+        const list = dataList || [];
+        const cleanVal = String(nextVal || '');
+        lastValidValue = list.includes(cleanVal) ? cleanVal : '';
+        highlightedIndex = 0;
+        if (menu) menu.style.display = 'none';
+      };
 
       function enforceStrictValue() {
         if (!strict) return;
         const list = dataList || [];
         const current = input.value;
-        if (allowEmpty && current.trim() === '') {
-          input.value = '';
-          lastValidValue = '';
-          return;
+        if (current.trim() === '') {
+          if (allowEmpty || !lastValidValue) {
+            input.value = '';
+            lastValidValue = '';
+            return;
+          }
         }
         if (list.includes(current)) {
           lastValidValue = current;
@@ -5163,8 +5212,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       input.addEventListener('focus', () => {
-        if (strict && (dataList || []).includes(input.value)) {
-          lastValidValue = input.value;
+        if (strict) {
+          lastValidValue = (dataList || []).includes(input.value) ? input.value : '';
         }
         if (!isSelecting) renderMenu(input.value.trim());
       });
@@ -5292,7 +5341,9 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       input.addEventListener('blur', () => {
-        setTimeout(() => {
+        if (blurTimer) clearTimeout(blurTimer);
+        blurTimer = setTimeout(() => {
+          blurTimer = null;
           if (menu) menu.style.display = 'none';
           enforceStrictValue();
         }, 200);
@@ -5496,7 +5547,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ─── 4. CAR SCANNER FORM SUBMIT (#car-form & #btn-save-scanner — تۆمارکردنی زانیاری و وێنە) ───
-    function resetScannerForm() {
+    function resetScannerForm(clearSharedContext = false) {
+      if (clearSharedContext) {
+        clearSharedVehicleContext();
+      }
       const carNoInput = document.getElementById('car-carNo');
       const bashInput = document.getElementById('car-bash');
       const pletInput = document.getElementById('car-plet');
@@ -5507,7 +5561,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (carNoInput) carNoInput.value = '';
       if (bashInput) bashInput.value = 'تایبەت';
-      if (pletInput) pletInput.value = 'سلێمانى';
+      if (pletInput) {
+        pletInput.value = 'سلێمانى';
+        if (typeof pletInput._resetComboboxState === 'function') pletInput._resetComboboxState('سلێمانى');
+      }
       if (pletMenu) pletMenu.style.display = 'none';
       if (nPshkninInput) nPshkninInput.value = 'یەکەم';
       if (notesInput) notesInput.value = '';
@@ -5854,32 +5911,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // بەستنەوەی ڕووداوەکانی پشکنینی وێنە لە فۆرمی سکانەر
     const scannerCarNoInput = document.getElementById('car-carNo');
+    const debouncedScannerStatusCheck = debounce(() => {
+      if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
+    }, 250);
+    registerAzCancelFn(debouncedScannerStatusCheck.cancel);
     if (scannerCarNoInput) {
       scannerCarNoInput.addEventListener('blur', () => {
+        debouncedScannerStatusCheck.cancel();
         checkScannerCarImageStatus(scannerCarNoInput.value);
       });
-      scannerCarNoInput.addEventListener('input', debounce(() => {
-        checkScannerCarImageStatus(scannerCarNoInput.value);
-      }, 450));
+      scannerCarNoInput.addEventListener('input', debouncedScannerStatusCheck);
     }
     const scannerBashInput = document.getElementById('car-bash');
     if (scannerBashInput) {
       scannerBashInput.addEventListener('change', () => {
+        debouncedScannerStatusCheck.cancel();
         if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
       });
+      scannerBashInput.addEventListener('input', debouncedScannerStatusCheck);
     }
     const scannerPletInput = document.getElementById('car-plet');
     if (scannerPletInput) {
       scannerPletInput.addEventListener('change', () => {
+        debouncedScannerStatusCheck.cancel();
         if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
       });
-      scannerPletInput.addEventListener('input', debounce(() => {
-        if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
-      }, 450));
+      scannerPletInput.addEventListener('input', debouncedScannerStatusCheck);
     }
     const scannerNPshkninInput = document.getElementById('car-N_pshknin');
     if (scannerNPshkninInput) {
       scannerNPshkninInput.addEventListener('change', () => {
+        debouncedScannerStatusCheck.cancel();
         if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
       });
     }
@@ -5890,8 +5952,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // (ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر بەهۆی نەبوونی مەرجی تەواو بۆ سوار ڕەوی)
     // ══════════════════════════════════════════════════════════════════════════════
     window.__isCarBlockedByAZ = false;
+    window.__azCheckSeq = 0;
+    const __azCancelFns = [];
+    function registerAzCancelFn(fn) {
+      if (typeof fn === 'function') __azCancelFns.push(fn);
+    }
+    function cancelPendingAzChecks() {
+      window.__azCheckSeq = (window.__azCheckSeq || 0) + 1;
+      __azCancelFns.forEach(fn => {
+        try { fn(); } catch (_) { }
+      });
+    }
 
     function clearAzBlockState() {
+      cancelPendingAzChecks();
       window.__isCarBlockedByAZ = false;
       ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
         const btnSave = document.getElementById(btnId);
@@ -5911,22 +5985,50 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    async function verifyCarInAzLive(carNo, bash, plet, { triggerWarning = true } = {}) {
-      const cleanNo = String(carNo || '')
+    function normalizeAzFieldCarNo(val) {
+      return String(val || '')
         .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
         .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
         .trim().toUpperCase();
+    }
+
+    function getCurrentFormAzTriplet() {
+      const scannerView = document.getElementById('view-scanner');
+      const isScannerActive = scannerView && scannerView.classList.contains('active');
+      const carEl = document.getElementById(isScannerActive ? 'car-carNo' : 'cd-carNo');
+      const bashEl = document.getElementById(isScannerActive ? 'car-bash' : 'cd-bash');
+      const pletEl = document.getElementById(isScannerActive ? 'car-plet' : 'cd-plet');
+      return {
+        carNo: normalizeAzFieldCarNo(carEl ? carEl.value : ''),
+        bash: String(bashEl ? bashEl.value : '').trim(),
+        plet: String(pletEl ? pletEl.value : '').trim()
+      };
+    }
+
+    async function verifyCarInAzLive(carNo, bash, plet, { triggerWarning = true } = {}) {
+      const cleanNo = normalizeAzFieldCarNo(carNo);
       const cleanBash = String(bash || '').trim();
       const cleanPlet = String(plet || '').trim();
       if (!cleanNo || cleanNo.length < 2 || !cleanBash || !cleanPlet) {
         clearAzBlockState();
         return { inAz: false };
       }
+      const reqSeq = ++window.__azCheckSeq;
       try {
         const azCheckUrl = `${getApiBase()}/api/check-az?carNo=${encodeURIComponent(cleanNo)}&bash=${encodeURIComponent(cleanBash)}&plet=${encodeURIComponent(cleanPlet)}&t=${Date.now()}`;
         const azRes = await authFetch(azCheckUrl, { cache: 'no-store' });
+        if (reqSeq !== window.__azCheckSeq) {
+          return { inAz: false, stale: true };
+        }
         if (azRes.ok) {
           const azData = await azRes.json();
+          if (reqSeq !== window.__azCheckSeq) {
+            return { inAz: false, stale: true };
+          }
+          const liveTriplet = getCurrentFormAzTriplet();
+          if (liveTriplet.carNo !== cleanNo || liveTriplet.bash !== cleanBash || liveTriplet.plet !== cleanPlet) {
+            return { inAz: false, stale: true };
+          }
           if (azData && azData.inAz === true && azData.record) {
             if (triggerWarning) triggerAzRedScreenWarning(azData.record);
             return { inAz: true, record: azData.record };
@@ -5936,13 +6038,18 @@ document.addEventListener('DOMContentLoaded', () => {
         return { inAz: false };
       } catch (azErr) {
         console.warn('AZ check error:', azErr);
-        clearAzBlockState();
+        if (reqSeq === window.__azCheckSeq) {
+          clearAzBlockState();
+        }
         return { inAz: false };
       }
     }
 
     function triggerAzRedScreenWarning(azRecord) {
       window.__isCarBlockedByAZ = true;
+      if (typeof stopCameraStream === 'function') {
+        try { stopCameraStream(); } catch (_) { }
+      }
 
       // پەکخستنی تەواوەتی دوگمەکانی تۆمارکردن بۆ ڕێگری ڕەها
       ['btn-save-car-details', 'btn-save-scanner'].forEach(btnId => {
@@ -6087,15 +6194,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (clearBtn) {
         clearBtn.addEventListener('click', () => {
           modal.remove();
+          clearAzBlockState();
           const scannerView = document.getElementById('view-scanner');
           const isScannerActive = scannerView && scannerView.classList.contains('active');
           if (isScannerActive) {
             if (typeof resetScannerForm === 'function') {
-              resetScannerForm();
+              resetScannerForm(true);
             }
           } else {
             if (typeof window.clearCarDetailsAllFields === 'function') {
-              window.clearCarDetailsAllFields();
+              window.clearCarDetailsAllFields(false);
             }
           }
           clearAzBlockState();
@@ -6452,7 +6560,12 @@ document.addEventListener('DOMContentLoaded', () => {
           // پاککردنەوەی زانیارییەکانی ئۆتۆمبێل تا ڕیکۆردی پشکنینی تر نەمێنێتەوە و تێکەڵاو نەبێت
           ['cd-carGroup', 'cd-carType', 'cd-model', 'cd-driverName', 'cd-mobile', 'cd-address', 'cd-chassis', 'cd-color', 'cd-gearType', 'cd-fuelType', 'cd-pistons', 'cd-inspectionPrice', 'cd-inspectionResult', 'cd-barcode', 'cd-notes', 'cd-expiryDate', 'cd-km', 'cd-qurs'].forEach(fId => {
             const el = document.getElementById(fId);
-            if (el) el.value = '';
+            if (el) {
+              el.value = '';
+              if (typeof el._resetComboboxState === 'function') {
+                el._resetComboboxState('');
+              }
+            }
           });
 
           if (assuranceBadge) {
@@ -6757,6 +6870,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const p = cdPletInput ? cdPletInput.value.trim() : '';
       await verifyCarInAzLive(cNo, b, p, { triggerWarning: true });
     }, 200);
+    registerAzCancelFn(handleCdAzCheck.cancel);
     if (cdPletInput) {
       cdPletInput.addEventListener('change', handleCdAzCheck);
       cdPletInput.addEventListener('input', handleCdAzCheck);
@@ -6796,6 +6910,7 @@ document.addEventListener('DOMContentLoaded', () => {
           checkCarImageStatus(cNo, false);
         }
       }, 150);
+      registerAzCancelFn(handleNPshkninCarSearch.cancel);
 
       cdNPshkninInput.addEventListener('change', handleNPshkninCarSearch);
       cdNPshkninInput.addEventListener('input', handleNPshkninCarSearch);
@@ -6994,7 +7109,12 @@ document.addEventListener('DOMContentLoaded', () => {
       ];
       fields.forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.value = '';
+        if (el) {
+          el.value = '';
+          if (typeof el._resetComboboxState === 'function') {
+            el._resetComboboxState('');
+          }
+        }
       });
       const barVis = document.getElementById('cd-barcode-visual');
       if (barVis) barVis.innerHTML = '';

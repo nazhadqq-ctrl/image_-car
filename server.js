@@ -1516,7 +1516,7 @@ class AzTableService {
       user: process.env.AZ_USER || azCfg.user || '',
       password: process.env.AZ_PASSWORD || azCfg.password || '',
       port: parseInt(process.env.AZ_PORT || azCfg.port, 10) || 1433,
-      connectionTimeout: 3500,
+      connectionTimeout: 5000,
       requestTimeout: 30000,
       pool: {
         max: 50,
@@ -1528,6 +1528,9 @@ class AzTableService {
         trustServerCertificate: process.env.DB_TRUST_CERT !== 'false'
       }
     };
+    this._primaryServer = this.config.server;
+    this._usingLocalFallback = false;
+    this._localFallbackAt = 0;
     this.pool = null;
     this.isConnected = false;
     this._connectingPromise = null;
@@ -1535,23 +1538,31 @@ class AzTableService {
   }
 
   async getPool() {
-    if (!sql || !this.config.server || !this.config.database || !this.config.user || !this.config.password) return null;
-    if (this.pool && this.pool.connected) return this.pool;
+    const primaryServer = this._primaryServer || this.config.server;
+    if (!sql || !primaryServer || !this.config.database || !this.config.user || !this.config.password) return null;
+    if (this.pool && this.pool.connected) {
+      if (!this._usingLocalFallback || (Date.now() - this._localFallbackAt) < 60000) {
+        return this.pool;
+      }
+    }
     if (this._lastFailAt && (Date.now() - this._lastFailAt) < 10000) return null;
     if (this._connectingPromise) return this._connectingPromise;
 
     this._connectingPromise = (async () => {
       try {
-        if (this.pool) {
-          try { await this.pool.close(); } catch (_) { }
-        }
         try {
-          const nextPool = new sql.ConnectionPool(this.config);
+          const primaryCfg = { ...this.config, server: primaryServer };
+          const nextPool = new sql.ConnectionPool(primaryCfg);
           await nextPool.connect();
+          if (this.pool && this.pool !== nextPool) {
+            try { await this.pool.close(); } catch (_) { }
+          }
           this.pool = nextPool;
           this.isConnected = true;
+          this._usingLocalFallback = false;
+          this._localFallbackAt = 0;
           this._lastFailAt = 0;
-          console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${this.config.server}/${this.config.database}]`);
+          console.log(`🔒 [AZ SERVICE ACTIVE] Connected to Permanent AZ/حجز Server [${primaryServer}/${this.config.database}]`);
           try {
             await new sql.Request(this.pool).query(`
               IF EXISTS (SELECT 1 FROM sys.databases WHERE name = DB_NAME() AND recovery_model_desc <> 'SIMPLE')
@@ -1563,14 +1574,22 @@ class AzTableService {
           } catch (_) { }
           return this.pool;
         } catch (primaryErr) {
-          if (this.config.server !== '127.0.0.1' && this.config.server !== 'localhost') {
+          if (this._usingLocalFallback && this.pool && this.pool.connected) {
+            this._localFallbackAt = Date.now();
+            return this.pool;
+          }
+          if (primaryServer !== '127.0.0.1' && primaryServer !== 'localhost') {
             try {
               const localCfg = { ...this.config, server: '127.0.0.1', connectionTimeout: 1500 };
               const localPool = new sql.ConnectionPool(localCfg);
               await localPool.connect();
-              this.config.server = '127.0.0.1';
+              if (this.pool && this.pool !== localPool) {
+                try { await this.pool.close(); } catch (_) { }
+              }
               this.pool = localPool;
               this.isConnected = true;
+              this._usingLocalFallback = true;
+              this._localFallbackAt = Date.now();
               this._lastFailAt = 0;
               console.log(`🔄 [AZ SERVICE LOCAL FALLBACK] Connected via 127.0.0.1/${this.config.database} (NAT loopback bypass)`);
               try {
@@ -1590,7 +1609,7 @@ class AzTableService {
           throw primaryErr;
         }
       } catch (err) {
-        console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${this.config.server}]:`, err.message);
+        console.warn(`⚠️ [AZ SERVICE WARNING] Could not connect to AZ Server [${primaryServer}]:`, err.message);
         this.isConnected = false;
         this._lastFailAt = Date.now();
         return null;
@@ -1607,8 +1626,13 @@ class AzTableService {
       const pool = await this.getPool();
       if (!pool) return null;
 
+      const normalizedCarNo = String(carNo)
+        .replace(/[٠۰]/g, '0').replace(/[١۱]/g, '1').replace(/[٢۲]/g, '2').replace(/[٣۳]/g, '3').replace(/[٤۴]/g, '4')
+        .replace(/[٥۵]/g, '5').replace(/[٦۶]/g, '6').replace(/[٧۷]/g, '7').replace(/[٨۸]/g, '8').replace(/[٩۹]/g, '9')
+        .trim().toUpperCase();
+
       const req = new sql.Request(pool);
-      req.input('carNo', sql.NVarChar(50), String(carNo).trim());
+      req.input('carNo', sql.NVarChar(50), normalizedCarNo);
       req.input('bash', sql.NVarChar(50), String(bash).trim());
       req.input('plet', sql.NVarChar(50), String(plet).trim());
 
