@@ -1,7 +1,7 @@
 {
-  "version": "1.9.21",
-  "build": 1456,
+  "version": "1.9.22",
+  "build": 1457,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.21: Fix photo caption location (do not use car plate province plet as lab/GPS location)",
-  "lastSha": "v1.9.21-photo-location-fix"
+  "description": "v1.9.22: Fix Show Photo (نیشاندان) button & image modal rendering on Android WebView",
+  "lastSha": "v1.9.22-android-show-image-fix"
 }

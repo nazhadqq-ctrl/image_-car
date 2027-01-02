@@ -6966,21 +6966,25 @@ document.addEventListener('DOMContentLoaded', () => {
             <button type="button" class="btn-view-today-row" data-view-id="${Number(r.id) || 0}" style="
               background: linear-gradient(135deg, #0ea5e9, #0284c7);
               color: #fff; border: none; border-radius: 6px;
-              padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700;
-              cursor: pointer; display: flex; align-items: center; gap: 0.3rem;
-              transition: all 0.2s; white-space: nowrap;
+              padding: 0.42rem 0.78rem; font-size: 0.78rem; font-weight: 700;
+              cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;
+              transition: all 0.2s; white-space: nowrap; touch-action: manipulation;
+              -webkit-tap-highlight-color: transparent; position: relative; z-index: 2;
             ">
               👁️ <span>نیشاندان</span>
             </button>
           </td>
         </tr>
       `).join('');
-        tbody.querySelectorAll('.btn-view-today-row').forEach(btn => {
-          btn.addEventListener('click', () => {
+        if (!tbody.dataset.viewDelegated) {
+          tbody.dataset.viewDelegated = '1';
+          tbody.addEventListener('click', (ev) => {
+            const btn = ev.target && ev.target.closest ? ev.target.closest('.btn-view-today-row') : null;
+            if (!btn || btn.disabled) return;
             const rid = parseInt(btn.getAttribute('data-view-id'), 10);
             if (rid) window.__viewTodayCarImage(rid, btn);
           });
-        });
+        }
       } catch (e) {
         tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--accent-rose);">Error fetching live records</td></tr>`;
       }
@@ -7244,13 +7248,115 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
+    function dataUriToBlobUrl(dataUri) {
+      try {
+        const s = String(dataUri || '');
+        const match = s.match(/^data:([^;]+);base64,(.+)$/i);
+        if (!match) return null;
+        const mime = match[1] || 'image/jpeg';
+        const binStr = atob(match[2]);
+        const len = binStr.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        return URL.createObjectURL(new Blob([bytes], { type: mime }));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function ensureImagePreviewModal() {
+      let modal = document.getElementById('central-image-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'central-image-modal';
+        modal.className = 'custom-modal-backdrop';
+        modal.innerHTML = `
+          <div class="custom-modal-card" style="max-width:760px; width:95%; text-align:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+              <span id="central-image-modal-title" style="font-weight:800; color:#fff;">🖼️ وێنەی ئۆتۆمبێل</span>
+              <button type="button" id="btn-close-central-image" class="btn btn-secondary" style="padding:0.35rem 0.8rem;">✕ داخستن</button>
+            </div>
+            <img id="central-image-modal-img" src="" alt="Car Image" style="max-width:100%; max-height:75vh; border-radius:10px; border:1px solid rgba(255,255,255,0.15);">
+          </div>
+        `;
+      }
+      if (document.body && modal.parentElement !== document.body) {
+        document.body.appendChild(modal);
+      }
+      if (!modal.dataset.closeBound) {
+        modal.dataset.closeBound = '1';
+        const closeModal = () => {
+          modal.style.setProperty('display', 'none', 'important');
+          if (activeCentralImgBlobUrl) {
+            try { URL.revokeObjectURL(activeCentralImgBlobUrl); } catch (_) { }
+            activeCentralImgBlobUrl = null;
+          }
+        };
+        const closeBtn = modal.querySelector('#btn-close-central-image');
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (ev) => {
+          if (ev.target === modal) closeModal();
+        });
+      }
+      return modal;
+    }
+
+    function showCarImageInModal(imageSrc, titleText) {
+      const modal = ensureImagePreviewModal();
+      const modalImg = modal.querySelector('#central-image-modal-img');
+      const modalTitle = modal.querySelector('#central-image-modal-title');
+      if (!modal || !modalImg) {
+        alert('⚠️ پەنجەرەی نیشاندانی وێنە ئامادە نییە');
+        return;
+      }
+      if (activeCentralImgBlobUrl) {
+        try { URL.revokeObjectURL(activeCentralImgBlobUrl); } catch (_) { }
+        activeCentralImgBlobUrl = null;
+      }
+      let displaySrc = imageSrc;
+      if (typeof imageSrc === 'string' && imageSrc.startsWith('data:')) {
+        const blobUrl = dataUriToBlobUrl(imageSrc);
+        if (blobUrl) {
+          activeCentralImgBlobUrl = blobUrl;
+          displaySrc = blobUrl;
+        }
+      } else if (typeof imageSrc === 'string' && imageSrc.startsWith('blob:')) {
+        activeCentralImgBlobUrl = imageSrc;
+      }
+      modalImg.onerror = () => {
+        if (displaySrc !== imageSrc && typeof imageSrc === 'string') {
+          modalImg.onerror = null;
+          modalImg.src = imageSrc;
+        }
+      };
+      modalImg.style.display = 'block';
+      modalImg.style.margin = '0 auto';
+      modalImg.src = displaySrc;
+      if (modalTitle) {
+        modalTitle.textContent = `🖼️ ${titleText || 'وێنەی ئۆتۆمبێل'}`;
+      }
+      modal.style.setProperty('position', 'fixed', 'important');
+      modal.style.setProperty('inset', '0', 'important');
+      modal.style.setProperty('z-index', '9999999', 'important');
+      modal.style.setProperty('background', 'rgba(4, 7, 14, 0.9)', 'important');
+      modal.style.setProperty('display', 'flex', 'important');
+      modal.style.setProperty('align-items', 'center', 'important');
+      modal.style.setProperty('justify-content', 'center', 'important');
+      modal.style.setProperty('overflow-y', 'auto', 'important');
+    }
+
     window.__viewTodayCarImage = async function (recordId, btnEl) {
       const btn = btnEl || null;
       if (btn) { btn.innerHTML = '⏳ هێنان...'; btn.disabled = true; }
 
       try {
-        const res = await authFetch('/api/car-record?id=' + encodeURIComponent(recordId));
-        if (!res.ok) throw new Error('تۆمار نەدۆزرایەوە');
+        const res = await authFetch('/api/car-record?id=' + encodeURIComponent(recordId) + '&_t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'تۆمار نەدۆزرایەوە');
+        }
         const r = await res.json();
 
         if (!r || !r.pic) {
@@ -7258,19 +7364,9 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        if (centralImageModal && centralImageModalImg) {
-          if (activeCentralImgBlobUrl) {
-            URL.revokeObjectURL(activeCentralImgBlobUrl);
-            activeCentralImgBlobUrl = null;
-          }
-          centralImageModalImg.src = r.pic;
-          if (centralImageModalTitle) {
-            centralImageModalTitle.textContent = `🖼️ ${r.carNo || ''} — ${r.bash || ''} / ${r.plet || ''} (#${r.id || recordId})`;
-          }
-          centralImageModal.style.display = 'flex';
-        }
+        showCarImageInModal(r.pic, `${r.carNo || ''} — ${r.bash || ''} / ${r.plet || ''} (#${r.id || recordId})`);
       } catch (err) {
-        alert('❌ هەڵە لە هێنانی وێنە: ' + err.message);
+        alert('❌ هەڵە لە هێنانی وێنە: ' + (err && err.message ? err.message : err));
       } finally {
         if (btn) { btn.innerHTML = '👁️ <span>نیشاندان</span>'; btn.disabled = false; }
       }
@@ -9209,36 +9305,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function openCentralRowImage(branchId, localId, titleText) {
-      if (!centralImageModal || !centralImageModalImg) return;
       try {
-        if (activeCentralImgBlobUrl) {
-          URL.revokeObjectURL(activeCentralImgBlobUrl);
-          activeCentralImgBlobUrl = null;
-        }
-        const res = await authFetch(`/api/central-image?branchId=${encodeURIComponent(branchId)}&localId=${encodeURIComponent(localId)}`);
+        const res = await authFetch(`/api/central-image?branchId=${encodeURIComponent(branchId)}&localId=${encodeURIComponent(localId)}&_t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) {
           alert('وێنە بۆ ئەم تۆمارە نەدۆزرایەوە.');
           return;
         }
         const blob = await res.blob();
-        activeCentralImgBlobUrl = URL.createObjectURL(blob);
-        centralImageModalImg.src = activeCentralImgBlobUrl;
-        if (centralImageModalTitle) centralImageModalTitle.textContent = `🖼️ ${titleText || 'وێنەی ئۆتۆمبێل'}`;
-        centralImageModal.style.display = 'flex';
+        const blobUrl = URL.createObjectURL(blob);
+        showCarImageInModal(blobUrl, titleText || 'وێنەی ئۆتۆمبێل');
       } catch (e) {
         alert('هەڵە لە هێنانی وێنە: ' + e.message);
       }
     }
 
-    if (btnCloseCentralImage && centralImageModal) {
-      btnCloseCentralImage.addEventListener('click', () => {
-        centralImageModal.style.display = 'none';
-        if (activeCentralImgBlobUrl) {
-          URL.revokeObjectURL(activeCentralImgBlobUrl);
-          activeCentralImgBlobUrl = null;
-        }
-      });
-    }
+    ensureImagePreviewModal();
 
     if (tabCentralBarcodeBtnEl) {
       tabCentralBarcodeBtnEl.addEventListener('click', () => {
