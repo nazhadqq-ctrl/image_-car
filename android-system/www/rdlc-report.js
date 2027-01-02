@@ -120,11 +120,15 @@
         const key = `${String((r && r.carNo) || '').trim().toUpperCase()}|${String(dateInto || '').slice(0, 10)}`;
         if (cache[key]) return cache[key];
       } catch (_) {}
-      const parts = [r && r.lab_name, r && r.plet].filter(Boolean).map(s => String(s).trim());
+      const labName = (r && r.lab_name) ? String(r.lab_name).trim() : '';
       const activeLab = (global.__ACTIVE_BRANCH_PRINT_PROFILE && global.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name)
         ? String(global.__ACTIVE_BRANCH_PRINT_PROFILE.branch_name).trim()
         : '';
-      return parts.length ? parts.join(' — ') : (activeLab || 'Charmoo');
+      let storedLab = '';
+      try {
+        storedLab = String(localStorage.getItem('activeBranchName') || '').trim();
+      } catch (_) {}
+      return labName || activeLab || storedLab || 'Charmoo';
     })();
 
     return `

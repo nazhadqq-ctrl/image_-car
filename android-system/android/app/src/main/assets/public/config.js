@@ -16,6 +16,6 @@ window.APP_CONFIG = {
 
   // App Metadata
   appName: "تۆمارکردنی زانیاری ئۆتۆمبێل",
-  appVersion: "1.9.20",
-  appBuild: 1455
+  appVersion: "1.9.21",
+  appBuild: 1456
 };
