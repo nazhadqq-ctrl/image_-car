@@ -1,7 +1,7 @@
 {
-  "version": "1.9.19",
-  "build": 1454,
+  "version": "1.9.20",
+  "build": 1455,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.19: Live AZ check race-safety, strict combobox & form clearing fixes across Scanner & Car Details, and AZ primary server recovery",
-  "lastSha": "v1.9.19-az-live-clear-fix"
+  "description": "v1.9.20: Hotfix for desktop app startup (app.js TDZ initialization & HTTPS 3443 EADDRINUSE guard) + AZ live clearing",
+  "lastSha": "v1.9.20-desktop-hotfix"
 }

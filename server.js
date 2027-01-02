@@ -7274,7 +7274,25 @@ if (fs.existsSync(pfxPath)) {
     };
     const requestHandler = server.listeners('request')[0];
     httpsServerInstance = https.createServer(httpsOptions, requestHandler);
+    let httpsRetries = 0;
+    httpsServerInstance.on('error', (err) => {
+      try {
+        fs.appendFileSync(path.join(__dirname, 'server-error.log'), `[${new Date().toISOString()}] HttpsListenError: ${err.stack || err}\n`);
+      } catch (_) { }
+      if (err && err.code === 'EADDRINUSE') {
+        if (httpsRetries < 6) {
+          httpsRetries += 1;
+          setTimeout(() => {
+            try { httpsServerInstance.close(); } catch (_) {}
+            try { httpsServerInstance.listen(HTTPS_PORT, '0.0.0.0'); } catch (_) {}
+          }, 500);
+          return;
+        }
+        console.warn(`⚠️ [HTTPS WARNING] Port ${HTTPS_PORT} is already in use; continuing HTTP-only on port ${PORT}.`);
+      }
+    });
     httpsServerInstance.listen(HTTPS_PORT, '0.0.0.0', () => {
+      httpsRetries = 0;
       isHttpsServerActive = true;
       console.log(`🔒 [HTTPS ACTIVE] Secure iPhone/Safari App running at https://localhost:${HTTPS_PORT}`);
     });

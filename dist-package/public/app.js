@@ -5909,6 +5909,23 @@ document.addEventListener('DOMContentLoaded', () => {
       scannerCarForm.addEventListener('submit', handleScannerSave);
     }
 
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 🚨 FULL-SCREEN RED EMERGENCY ALERT MODAL FOR VEHICLES IN AZ TABLE
+    // (ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر بەهۆی نەبوونی مەرجی تەواو بۆ سوار ڕەوی)
+    // ══════════════════════════════════════════════════════════════════════════════
+    window.__isCarBlockedByAZ = false;
+    window.__azCheckSeq = 0;
+    const __azCancelFns = [];
+    function registerAzCancelFn(fn) {
+      if (typeof fn === 'function') __azCancelFns.push(fn);
+    }
+    function cancelPendingAzChecks() {
+      window.__azCheckSeq = (window.__azCheckSeq || 0) + 1;
+      __azCancelFns.forEach(fn => {
+        try { fn(); } catch (_) { }
+      });
+    }
+
     // بەستنەوەی ڕووداوەکانی پشکنینی وێنە لە فۆرمی سکانەر
     const scannerCarNoInput = document.getElementById('car-carNo');
     const debouncedScannerStatusCheck = debounce(() => {
@@ -5943,24 +5960,6 @@ document.addEventListener('DOMContentLoaded', () => {
       scannerNPshkninInput.addEventListener('change', () => {
         debouncedScannerStatusCheck.cancel();
         if (scannerCarNoInput) checkScannerCarImageStatus(scannerCarNoInput.value);
-      });
-    }
-
-
-    // ══════════════════════════════════════════════════════════════════════════════
-    // 🚨 FULL-SCREEN RED EMERGENCY ALERT MODAL FOR VEHICLES IN AZ TABLE
-    // (ئەم ئوتومبێلە پشکنینی بۆ کراوە لە تاقیگەیەکی تر بەهۆی نەبوونی مەرجی تەواو بۆ سوار ڕەوی)
-    // ══════════════════════════════════════════════════════════════════════════════
-    window.__isCarBlockedByAZ = false;
-    window.__azCheckSeq = 0;
-    const __azCancelFns = [];
-    function registerAzCancelFn(fn) {
-      if (typeof fn === 'function') __azCancelFns.push(fn);
-    }
-    function cancelPendingAzChecks() {
-      window.__azCheckSeq = (window.__azCheckSeq || 0) + 1;
-      __azCancelFns.forEach(fn => {
-        try { fn(); } catch (_) { }
       });
     }
 
