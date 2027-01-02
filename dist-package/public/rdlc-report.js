@@ -507,7 +507,7 @@
         <td class="td-value" style="color:#b91c1c;">${localEscapeHtml(dateEx)}</td>
       </tr>
       <tr>
-        <th class="th-gray">ژمارەى قورسی پشکنین</th>
+        <th class="th-gray" style="font-size: 9pt; white-space: nowrap; padding: 1.5px 2px;">ژمارەى قورسی پشکنین</th>
         <td class="td-value">${localEscapeHtml(bb)}</td>
         <th class="th-gray">نرخى پشکنین</th>
         <td class="td-value">${localEscapeHtml(ee)}</td>

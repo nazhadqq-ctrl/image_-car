@@ -1,7 +1,7 @@
 {
-  "version": "1.9.22",
-  "build": 1457,
+  "version": "1.9.23",
+  "build": 1458,
   "developer": "نەژاد قادر محەمەد",
-  "description": "v1.9.22: Fix Show Photo (نیشاندان) button & image modal rendering on Android WebView",
-  "lastSha": "v1.9.22-android-show-image-fix"
+  "description": "v1.9.23: Reduce RDLC font size for ژمارەى قورسی پشکنین so it fits on a single line",
+  "lastSha": "v1.9.23-rdlc-qurs-font"
 }
